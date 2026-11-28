@@ -5,11 +5,13 @@
 // checks its proof, and connectSurface and openSurface, which bring up what a script
 // drives: the app at its start path, past Vercel's sign-in when the app is behind it
 // (vercel.ts), the engine's own terminal (terminal.ts), or an iOS app on a simulator
-// (ios.ts). contextOptions and videoFrame say what page a capture drives a script in: the
-// device the script names, and the frame its video is filmed in.
+// (ios.ts). contextOptions, videoFrame and lastViewport say what page a capture drives a
+// script in: the device the script names, the frame its video is filmed in, and the
+// viewport its last step leaves.
 //
 // The pointer is a DOM element the engine moves, so a click or a keystroke reads on
 // screen in the walkthrough recording (a real Playwright click leaves no visible cursor).
+// It is drawn in the chrome's layer (overlay.ts), so it shows above a dialog it clicks in.
 // The still-frame and screenshot paths skip it and drive the page directly, for speed and
 // determinism. A terminal needs no pointer: what is typed shows where the shell echoes it.
 // Nor does a page's `press`: its keys go wherever the page's focus is, and where keys
@@ -22,6 +24,7 @@ import { pressKeys } from './keyboard.ts';
 import { openTerminal, hasTerminalSession, terminalRun, terminalPress, terminalWaitForScreen, checkTerminalAssertion } from './terminal.ts';
 import { connectIosApp, showIosApp, hasIosApp, runIosAction, checkIosAssertion } from './ios.ts';
 import { passVercelSignIn } from './vercel.ts';
+import { chromeLayer, raiseChrome } from './overlay.ts';
 
 /** The viewport a script that names no device is driven at, and every terminal or iOS app script's frame. */
 export const VIEWPORT = { width: 1280, height: 900 };
@@ -76,6 +79,11 @@ export function contextOptions(demo: Demo): BrowserContextOptions {
   return { ...rest, viewport: { ...viewport } };
 }
 
+/** Each viewport `demo` shows, in order: the one it starts at, and the size each `resize` names. */
+function viewportSizes(demo: Demo): ViewportSize[] {
+  return [contextOptions(demo).viewport as ViewportSize, ...demo.steps.flatMap((s) => s.actions.flatMap((a) => (a.size ? [a.size] : [])))];
+}
+
 /**
  * The frame a video of `demo` is filmed in: as wide as the widest viewport the script
  * shows and as tall as the tallest, counting the one it starts at and each `resize`. A
@@ -83,16 +91,32 @@ export function contextOptions(demo: Demo): BrowserContextOptions {
  * gray, and the still-frame assembly lays out a smaller frame the same way.
  */
 export function videoFrame(demo: Demo): ViewportSize {
-  const sizes = [contextOptions(demo).viewport as ViewportSize, ...demo.steps.flatMap((s) => s.actions.flatMap((a) => (a.size ? [a.size] : [])))];
+  const sizes = viewportSizes(demo);
   return { width: Math.max(...sizes.map((s) => s.width)), height: Math.max(...sizes.map((s) => s.height)) };
 }
 
-/** Init script (re-run on every navigation) that installs the pointer and its `window.__ss` API. */
+/**
+ * The viewport `demo`'s last step leaves: the size its last `resize` names, or the one it
+ * starts at. A capture runs every action of every step, whatever its proof, so the last
+ * size named is the last one set.
+ */
+export function lastViewport(demo: Demo): ViewportSize {
+  return viewportSizes(demo).at(-1) as ViewportSize;
+}
+
+/**
+ * Init script (re-run on every navigation) that installs the pointer's `window.__ss` API in
+ * the top frame. The pointer is drawn by its first move, so a page that no step points at
+ * shows none. An init script runs in each child frame too, where nothing moves a pointer,
+ * so a child frame gets neither the API nor a pointer.
+ */
 const POINTER_INIT = `(() => {
-  if (window.__ss_installed) return; window.__ss_installed = true;
-  const build = () => {
-    if (!document.body || document.getElementById('__ss_pointer__')) return;
+  if (window.top !== window || window.__ss_installed) return; window.__ss_installed = true;
+  const chrome = ${chromeLayer};
+  const sheet = () => {
+    if (document.getElementById('__ss_pointer_style__')) return;
     const style = document.createElement('style');
+    style.id = '__ss_pointer_style__';
     style.textContent =
       '#__ss_pointer__{position:fixed;z-index:2147483646;width:24px;height:24px;margin:-3px 0 0 -3px;' +
       'pointer-events:none;left:50%;top:45%;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45));' +
@@ -101,17 +125,22 @@ const POINTER_INIT = `(() => {
       'pointer-events:none;background:rgba(106,208,138,.55);animation:__ss_r .55s ease-out forwards}' +
       '@keyframes __ss_r{from{transform:scale(.3);opacity:.9}to{transform:scale(3.6);opacity:0}}';
     document.head.appendChild(style);
+  };
+  const build = () => {
+    if (document.getElementById('__ss_pointer__')) return;
+    sheet();
     const p = document.createElement('div');
     p.id = '__ss_pointer__';
     p.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none">' +
       '<path d="M3 2l7 18 2.9-7.4L20 9.7 3 2z" fill="#fff" stroke="#111" stroke-width="1.3" stroke-linejoin="round"/></svg>';
-    document.body.appendChild(p);
+    chrome().appendChild(p);
+    // Its style is computed here, at its start, so that its first move glides from there.
+    getComputedStyle(p).left;
   };
   window.__ss = {
-    moveTo(x, y) { build(); const el = document.getElementById('__ss_pointer__'); if (el) { el.style.left = x + 'px'; el.style.top = y + 'px'; } },
-    ripple(x, y) { build(); const r = document.createElement('div'); r.className = '__ss_ripple__'; r.style.left = x + 'px'; r.style.top = y + 'px'; document.body.appendChild(r); setTimeout(() => r.remove(), 560); },
+    moveTo(x, y) { if (!document.body) return; build(); const el = document.getElementById('__ss_pointer__'); el.style.left = x + 'px'; el.style.top = y + 'px'; },
+    ripple(x, y) { if (!document.body) return; sheet(); const r = document.createElement('div'); r.className = '__ss_ripple__'; r.style.left = x + 'px'; r.style.top = y + 'px'; chrome().appendChild(r); setTimeout(() => r.remove(), 560); },
   };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build();
 })()`;
 
 /** The elements the pointer draws in a page: the pointer and its ripples. */
@@ -309,7 +338,12 @@ export interface StepProof {
 export async function runStep(page: Page, base: string, step: DemoStep, total: number, humanize: boolean, log: (m: string) => void, beforeActions?: () => Promise<void>): Promise<StepProof> {
   log(`step ${step.index}/${total}: ${step.narration}`);
   await beforeActions?.();
-  for (const act of step.actions) await runAction(page, base, act, humanize, log);
+  for (const act of step.actions) {
+    await runAction(page, base, act, humanize, log);
+    // A humanized step is filmed with the pointer and the caption up, and a dialog or a
+    // popover the action opened in a shadow root covers them until they are raised.
+    if (humanize) await raiseChrome(page);
+  }
 
   // A prove-assertion must become true; a failIf-assertion becoming true overrides it.
   let proved = true;
@@ -331,7 +365,10 @@ export async function runStep(page: Page, base: string, step: DemoStep, total: n
 
 /** What a capture drives a demo's steps against, once it is up in a page. */
 export interface Surface {
-  /** Wait until the surface shows everything it has been sent, so a frame taken now shows it. */
+  /**
+   * Wait until the surface shows everything it has been sent, so a frame taken now shows
+   * it. A recorded iOS app's can fall short of that under load on the host (ios.ts).
+   */
   settle(): Promise<void>;
   /**
    * Save the state the surface shows now as the PNG `file`, for a surface that takes its
@@ -339,7 +376,7 @@ export interface Surface {
    * screenshot. Absent on a page or a terminal, whose stills the page gives.
    */
   still?(file: string): Promise<void>;
-  /** Release what the surface holds: a terminal's shell is ended, a shown iOS app's frames stop, and a page holds nothing. */
+  /** Release what the surface holds: a terminal's shell is ended, a shown iOS app's screen is no longer drawn, and a page holds nothing. */
   close(): Promise<void>;
 }
 
@@ -365,6 +402,13 @@ export interface OpenSurfaceOptions {
   port?: number | readonly number[];
   /** Frame a terminal or an iOS app on a backdrop above the caption band, as the videos show it. A still leaves it off. */
   backdrop?: boolean;
+  /**
+   * Whether the page is recorded as it changes, as a walkthrough records it, rather than
+   * captured only once a step has settled. An iOS app's screen is then drawn from the
+   * frames WebDriverAgent streams of it, and otherwise from the device's own screenshot
+   * that each settle takes (ios.ts). A page or a terminal is shown the same either way.
+   */
+  recorded?: boolean;
   log?: (m: string) => void;
 }
 
@@ -380,9 +424,9 @@ export async function connectSurface(demo: Demo, opts: Omit<OpenSurfaceOptions, 
   if (surfaceOf(demo) === 'ios') {
     const conn = await connectIosApp(opts.baseUrl, log, opts.port);
     const show = async (page: Page): Promise<Surface> => {
-      const surface = await showIosApp(page, conn, { title: demo.title, log });
+      const surface = await showIosApp(page, conn, { title: demo.title, log, stream: Boolean(opts.recorded) });
       // The device page is written in place, which runs no init script, so a page that
-      // shows the pointer gets it here.
+      // shows the pointer gets its API here.
       try {
         if (pointed.has(page)) await page.evaluate(POINTER_INIT);
       } catch (e) {
