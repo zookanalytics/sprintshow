@@ -17,7 +17,8 @@
 // recording films from the page's first frame and connecting takes seconds. The surface is
 // settled once each step is done, so the video films where the step ends, and the capture
 // fails, instead of filming on, once the frames of an iOS app's screen stop reaching the
-// page.
+// page. Under load on the host, an iOS app's settle can draw a frame of its screen taken
+// before the step ended (ios.ts).
 //
 // Given a screenshot directory, it saves a PNG of the state each step leaves
 // (screenshot.ts) in the page it films. That page alone holds the app's state, since
@@ -290,7 +291,7 @@ async function walkthroughVideo(opts: CaptureWalkthroughOptions, demo: Demo, dev
   let recording: RecordingFrames;
   let openedAt: number;
   try {
-    connection = await connectSurface(demo, { baseUrl: opts.baseUrl, cwd: opts.cwd, port: opts.port, log });
+    connection = await connectSurface(demo, { baseUrl: opts.baseUrl, cwd: opts.cwd, port: opts.port, recorded: true, log });
     context = await browser.newContext({ ...device, recordVideo: { dir: capturesDir, size: frameSize } });
     page = await context.newPage();
     recording = await watchRecording(page);
@@ -367,7 +368,7 @@ async function walkthroughVideo(opts: CaptureWalkthroughOptions, demo: Demo, dev
   const cuts = stillCuts(stills, start);
   // A segment starts with the frame that first shows it, so neither the time an evaluate
   // takes to reach a busy page nor the time a loaded browser takes to draw counts against
-  // its clip. A caption's frame is the one the browser reported. A card can fade in, and
+  // its clip. A caption's frame is the one the browser reported. A card fades in, and
   // the browser reports no frame for text it first paints unseen, so a card starts with
   // the first frame the browser drew after the page added it. That is the card's frame
   // unless the page was drawing frames of its own then. The page, the browser and the
