@@ -57,8 +57,8 @@ npx @zookanalytics/sprintshow run demos/sample.md --serve-dir examples/sample-ap
 
 Run them in a directory that holds no `demos/` or `examples/` of its own, which `samples`
 refuses to write over. A run that finds no Chromium build, or for a video no ffmpeg, stops
-and prints the command that fetches it. Each lands in the user's cache, so it is fetched
-once (see [Install](#install)).
+and prints the command that fetches it. Each lands in the user's cache, where later runs
+find it (see [Install](#install)).
 
 ## What it does
 
