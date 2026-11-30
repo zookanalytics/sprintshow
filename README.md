@@ -140,10 +140,11 @@ step, [below](#screenshots-of-each-step)).
 A run that makes a video works in a directory of its own, `.captures/<run>/` in the
 directory the command runs in, which holds the run's frames or its recording. A run whose
 proofs all hold removes it once the video is made, unless `--keep` keeps it, and a run
-that keeps it names it in its last line. sprintshow writes a `.gitignore` into
-`.captures/` that ignores everything there, so `git status` shows no run and `git add`
-stages none, and a repository needs no rule of its own for them. `--capture-root <dir>`
-makes `.captures/` in `<dir>` instead.
+that keeps it names it in its last line. When `.captures/` has no `.gitignore`, sprintshow
+writes one that ignores everything there, so `git status` shows no run and `git add` stages
+none, and a repository needs no rule of its own for them. A `.gitignore` already in
+`.captures/` stays as it is, and its rules decide what git shows of the runs.
+`--capture-root <dir>` makes `.captures/` in `<dir>` instead.
 
 **Narration is optional.** With `OPENAI_API_KEY` set, each step is voiced (`tts-1`/`nova`;
 override with `DEMO_TTS_MODEL` / `DEMO_TTS_VOICE`) and mixed in. Without a key — or on any
