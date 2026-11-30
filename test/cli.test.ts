@@ -6,8 +6,9 @@
 // value it prints, and what `provision` takes.
 //
 // Each command takes the flags the help lists for it and refuses any other, by the name
-// typed, and a value flag refuses a missing value or a flag in its place, before the
-// command does anything.
+// typed. A value flag refuses a missing value or a flag in its place, and a command that
+// reads one path refuses a second argument, naming it as typed. Each refusal comes before
+// the command does anything.
 //
 // The tests that save an output need a headless Chromium and skip without one (see
 // browser-fixture.ts). `run` captures in proof mode over a stand-in ffmpeg, so no host
@@ -225,6 +226,23 @@ describe('a command refuses a flag it does not take, by the name typed, before i
       const res = await runCli([...args]);
       assert.equal(res.code, 1, `${res.stdout}${res.stderr}`);
       assert.equal(res.stderr, `\n✖ ${args[0]}: unknown flag: ${flag}\n`);
+      assert.equal(res.stdout, '', 'the command did nothing');
+    });
+  }
+});
+
+describe('a command that reads one path refuses a second argument, naming it as typed, before it does anything', { concurrency: true }, () => {
+  const cases = [
+    ['an output path given without -o', ['run', SAMPLE, 'out.mp4'], 'out.mp4'],
+    ['a second script', ['screenshot', SAMPLE, 'demos/terminal.md', '-o', 'out.png'], 'demos/terminal.md'],
+    ['an output path given without -o', ['assemble', 'captures', 'out.mp4'], 'out.mp4'],
+    ['a second script', ['lint', SAMPLE, 'demos/terminal.md'], 'demos/terminal.md'],
+  ] as const;
+  for (const [name, args, extra] of cases) {
+    test(`${args[0]} refuses ${name}, ${extra}`, async () => {
+      const res = await runCli([...args]);
+      assert.equal(res.code, 1, `${res.stdout}${res.stderr}`);
+      assert.equal(res.stderr, `\n✖ ${args[0]}: unexpected argument: ${extra}\n`);
       assert.equal(res.stdout, '', 'the command did nothing');
     });
   }
