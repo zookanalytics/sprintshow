@@ -271,6 +271,10 @@ export async function runAction(page: Page, base: string, act: DemoAction, human
  * or a page that navigated while it was read.
  */
 export async function checkAssertion(page: Page, a: Assertion): Promise<boolean> {
+  // A page's or an app's `text` check compiles its regex before it reads anything, so one
+  // that does not compile throws whatever is shown, as when nothing matches the selector.
+  // A terminal's regex runs in its page, where checkTerminalAssertion compiles it.
+  if (a.kind === 'text' && a.matcher?.type === 'regex') new RegExp(a.matcher.value, a.matcher.flags);
   if (hasIosApp(page)) return await checkIosAssertion(page, a);
   switch (a.kind) {
     case 'visible':

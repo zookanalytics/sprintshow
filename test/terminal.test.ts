@@ -367,16 +367,20 @@ describe('the terminal surface', { concurrency: true, skip }, () => {
 
 2. **A guard whose regex does not compile**
    _Fail if:_ an error shows — \`screen ~ /error (code/\`
+
+3. **A guard whose regex does not compile, on a row past the screen**
+   _Fail if:_ an error shows — \`row 13 ~ /error (code/\`
 `;
     const { dir, cleanup } = scratchDir();
     try {
       await withTerminal(md, dir, async (page, demo) => {
-        // Each step takes PROVE_TIMEOUT, and neither acts, so they run side by side.
+        // Each step takes PROVE_TIMEOUT, and none acts, so they run side by side.
         const proofs = await Promise.all(demo.steps.map((step) => runStep(page, '', step, demo.steps.length, false, quiet)));
         // The page compiles the regex, with the terminal's m flag added, and its words are the browser's engine's.
         assert.match(proofs[0].reason, /^_Prove:_ could not be checked: `row 1 ~ \/\(\/` \(page\.evaluate: SyntaxError: Invalid regular expression: .+\)$/);
         assert.match(proofs[1].reason, /^_Fail if:_ could not be checked: `screen ~ \/error \(code\/` \(page\.evaluate: SyntaxError: Invalid regular expression: .+\)$/);
-        assert.deepEqual(proofs.map((p) => p.proved), [false, false]);
+        assert.match(proofs[2].reason, /^_Fail if:_ could not be checked: `row 13 ~ \/error \(code\/` \(page\.evaluate: SyntaxError: Invalid regular expression: .+\)$/);
+        assert.deepEqual(proofs.map((p) => p.proved), [false, false, false]);
       });
     } finally {
       cleanup();

@@ -66,7 +66,11 @@ const SCRIPT = `# Demo: Step runner
 /** A page that shows an error. */
 const ERROR_APP = `<!doctype html><html><body><p id="error">Error: disk full (code 28)</p></body></html>`;
 
-/** One step per check that throws each time it runs: a regex that does not compile, a selector that does not parse, and an eval with a syntax error. */
+/**
+ * One step per check that throws each time it runs: a regex that does not compile, whether
+ * or not the page has the element whose text it reads, a selector that does not parse, and
+ * an eval with a syntax error.
+ */
 const THROWS_SCRIPT = `# Demo: Checks that throw
 
 **Start:** \`/\`
@@ -84,6 +88,9 @@ const THROWS_SCRIPT = `# Demo: Checks that throw
 
 4. **A proof whose eval has a syntax error**
    _Prove:_ the page has loaded — \`eval document.readyState ===\`
+
+5. **A guard whose regex does not compile, on an element the page does not have**
+   _Fail if:_ the write failed — \`text #failure ~ /write failed (code/\`
 `;
 
 /** A check that throws until the page has an element `#late`, and then holds when it reads good. */
@@ -250,11 +257,12 @@ describe('the step runner', { concurrency: true, skip }, () => {
           }
         }),
       );
-      const [guardRegex, proofRegex, guardSelector, proofEval] = runs.map((r) => r.proof.reason);
+      const [guardRegex, proofRegex, guardSelector, proofEval, guardAbsent] = runs.map((r) => r.proof.reason);
       assert.equal(guardRegex, `_Fail if:_ could not be checked: \`text #error ~ /disk full (code/\` (${compileError('disk full (code')})`);
       assert.equal(proofRegex, `_Prove:_ could not be checked: \`text #error ~ /disk full (code/\` (${compileError('disk full (code')})`);
       assert.match(guardSelector, /^_Fail if:_ could not be checked: `visible #error\[` \(locator\.isVisible: .+\)$/);
       assert.match(proofEval, /^_Prove:_ could not be checked: `eval document\.readyState ===` \(page\.evaluate: SyntaxError: .+\)$/);
+      assert.equal(guardAbsent, `_Fail if:_ could not be checked: \`text #failure ~ /write failed (code/\` (${compileError('write failed (code')})`);
       for (const { proof, ms, last } of runs) {
         assert.equal(proof.proved, false, proof.reason);
         assert.equal(last, `  ✗ ${proof.reason}`);
