@@ -224,7 +224,8 @@ async function walkStep(page: Page, base: string, step: DemoStep, total: number,
     await shown?.(shownAt);
   });
   if (!proved) {
-    await shown?.(await keepCaption(page, step.index, total, step.narration, true));
+    const failedAt = await keepCaption(page, step.index, total, step.narration, true);
+    await shown?.(failedAt);
     await page.waitForTimeout(FAIL_HOLD_MS);
   }
   return { proved, shownAt };
