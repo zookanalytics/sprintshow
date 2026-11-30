@@ -267,13 +267,13 @@ sprintshow runs each command with `sh -c`, in the source's `cwd`:
   changes, such as a preview deployed for each change, and one only the repository knows
   how to find, such as staging's. It gets sprintshow's environment less the keys
   sprintshow holds.
-- `shell` runs the command line sprintshow appends to it, which starts `bash` with
-  sprintshow's prompt. It can give the shell a directory and an environment of its own,
-  such as `env -i PATH="$PATH" HOME=/tmp/demo`, or start it in a container, and
-  sprintshow's prompt reaches the shell whatever environment it gives. `bash` and `env`
-  must be on the `PATH` it gives. The shell's first prompt shows within ten minutes.
-  When the capture is done, sprintshow hangs up the terminal and ends the command's
-  processes, and the command ends anything else it started, such as a container.
+- `shell` runs the command line sprintshow appends to it, each argument as it is given,
+  and that line starts `bash` with sprintshow's prompt. It can give the shell a directory
+  and an environment of its own, such as `env -i PATH="$PATH" HOME=/tmp/demo`, or start it
+  in a container, and sprintshow's prompt reaches the shell whatever environment it gives.
+  `bash` and `env` must be on the `PATH` it gives. The shell's first prompt shows within
+  ten minutes. When the capture is done, sprintshow hangs up the terminal and ends the
+  command's processes, and the command ends anything else it started, such as a container.
 
 A run's options still name an app themselves, and win over the file. Given `--base-url`,
 `--serve` or `--serve-dir`, a run reads no file. `--cwd` and `--port` take the place of the
@@ -331,7 +331,7 @@ contract a repository has to meet, so there are no more of them than these jobs.
 | A page's `serve` | Bring the app up on `port`, and keep running. | `port` answering, 30 seconds, as for `--serve`. | sprintshow's, as for `--serve`. | SIGTERM to its process group when the run ends. |
 | An iOS app's `serve` | Bring the app up, print its simulator URL on a line of its standard output, and keep running. | The URL, ten minutes, as for `--serve`. | sprintshow's less the keys sprintshow holds, as for `--serve`. | SIGTERM to its process group, and SIGKILL to what is left of it after a minute. |
 | `base-url-command` | Print the app's address on the last line of its standard output, once the app answers there, and exit 0. | Its exit, ten minutes. | sprintshow's less the keys sprintshow holds. | It exits. Past its time, it is stopped as an iOS app's `serve` is. |
-| `shell` | Run the command line appended to it, attached to the terminal. | The shell's first prompt, ten minutes. | The shell's today (shellEnv in src/terminal.ts): sprintshow's, less the keys only sprintshow uses and the variables that describe another terminal or would change the prompt. | sprintshow hangs up the terminal and ends the processes in its session, as it ends a shell today. The command ends what it started outside them. |
+| `shell` | Run the command line appended to it, each argument as it is given, attached to the terminal. | The shell's first prompt, ten minutes. | The shell's today (shellEnv in src/terminal.ts): sprintshow's, less the keys only sprintshow uses and the variables that describe another terminal or would change the prompt. | sprintshow hangs up the terminal and ends the processes in its session, as it ends a shell today. The command ends what it started outside them. |
 
 A wait is there so that a run that cannot go on fails on its own, with no person present.
 A command that finds an address or starts a shell can build or wait on what it reaches,
@@ -365,15 +365,17 @@ no file or run that exists.
 
 ### A terminal demo's shell
 
-The `shell` command wraps the shell, as `env`, `docker run <image>`, `ssh <host>` and `nix
-develop --command` wrap a command. sprintshow runs `sh -c '<shell> "$@"'` in the terminal,
-with the shell's command line as its arguments. That line starts with `env`, which sets
-the settings sprintshow gives every shell (shellEnv in src/terminal.ts), such as its
-marked prompt, no history file, no inputrc and the terminal's type, and then runs
-`bash --noprofile --norc`. So the settings reach bash whatever environment the command
-gives it, `env -i` included, and the record ss-fou6i.1.1 writes shows the command and the
-line appended to it. A terminal source that names no `shell` starts bash as a terminal
-script does today.
+The `shell` command wraps the shell, as `env`, `docker run -it <image>` and
+`nix develop --command` wrap a command: each runs the command line it is given, each
+argument as it is given, attached to the terminal. `ssh <host>` does not, because it joins
+the arguments into one line that the remote shell splits again. sprintshow runs
+`sh -c '<shell> "$@"'` in the terminal, with the shell's command line as its arguments.
+That line starts with `env`, which sets the settings sprintshow gives every shell
+(shellEnv in src/terminal.ts), such as its marked prompt, no history file, no inputrc and
+the terminal's type, and then runs `bash --noprofile --norc`. So the settings reach bash
+whatever environment the command gives it, `env -i` included, and the record ss-fou6i.1.1
+writes shows the command and the line appended to it. A terminal source that names no
+`shell` starts bash as a terminal script does today.
 
 `examples/sample-cli` gets such a command, which the sample's source names: it starts the
 shell in the sample's directory with an environment of its own, so a demo of the sample
