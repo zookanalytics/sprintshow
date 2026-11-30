@@ -355,6 +355,34 @@ describe('the terminal surface', { concurrency: true, skip }, () => {
     }
   });
 
+  test("a terminal check whose regex does not compile fails its step with the error, a _Fail if:_'s as a _Prove:_'s", async () => {
+    const md = `# Demo: Regexes that do not compile
+
+**Terminal:** 60x12
+
+## Steps
+
+1. **A proof whose regex does not compile**
+   _Prove:_ the prompt shows — \`row 1 ~ /(/\`
+
+2. **A guard whose regex does not compile**
+   _Fail if:_ an error shows — \`screen ~ /error (code/\`
+`;
+    const { dir, cleanup } = scratchDir();
+    try {
+      await withTerminal(md, dir, async (page, demo) => {
+        // Each step takes PROVE_TIMEOUT, and neither acts, so they run side by side.
+        const proofs = await Promise.all(demo.steps.map((step) => runStep(page, '', step, demo.steps.length, false, quiet)));
+        // The page compiles the regex, with the terminal's m flag added, and its words are the browser's engine's.
+        assert.match(proofs[0].reason, /^_Prove:_ could not be checked: `row 1 ~ \/\(\/` \(page\.evaluate: SyntaxError: Invalid regular expression: .+\)$/);
+        assert.match(proofs[1].reason, /^_Fail if:_ could not be checked: `screen ~ \/error \(code\/` \(page\.evaluate: SyntaxError: Invalid regular expression: .+\)$/);
+        assert.deepEqual(proofs.map((p) => p.proved), [false, false]);
+      });
+    } finally {
+      cleanup();
+    }
+  });
+
   test("keys reach a program encoded for the terminal's cursor-key mode", async () => {
     const md = `# Demo: Keys\n\n**Terminal:** 60x12\n\n## Steps\n\n1. **s**\n   \`run true\`\n`;
     const { dir, cleanup } = scratchDir();
