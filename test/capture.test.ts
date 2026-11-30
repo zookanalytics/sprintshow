@@ -1,23 +1,9 @@
 // Tests for a video capture's working directory (makeCapturesDir in src/capture.ts), which
 // both video drivers make for each run, and for `sprintshow run` and `assemble` over it.
 //
-// Each run makes a directory of its own in `.captures`, named for its video, the time it
-// starts and six random characters, so two runs of one video that start in the same
-// millisecond under one capture root never share one: a proof capture and a walkthrough of
-// one video, started under a fixed clock, each keep or remove only their own. Making a
-// run's directory gives a `.captures` that has no `.gitignore` one that ignores everything
-// in it, the runs an older version left there included, and leaves a `.gitignore` already
-// there as it is. So in a git checkout with no rule of its own for `.captures`, a run the
-// CLI keeps shows nothing in `git status`, stages nothing with `git add -A`, and leaves a
-// worktree that `git worktree remove` removes without `--force`. `--capture-root` makes
-// `.captures` in the directory it names, the run names the working directory it keeps by
-// a path from the directory it ran in, and `assemble` names the video it makes of a kept
-// run for that run's video.
-//
 // The tests that capture need a headless Chromium and skip without one, and the
 // walkthrough needs a real ffmpeg as well (see browser-fixture.ts and assemble.test.ts).
-// A CLI run assembles over a stand-in ffmpeg. git runs with no configuration of the host's
-// or the user's, so no ignore rule of theirs hides a run.
+// A CLI run assembles over a stand-in ffmpeg.
 
 import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -41,7 +27,7 @@ const CARD_PAGE = '<!doctype html><div class="card">card</div>';
 /** A one-step script on the card page, whose proof holds at once. */
 const CARD = '# Demo: Card\n\n**Start:** `/card.html`\n\n## Steps\n\n1. **The card shows**\n   `waitFor .card`\n   _Prove:_ the card shows — `visible .card`\n';
 
-/** The environment of a git that reads no configuration of the host's or the user's, and whose user ignore file would be in `home`, where there is none. */
+/** The environment of a git that reads no configuration of the host's or the user's, so no ignore rule of theirs hides a run, and whose user ignore file would be in `home`, where there is none. */
 function gitEnv(home: string): NodeJS.ProcessEnv {
   return {
     ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))),
