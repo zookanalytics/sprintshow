@@ -3,7 +3,9 @@
 // port or a comma-separated list, and both exit 0 when the output is saved and every
 // step's proof held, 3 when it is saved but a proof failed, and 1 when nothing is saved.
 // Also, what `surface` prints and how it exits, that the help and the README name every
-// value it prints, and what `provision` takes.
+// value it prints, and what `provision` takes. With no Chromium build where Playwright
+// looks, both commands name the fetch of the build they need, at the version of the
+// Playwright they run.
 //
 // Each command takes the flags the help lists for it and refuses any other, by the name
 // typed, and a value flag refuses a missing value or a flag in its place, before the
@@ -16,6 +18,7 @@
 import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 
 import { SURFACE_VOCABULARY } from '../src/demo-script.ts';
@@ -73,6 +76,30 @@ test('run and screenshot exit 1 when nothing is saved', async () => {
     }
     assert.equal(existsSync(path.join(dir, 'out.mp4')), false);
     assert.equal(existsSync(path.join(dir, 'out.png')), false);
+  } finally {
+    cleanup();
+  }
+});
+
+test('run and screenshot name the fetch of the Chromium build they find missing, at the version of the Playwright they run', async () => {
+  const { dir, cleanup } = scratchDir();
+  try {
+    // An empty directory where Playwright looks for its builds, so the launch meets Playwright's own error.
+    const env = { ...process.env, FFMPEG_BIN: stubFfmpeg(dir), OPENAI_API_KEY: '', PLAYWRIGHT_BROWSERS_PATH: path.join(dir, 'no-builds') };
+    const { version } = createRequire(import.meta.url)('playwright/package.json') as { version: string };
+    const serve = ['--serve-dir', SAMPLE_APP];
+    const [shot, headed] = await Promise.all([
+      runCli(['screenshot', SAMPLE, ...serve, '-o', path.join(dir, 'out.png')], { cwd: dir, env }),
+      runCli(['run', SAMPLE, ...serve, '--headed', '--no-narrate', '-o', path.join(dir, 'out.mp4')], { cwd: dir, env }),
+    ]);
+    for (const [res, build] of [[shot, 'chromium-headless-shell'], [headed, 'chromium']] as const) {
+      assert.equal(res.code, 1, `${res.stdout}${res.stderr}`);
+      const fetch = `fetch it once with \`npx playwright@${version} install ${build}\`, adding --with-deps on a bare host.`;
+      assert.ok(res.stderr.startsWith(`\n✖ no Chromium build at ${path.join(dir, 'no-builds')}${path.sep}`), res.stderr);
+      assert.ok(res.stderr.endsWith(`, where Playwright ${version} looks for one — ${fetch}\n`), res.stderr);
+    }
+    assert.equal(existsSync(path.join(dir, 'out.png')), false);
+    assert.equal(existsSync(path.join(dir, 'out.mp4')), false);
   } finally {
     cleanup();
   }

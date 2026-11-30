@@ -90,9 +90,14 @@ npm install -D @zookanalytics/sprintshow
 Prerequisites, fetched on demand rather than assumed:
 
 - **Node ≥ 22.18** — runs the engine, and the tests via native type stripping.
-- **A Chromium build** — `npx playwright install chromium-headless-shell` (add
-  `--with-deps` on a bare host). The engine prints this exact command if the browser is
-  missing. A host-provided browser is used when present.
+- **A Chromium build** — the headless shell that the engine's Playwright looks for. A
+  run that finds none prints the command that fetches it, naming that Playwright's
+  version: `npx playwright@<version> install chromium-headless-shell` (add `--with-deps`
+  on a bare host), or `chromium` in place of `chromium-headless-shell` for `--headed`.
+  Without the version, npx fetches the newest Playwright where none is installed, and its
+  build can differ from the one the engine looks for. Playwright keeps its builds in the
+  user's cache, or in the directory `PLAYWRIGHT_BROWSERS_PATH` names, and uses one already
+  there.
 - **ffmpeg**, for video (a screenshot runs without it) — a host ffmpeg is used when
   `FFMPEG_BIN` names it, by its path, or as `ffmpeg` for the one on `PATH`. Otherwise
   `ffmpeg-static` provides it, but npm ≥ 12 blocks its install script, so fetch the binary
