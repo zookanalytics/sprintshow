@@ -2,10 +2,13 @@ name: Check the installed package
 description: >-
   Checks the package as npm users install it. The packed tarball goes into a project of
   its own, installed by npm 12, which blocks the install script of every dependency the
-  project has not allowed, and the binaries come from the commands the README names.
-  From that installed copy it lints the packaged demos, takes a browser and a terminal
-  screenshot, and records a short video. A job runs it after installing npm 12 and this
-  checkout's dependencies.
+  project has not allowed. In a directory of that project with no checkout, it runs the
+  README's commands as written: it copies the samples out of the installed copy, lints
+  them, and takes a browser and a terminal screenshot and the README's first video. The
+  browser and ffmpeg come from the commands a capture prints when it finds them missing.
+  A copy npx installs from the tarball on its own, outside the project, then records a
+  video with the ffmpeg the project's copy fetched. A job runs it after installing npm 12
+  and this checkout's dependencies.
 
 runs:
   using: composite
@@ -15,9 +18,9 @@ runs:
       shell: bash
       run: npm pack --pack-destination "$RUNNER_TEMP"
 
-    # Every step after this one runs in the new project, where npx reaches the installed
-    # copy's bin. The project's npmrc sets yes=false, so npx installs nothing the project
-    # lacks, and each npx command runs the copy the project installed, or fails.
+    # Every step after this one, but the last, runs in the new project, where npx reaches
+    # the installed copy's bin. The project's npmrc sets yes=false, so npx installs nothing
+    # the project lacks, and each npx command runs the copy the project installed, or fails.
     - name: Install the tarball into a new project
       shell: bash
       run: |
@@ -27,42 +30,85 @@ runs:
         npm config set yes false --location project
         npm install ../zookanalytics-sprintshow-*.tgz
 
-    - name: Fetch the browser
+    # Playwright's builds and the ffmpeg sprintshow fetches go into the user's cache, so the
+    # steps after this one start from a cache of their own, with neither in it.
+    - name: Start from an empty user's cache
       shell: bash
-      run: |
-        cd "$RUNNER_TEMP/project"
-        npx playwright install chromium-headless-shell --with-deps
+      run: echo "XDG_CACHE_HOME=$RUNNER_TEMP/cache" >> "$GITHUB_ENV"
 
-    - name: Lint the packaged demos
+    # The README's first command, in a directory of the project that holds nothing else.
+    - name: Copy the samples into a directory with no checkout
       shell: bash
       run: |
-        cd "$RUNNER_TEMP/project"
-        for demo in node_modules/@zookanalytics/sprintshow/demos/*.md; do
+        mkdir "$RUNNER_TEMP/project/quickstart"
+        cd "$RUNNER_TEMP/project/quickstart"
+        npx @zookanalytics/sprintshow samples
+        test -s demos/sample.md
+        test -s examples/sample-app/index.html
+
+    - name: Lint the samples
+      shell: bash
+      run: |
+        cd "$RUNNER_TEMP/project/quickstart"
+        for demo in demos/*.md; do
           npx sprintshow lint "$demo"
         done
+
+    # With no browser, a capture stops and prints the command that fetches the build it
+    # needs. This step checks that it does, and runs that command, adding --with-deps for
+    # a runner without the browser's system libraries.
+    - name: Fetch the browser with the command a screenshot prints without one
+      shell: bash
+      run: |
+        cd "$RUNNER_TEMP/project/quickstart"
+        if out=$(npx sprintshow screenshot demos/sample.md --serve-dir examples/sample-app -o board.png 2>&1); then
+          echo "$out"
+          echo "::error::a screenshot with no browser saved its PNG"
+          exit 1
+        fi
+        echo "$out"
+        fetch=$(grep -o 'npx playwright@[^ ]* install chromium-headless-shell' <<<"$out")
+        $fetch --with-deps
 
     # Taken before ffmpeg is fetched, which checks that a screenshot needs none.
     - name: Take a browser screenshot and a terminal screenshot
       shell: bash
       run: |
-        cd "$RUNNER_TEMP/project"
-        pkg=node_modules/@zookanalytics/sprintshow
-        npx sprintshow screenshot "$pkg/demos/sample.md" --serve-dir "$pkg/examples/sample-app" -o board.png
-        npx sprintshow screenshot "$pkg/demos/terminal.md" --cwd "$pkg/examples/sample-cli" -o terminal.png
+        cd "$RUNNER_TEMP/project/quickstart"
+        npx sprintshow screenshot demos/sample.md --serve-dir examples/sample-app -o board.png
+        npx sprintshow screenshot demos/terminal.md --cwd examples/sample-cli -o terminal.png
         test -s board.png
         test -s terminal.png
 
-    - name: Fetch ffmpeg
+    # The README's first video. With no ffmpeg, it stops and prints the command that
+    # fetches one. This step checks that it does, runs that command as printed, and records
+    # the video. CI has no narration key, and --no-narrate keeps the video silent even with
+    # one.
+    - name: Record the README's first video, with the ffmpeg the command it prints fetches
       shell: bash
       run: |
-        cd "$RUNNER_TEMP/project"
-        npx @zookanalytics/sprintshow provision ffmpeg
+        cd "$RUNNER_TEMP/project/quickstart"
+        first=(npx @zookanalytics/sprintshow run demos/sample.md --serve-dir examples/sample-app --no-narrate)
+        if out=$("${first[@]}" 2>&1); then
+          echo "$out"
+          echo "::error::a video run with no ffmpeg recorded its video"
+          exit 1
+        fi
+        echo "$out"
+        fetch=$(grep -o 'npx @zookanalytics/sprintshow@[^ ]* provision ffmpeg' <<<"$out")
+        $fetch
+        "${first[@]}"
+        test -s demos/sample.mp4
 
-    # CI has no narration key, and --no-narrate keeps the video silent even with one.
-    - name: Record a video
+    # npx installs a copy of the package for each way it is given one. The copy it
+    # installs here from the tarball, outside the project, finds the ffmpeg the project's
+    # copy fetched into the user's cache.
+    - name: Record a video from a copy npx installs on its own
       shell: bash
       run: |
-        cd "$RUNNER_TEMP/project"
-        pkg=node_modules/@zookanalytics/sprintshow
-        npx sprintshow run "$pkg/demos/sample.md" --serve-dir "$pkg/examples/sample-app" --no-narrate -o sample.mp4
+        mkdir "$RUNNER_TEMP/alone"
+        cd "$RUNNER_TEMP/alone"
+        package=$(ls "$RUNNER_TEMP"/zookanalytics-sprintshow-*.tgz)
+        npx --yes --package="$package" sprintshow samples
+        npx --yes --package="$package" sprintshow run demos/sample.md --serve-dir examples/sample-app --mode proof --no-narrate -o sample.mp4
         test -s sample.mp4
