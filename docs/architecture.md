@@ -88,8 +88,8 @@ package once the version reaches main.
 | iOS app ([ios.ts](../src/ios.ts), [appium.ts](../src/appium.ts), [simulator.ts](../src/simulator.ts), [webdriveragent.ts](../src/webdriveragent.ts)) | Connect to an iOS app script's app through Appium, and show the device's screen in the capture's page. | The Appium server and session a run started, the runner app it installed, and the appearance and status bar it gave the device. | Create, boot or delete a device, or end or remove the app. |
 | Step proof ([browser.ts](../src/browser.ts), [keyboard.ts](../src/keyboard.ts)) | Run one step's actions on the page, the terminal or the iOS app, then check its proof. | Each step's result: its proof held, failed with a reason, or was manual. | End the capture: an action that does not settle is logged, and the proof decides the step. |
 | Capture ([walkthrough.ts](../src/walkthrough.ts), [capture.ts](../src/capture.ts), [screenshot.ts](../src/screenshot.ts), [overlay.ts](../src/overlay.ts)) | Turn a script's steps into a recorded take, a frame per step, a PNG of each step, or one PNG, and draw a video's captions, cards and pointer. | A run's working directory: its frames or its recording, and when each step shows. A run's screenshot directory, which holds that run's PNGs and nothing else. | Judge a step: each step's result comes from Step proof. Draw anything of its own into a PNG, or show a PNG being taken in a video. |
-| Video ([assemble.ts](../src/assemble.ts), [ffmpeg.ts](../src/ffmpeg.ts)) | Encode frames or a recording into an MP4, and lay narration and a music bed under it. | The frames manifest, the narration track and the audio mix. | Need the app or a browser: it works from files on disk. |
-| Samples ([demos/](../demos/), [sample-app](../examples/sample-app/), [sample-cli](../examples/sample-cli/), [sample-ios](../examples/sample-ios/)) | Give a capture something to drive with no app of one's own. | The sample scripts, and the sample web app, terminal program and iOS app they drive, with the iOS app's start command. | Need anything the package does not ship. |
+| Video ([assemble.ts](../src/assemble.ts), [ffmpeg.ts](../src/ffmpeg.ts)) | Encode frames or a recording into an MP4, and lay narration and a music bed under it. | The frames manifest, the narration track, the audio mix, and the ffmpeg it fetches into the user's cache. | Need the app or a browser: it works from files on disk. |
+| Samples ([demos/](../demos/), [sample-app](../examples/sample-app/), [sample-cli](../examples/sample-cli/), [sample-ios](../examples/sample-ios/), [samples.ts](../src/samples.ts)) | Give a capture something to drive with no app of one's own, and copy it out of the package for a user with no checkout. | The sample scripts, and the sample web app, terminal program and iOS app they drive, with the iOS app's start command. | Need anything the package does not ship. |
 
 How the domains meet in a capture:
 
@@ -122,7 +122,8 @@ What a user runs, and the domains each draws on:
 | `sprintshow assemble` | An MP4 from the frames and manifest of an agent's own capture. | Video |
 | `sprintshow lint` | A script's findings, before a capture. | Demo script, Lint findings |
 | `sprintshow surface` | The surface a script drives, as JSON, for a caller that decides what to start and pass before a capture. | Demo script |
-| The library | Each command's driver and the parts under it, for a caller that prepares its own page or drives its own steps. | Every domain but Samples |
+| `sprintshow samples` | The samples, copied out of the package into the working directory, where the README's commands run on them. | Samples |
+| The library | Each command's driver and the parts under it, for a caller that prepares its own page or drives its own steps. | Every domain |
 
 ## Cross-cutting rules
 
@@ -155,12 +156,14 @@ What a user runs, and the domains each draws on:
   working directory under `.captures/` and its temporary files are its own, so captures
   run side by side.
 - **Binaries are provisioned.** A binary the engine needs, such as Chromium, ffmpeg or
-  WebDriverAgent's runner app, comes from a named command (the npm script
-  `provision:browser`, and `sprintshow provision ffmpeg` and `sprintshow provision
-  appium`) or from the host. No part relies on the package manager to run a dependency's
-  install script. Appium and its XCUITest driver come from `sprintshow provision appium`
-  too, and are not the package's dependencies, so only a host that drives an iOS app
-  carries them. A part that finds one missing fails with the command that fetches it.
+  WebDriverAgent's runner app, comes from a named command (Playwright's `install`, and
+  `sprintshow provision ffmpeg` and `sprintshow provision appium`) or from the host. No
+  part relies on the package manager to run a dependency's install script. Appium and its
+  XCUITest driver come from `sprintshow provision appium` too, and are not the package's
+  dependencies, so only a host that drives an iOS app carries them. A provisioned binary
+  goes into the user's cache, where every copy of the package finds it. A part that finds
+  one missing fails with the command that fetches it, at the version that looks for it:
+  the package's for ffmpeg and Appium, and Playwright's for Chromium.
 - **Behavior lives in the library.** The command-line interface parses flags and calls
   the library's exports, so a library caller can do whatever a command does.
 - **The source runs as written.** Every source file is TypeScript that Node 22.18 or
