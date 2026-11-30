@@ -195,6 +195,9 @@ What a user runs, and the domains each draws on:
   environment.
 - The proof video and an agent that drives its own browser share one hand-off: frames and
   a `manifest.json`, which `assemble` encodes.
+- A video run works in `.captures/` in the directory it starts from, or in the directory
+  its caller names, and the engine keeps `.captures/` out of git itself, so a kept run
+  stays in one known place and no repository needs a rule of its own for it.
 - sprintshow keeps no golden images and compares no screenshot with another: comparing a
   run's screenshots with references is the consumer's work.
 - sprintshow never builds or installs the app it demonstrates.

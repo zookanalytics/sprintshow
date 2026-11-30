@@ -253,7 +253,7 @@ test('each command takes every flag the help lists for it, so the missing script
     const env = { ...process.env, FFMPEG_BIN: stubFfmpeg(dir) };
     const serve = ['--base-url', 'http://127.0.0.1:9', '--serve', 'true', '--serve-dir', '.', '--port', '9', '--cwd', '.'];
     const cases = [
-      [['run', 'missing.md', ...serve, '--mode', 'proof', '-o', 'out.mp4', '--screenshots', 'shots', '--music', 'bed.mp3', '--no-narrate', '--keep', '--headed'], /demo script not found: .*missing\.md/],
+      [['run', 'missing.md', ...serve, '--mode', 'proof', '-o', 'out.mp4', '--screenshots', 'shots', '--music', 'bed.mp3', '--no-narrate', '--keep', '--capture-root', '.', '--headed'], /demo script not found: .*missing\.md/],
       [['run', 'missing.md', '--no-video', '--screenshots', 'shots'], /demo script not found: .*missing\.md/],
       [['screenshot', 'missing.md', ...serve, '--output', 'out.png', '--full-page', '--scale', '2', '--transparent'], /demo script not found: .*missing\.md/],
       [['screenshot', 'missing.md', '-o', 'out.png', '--selector', '.card'], /demo script not found: .*missing\.md/],

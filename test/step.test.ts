@@ -17,13 +17,13 @@
 
 import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { parseDemoScript, parseAction, parseAssertion } from '../src/demo-script.ts';
 import { runStep, runAction, checkAssertion, joinUrl, PROVE_TIMEOUT } from '../src/browser.ts';
 import { ensureServer } from '../src/server.ts';
-import { launchBrowser, serveSite, scratchDir, writeFiles, stubFfmpeg, runCli, stepLines, pixelsApart, REPO } from './browser-fixture.ts';
+import { launchBrowser, serveSite, scratchDir, writeFiles, stubFfmpeg, runCli, runDirs, stepLines, pixelsApart, REPO } from './browser-fixture.ts';
 
 const { browser, skip } = await launchBrowser();
 after(() => browser?.close());
@@ -280,8 +280,8 @@ describe('the step runner', { concurrency: true, skip }, () => {
       assert.deepEqual(stepLines(shot.stdout), expected);
       assert.ok(existsSync(path.join(dir, 'out.png')));
 
-      const [kept] = readdirSync(path.join(dir, '.captures'));
-      const issues = JSON.parse(readFileSync(path.join(dir, '.captures', kept, 'issues.json'), 'utf8'));
+      const [kept] = runDirs(dir);
+      const issues = JSON.parse(readFileSync(path.join(kept, 'issues.json'), 'utf8'));
       assert.equal(issues.length, 1);
       assert.equal(issues[0].step, 2);
       assert.ok(issues[0].description.endsWith(' — _Fail if:_ condition matched: `count .item >= 1`'), issues[0].description);

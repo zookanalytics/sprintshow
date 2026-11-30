@@ -137,6 +137,14 @@ The MP4 lands at `demos/<script-name>.mp4` by default (`-o` to override). Useful
 the `.captures/<run>/` working dir), `--headed`, and `--screenshots <dir>` (a PNG of each
 step, [below](#screenshots-of-each-step)).
 
+A run that makes a video works in a directory of its own, `.captures/<run>/` in the
+directory the command runs in, which holds the run's frames or its recording. A run whose
+proofs all hold removes it once the video is made, unless `--keep` keeps it, and a run
+that keeps it names it in its last line. sprintshow writes a `.gitignore` into
+`.captures/` that ignores everything there, so `git status` shows no run and `git add`
+stages none, and a repository needs no rule of its own for them. `--capture-root <dir>`
+makes `.captures/` in `<dir>` instead.
+
 **Narration is optional.** With `OPENAI_API_KEY` set, each step is voiced (`tts-1`/`nova`;
 override with `DEMO_TTS_MODEL` / `DEMO_TTS_VOICE`) and mixed in. Without a key — or on any
 synthesis failure — the video is **silent and captioned**. Narration is best-effort and
@@ -149,7 +157,7 @@ video. The directory must be new or empty, and must not hold the video or the ru
 `.captures/` working directory, so once the run is done it holds that run's screenshots
 and nothing else. `--no-video` makes no video, so the run returns the
 screenshots alone. It takes none of the video's options: `-o`, `--mode`, `--music`,
-`--no-narrate`, `--keep` and `--headed` are refused with it.
+`--no-narrate`, `--keep`, `--capture-root` and `--headed` are refused with it.
 
 ```bash
 # the walkthrough, and a PNG of each step

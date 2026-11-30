@@ -35,6 +35,8 @@ export interface RunDemoOptions extends ServeOptions {
   noNarrate?: boolean;
   musicPath?: string | null;
   keep?: boolean;
+  /** Where the `.captures/<run>/` working dir is created (default: cwd). */
+  captureRoot?: string;
   /** Launch the browser headed (walkthrough only). */
   headed?: boolean;
   /**
@@ -61,6 +63,7 @@ const VIDEO_OPTIONS: [keyof RunDemoOptions, string][] = [
   ['musicPath', '--music'],
   ['noNarrate', '--no-narrate'],
   ['keep', '--keep'],
+  ['captureRoot', '--capture-root'],
   ['headed', '--headed'],
 ];
 
@@ -129,7 +132,7 @@ export async function runDemo(opts: RunDemoOptions): Promise<RunResult> {
   // throws here, and so does a screenshot directory the driver would refuse. Only the
   // driver makes the directory, so a run that stops before it leaves none behind.
   const device = contextOptions(demo);
-  if (opts.screenshotDir) checkScreenshotDir(opts.screenshotDir, opts.noVideo ? [] : [outputPath, capturesRoot()]);
+  if (opts.screenshotDir) checkScreenshotDir(opts.screenshotDir, opts.noVideo ? [] : [outputPath, capturesRoot(opts.captureRoot)]);
 
   const server = await serverFor(demo, opts);
   try {
@@ -150,6 +153,7 @@ export async function runDemo(opts: RunDemoOptions): Promise<RunResult> {
         noNarrate: opts.noNarrate,
         musicPath: opts.musicPath,
         keep: opts.keep,
+        captureRoot: opts.captureRoot,
         headed: opts.headed,
         screenshotDir: opts.screenshotDir,
         log,
@@ -167,6 +171,7 @@ export async function runDemo(opts: RunDemoOptions): Promise<RunResult> {
         noNarrate: opts.noNarrate,
         musicPath: opts.musicPath,
         keep: opts.keep,
+        captureRoot: opts.captureRoot,
         screenshotDir: opts.screenshotDir,
         log,
       }),
