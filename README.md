@@ -410,7 +410,9 @@ The record of a run's screenshots is beside their directory, which holds the PNG
   the window holds. A row the terminal wrapped joins the next, as in a `screen` assertion,
   each line loses its trailing blanks, and the blank rows below the last line with text
   are left out. The shell's output is held back from the window while the text is read and
-  the PNG is taken, so both show the same state.
+  the PNG is taken, so both show the same state. A program that draws under synchronized
+  output keeps each update from the window until it ends it, so an update it has not ended
+  by then is drawn first, as it stands.
 - A video's text is each line the video shows at any moment, once, in the order it first
   shows it. That is the text of its cover, its captions and its closing card, as the page
   lays it out, and every line its terminal's window shows: a full-screen program's, each

@@ -22,7 +22,9 @@
 // reports each drawing, so a session opened to be recorded notes every line its window
 // shows, which takes in every line a recording of the page can show. A still holds the
 // shell's output back from the page while its text is read and the picture is taken, so
-// the two show one state of the window.
+// the two show one state of the window. The hold first has xterm draw all it was sent,
+// since a program drawing under synchronized output keeps its update from the window
+// until it ends the mode, and that end can be in the output held back.
 //
 // specs/ss-71qt/design.md records why the surface is built this way.
 
@@ -224,6 +226,15 @@ interface PageTerminal {
   expand(maxHeight: number): HeldLines;
   /** Resolve once the browser has drawn what xterm rendered. */
   painted(): Promise<void>;
+  /**
+   * Resolve once the window shows all xterm was sent, and the browser has drawn it
+   * (painted). A program can keep an update from the window with synchronized output (DEC
+   * mode 2026) until it ends the mode, and the end can be in output the page has not been
+   * sent. So while the mode is on, the rows are refreshed, which starts xterm's own wait
+   * for an update whose end does not come. When the wait runs out, xterm ends the mode and
+   * draws the update as it stands.
+   */
+  drawAll(): Promise<void>;
 }
 
 /** What a window grown to the session holds: `rows` of the session's `lines`, its last ones, and 0 rows when not one line fits. */
@@ -343,6 +354,7 @@ function installTerminal(o: InstallOptions): boolean {
     note();
     term.onRender(note);
   }
+  const painted = (): Promise<void> => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
   const api: PageTerminal = {
     write: (data) => new Promise<void>((resolve) => term.write(data, resolve)),
     ended(status) {
@@ -386,7 +398,20 @@ function installTerminal(o: InstallOptions): boolean {
       term.scrollToLine(lines - rows);
       return { rows, lines };
     },
-    painted: () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    painted,
+    drawAll: () =>
+      new Promise<void>((resolve) => {
+        if (!term.modes.synchronizedOutputMode) {
+          resolve();
+          return;
+        }
+        // xterm draws nothing while the mode is on, so its next drawing is the update's.
+        const rendered = term.onRender(() => {
+          rendered.dispose();
+          resolve();
+        });
+        term.refresh(0, term.rows - 1);
+      }).then(painted),
   };
   w.__ss_term = api;
   return fits();
@@ -729,7 +754,7 @@ export async function openTerminal(page: Page, o: TerminalOptions): Promise<Term
       try {
         // The hand-off in flight lands, and the pump stops at the hold.
         await pumping;
-        if (!detached) await page.evaluate(() => (window as unknown as TermWindow).__ss_term.painted()).catch(() => {});
+        if (!detached) await page.evaluate(() => (window as unknown as TermWindow).__ss_term.drawAll()).catch(() => {});
         return await act();
       } finally {
         held -= 1;

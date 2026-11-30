@@ -64,6 +64,26 @@ read until the PNG is saved, and the two show one state of the window. The outpu
 back reaches the page once the PNG is saved. A proof video holds it from a step's
 screenshot to its frame, so both show the state the step left.
 
+A program can draw under synchronized output (DEC mode 2026). xterm then keeps each update
+from the window until the program ends the mode, while its buffer, which the text is read
+from, already holds the update. The end can be in the output the hold keeps back, so the
+hold first has xterm draw what it holds. While the mode is on, it refreshes the rows,
+which starts xterm's own wait for an update whose end does not come, and when that wait
+runs out, xterm ends the mode and draws the update as it stands. A picture of a program
+caught in an update shows the update as far as it got, and its text says the same. The
+walkthrough's read of its notes takes the same hold, so the recording cannot draw such an
+update after the read.
+
+Designs weighed against this one:
+
+- The text read from the rows the page draws, not from the buffer. The rows match a
+  picture taken at the same moment, but xterm's wait can run out while the picture is
+  taken and draw the update into it, and the rows do not say which of them the terminal
+  wrapped.
+- The mode's end written to xterm, which draws at once. The output held back can stop
+  inside an escape sequence, which the written end would cut short, and the rest of the
+  program's sequence would then show as text.
+
 ## A video's text
 
 A video's text is each line the video shows at any moment, once, in the order it first
@@ -94,5 +114,7 @@ with every row the page held after each change xterm made to its rows, across li
 scroll away, a clear, and a full-screen program. The tests also cover a held window that
 keeps its state, a run's screenshots against the screen each step left, the proof video's
 frames and cards, and the walkthrough's lines that scrolled away, were cleared or a
-full-screen program drew. A copy of the source with the notes taken out, the hold taken
-out, or the window read from the bottom of the buffer fails these tests.
+full-screen program drew. A hold, and a screenshot, taken while a program's update under
+synchronized output has not ended are compared with the rows xterm drew. A copy of the
+source with the notes taken out, the hold taken out, the window read from the bottom of
+the buffer, or the hold left to draw only what xterm has drawn fails these tests.

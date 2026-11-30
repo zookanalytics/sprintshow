@@ -7,13 +7,15 @@
 // directory still holds its PNGs alone, and that a page script's capture writes none. They
 // pin a picture's text against the rows xterm drew in the page when it was taken, for the
 // screen and for the whole session, and a run's screenshots against the screen each step
-// left. They pin that holding the shell's output keeps the window as it was read, and that
-// a terminal opened to be recorded notes every line xterm draws, as the page's rows show
-// them. A video's text holds its cover, captions and closing card, and the lines its
-// terminal showed: a proof video's, the window as each step left it, a cleared line among
-// them, and a walkthrough's, also lines that scrolled away, a clear erased, or a full-screen
-// program drew within a step. A screenshot whose record cannot be written saves nothing,
-// and neither does a run with a video whose screenshots' record cannot be written.
+// left. They pin that holding the shell's output keeps the window as it was read, that a
+// hold, and a screenshot, draw the update a program has not ended under synchronized
+// output, and that a terminal opened to be recorded notes every line xterm draws, as the
+// page's rows show them. A video's text holds its cover, captions and closing card, and
+// the lines its terminal showed: a proof video's, the window as each step left it, a
+// cleared line among them, and a walkthrough's, also lines that scrolled away, a clear
+// erased, or a full-screen program drew within a step. A screenshot whose record cannot be
+// written saves nothing, and neither does a run with a video whose screenshots' record
+// cannot be written.
 //
 // The tests that drive a page need a headless Chromium and skip without one (see
 // browser-fixture.ts).
@@ -182,6 +184,43 @@ describe('the text a terminal window shows', { concurrency: true, skip }, () => 
       cleanup();
     }
   });
+
+  test('a hold draws the update a program has not ended under synchronized output, so the window shows the lines read', async () => {
+    const md = [
+      '# Demo: Synchronized',
+      '',
+      '**Terminal:** 100x6',
+      '',
+      '## Steps',
+      '',
+      '1. **A line the update clears**',
+      '   `run echo private-line`',
+      '',
+      '2. **An update that does not end**',
+      "   `run (sleep 0.3; printf '\\033[?2026h\\033[H\\033[2Jpublic-line\\n') &`",
+      '',
+    ].join('\n');
+    const { dir, cleanup } = scratchDir();
+    try {
+      await withTerminal(md, dir, false, async (page, demo, surface) => {
+        await runSteps(page, demo);
+        // The rows the page draws once xterm has parsed the update, which it keeps from the window while the mode is on.
+        const kept = await page.waitForFunction(
+          () =>
+            (window as unknown as { __ss_term: { shown(): string[] } }).__ss_term.shown().includes('public-line') &&
+            [...document.querySelectorAll('.xterm-rows > div')].map((row) => (row.textContent ?? '').trimEnd()),
+          null,
+          { timeout: 10_000 },
+        );
+        assert.ok(((await kept.jsonValue()) as string[]).includes('private-line'), 'the window still shows the line the update clears');
+        const [read, rows] = await (surface.holdOutput as NonNullable<Surface['holdOutput']>)(async () => [await shownLines(page), await drawnRows(page)]);
+        assert.equal(read[1], 'public-line');
+        assert.deepEqual(rows, read.slice(1), 'the page draws what was read');
+      });
+    } finally {
+      cleanup();
+    }
+  });
 });
 
 // A capture taken in this process is a chain of round trips to the browser under one time
@@ -226,6 +265,22 @@ describe("the record beside a terminal script's capture", { skip }, () => {
       mkdirSync(textRecordPath(out));
       await assert.rejects(captureScreenshot({ page, demo: parseDemoScript(md), cwd: dir, outputPath: out, log: quiet }), /^Error: screenshot: could not write the text shot\.png shows beside it: /);
       assert.equal(existsSync(out), false, 'the PNG is removed');
+    } finally {
+      await page.close();
+      cleanup();
+    }
+  });
+
+  test("a screenshot taken while a program's update under synchronized output has not ended shows the update, and its text is the rows xterm drew", async () => {
+    const md = `# Demo: Unended update\n\n**Terminal:** 40x8\n\n## Steps\n\n1. **A line, then an update that clears it**\n   \`run echo private-line; printf '\\033[?2026h\\033[H\\033[2Jpublic-line\\n'\`\n`;
+    const { dir, cleanup } = scratchDir();
+    const page = await browser!.newPage();
+    try {
+      const out = path.join(dir, 'shot.png');
+      await captureScreenshot({ page, demo: parseDemoScript(md), cwd: dir, outputPath: out, log: quiet });
+      const text = pictureText([await windowTitle(page), ...(await drawnRows(page))]);
+      assert.deepEqual(recordOf(out), { shell: SHELL, captures: [{ file: 'shot.png', text }] });
+      assert.equal(text, 'Unended update\npublic-line\n$');
     } finally {
       await page.close();
       cleanup();
