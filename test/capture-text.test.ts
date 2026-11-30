@@ -12,7 +12,8 @@
 // them. A video's text holds its cover, captions and closing card, and the lines its
 // terminal showed: a proof video's, the window as each step left it, a cleared line among
 // them, and a walkthrough's, also lines that scrolled away, a clear erased, or a full-screen
-// program drew within a step. A screenshot whose record cannot be written saves nothing.
+// program drew within a step. A screenshot whose record cannot be written saves nothing,
+// and neither does a run with a video whose screenshots' record cannot be written.
 //
 // The tests that drive a page need a headless Chromium and skip without one (see
 // browser-fixture.ts).
@@ -308,6 +309,27 @@ describe('the record beside each output of a run', { concurrency: true, skip }, 
       cleanup();
     }
   });
+
+  for (const mode of ['proof', 'walkthrough']) {
+    test(`a ${mode} run whose screenshots' record cannot be written fails before it makes its video, and keeps no screenshot`, async () => {
+      const { dir, cleanup } = scratchDir();
+      try {
+        writeFiles(dir, { 'demo.md': '# Demo: No record\n\n**Terminal:** 40x6\n\n## Steps\n\n1. **One line**\n   `run echo one`\n' });
+        const env = { ...process.env, FFMPEG_BIN: stubFfmpeg(dir), OPENAI_API_KEY: '' };
+        const video = path.join(dir, 'demo.mp4');
+        const shots = path.join(dir, 'shots');
+        mkdirSync(textRecordPath(shots));
+        const res = await runCli(['run', path.join(dir, 'demo.md'), '--cwd', dir, '--mode', mode, '--no-narrate', '-o', video, '--screenshots', shots], { cwd: dir, env });
+        assert.equal(res.code, 1, `${res.stdout}${res.stderr}`);
+        assert.match(res.stderr, /screenshots: could not write the text the screenshots show beside /);
+        assert.equal(existsSync(video), false, 'no video');
+        assert.equal(existsSync(textRecordPath(video)), false, "no video's record");
+        assert.equal(existsSync(shots), false, 'no screenshot, and no directory the run made for them');
+      } finally {
+        cleanup();
+      }
+    });
+  }
 
   test("the walkthrough's text holds every line its terminal showed: lines that scrolled away, one a clear erased, one a full-screen program drew; each of its screenshots', the screen its step left", async () => {
     const { dir, cleanup } = scratchDir();

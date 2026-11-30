@@ -297,6 +297,8 @@ async function walkthroughVideo(opts: CaptureWalkthroughOptions, demo: Demo, dev
   const { segments, stills, failures, webmPath, flushedAt, recording, openedAt, shell, shown } = await withBrowser(opts, (browser) => film(browser, opts, demo, recorded, shots, log));
 
   if (!webmPath) throw new Error('walkthrough: recording produced no video (recordVideo did not write a file)');
+  // Before the video exists, so a run whose screenshots' record cannot be written saves nothing.
+  shots?.saveText();
 
   const firstFrame = recording.start();
   if (firstFrame === null) log(`walkthrough: no frame of the recording reached the engine, so the narration${stills.length ? " and the screenshots' cuts are" : ' is'} timed from when the page opened`);
@@ -360,7 +362,6 @@ async function walkthroughVideo(opts: CaptureWalkthroughOptions, demo: Demo, dev
       JSON.stringify({ title: demo.title, mode: 'walkthrough', video: path.basename(webmPath), segments: slots, ...(cuts.length ? { cuts } : {}), ...(demo.scrutiny.length ? { scrutiny: demo.scrutiny } : {}) }, null, 2),
     );
 
-    shots?.saveText();
     const keep = opts.keep || failures > 0;
     if (!keep) rmSync(capturesDir, { recursive: true, force: true });
     return { outputPath: opts.outputPath, narrated: muxed && narrated, music: muxed && music, failures, capturesDir: keep ? capturesDir : null, screenshots: shots ? [...shots.saved] : [] };

@@ -204,6 +204,8 @@ async function proofVideo(opts: CaptureProofOptions, demo: Demo, start: Viewport
   writeFileSync(path.join(capturesDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
   writeFileSync(path.join(capturesDir, 'issues.json'), JSON.stringify(issues, null, 2));
 
+  // Before the video exists, so a run whose screenshots' record cannot be written saves nothing.
+  shots?.saveText();
   const result = await assembleVideo({ capturesDir, outputPath: opts.outputPath, noNarrate: opts.noNarrate, musicPath: opts.musicPath, log });
   if (shell) {
     const text = videoText([...coverLines, ...stepLines, ...scrutinyLines]);
@@ -215,7 +217,6 @@ async function proofVideo(opts: CaptureProofOptions, demo: Demo, start: Viewport
     }
     log(`proof: the text it shows and its shell's command → ${path.basename(record)}`);
   }
-  shots?.saveText();
 
   // A failed run keeps its working dir so issues.json + the proof frames are inspectable;
   // a clean pass cleans up unless asked to keep.

@@ -601,8 +601,8 @@ export interface StepScreenshots {
   readonly saved: string[];
   /**
    * For a terminal script, write the record of the text each screenshot shows and of its
-   * shell's command beside the directory (capture-text.ts), once the capture has saved
-   * all else it saves. Throws when it cannot be written.
+   * shell's command beside the directory (capture-text.ts), once every step's screenshot
+   * is saved. Throws when it cannot be written.
    */
   saveText(): void;
   /** Remove every screenshot saved, the record of their text, and the directory for them if the claim made it, for a capture that ends saving nothing. */
