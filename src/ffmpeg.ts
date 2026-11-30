@@ -73,19 +73,27 @@ export function ffmpegBin(): string | null {
  * in the user's cache, where this copy looks, and the version keeps the fetch to the code
  * that asked for it. A bare `sprintshow` reaches this package only through an installed
  * bin, and otherwise fetches whatever package npm holds under that name.
+ *
+ * While FFMPEG_BIN is set, the engine uses no other binary and provisionFfmpeg fetches
+ * none, so with FFMPEG_BIN naming no binary the diagnosis says so, and names the fetch for
+ * once it is unset.
  */
 export function requireFfmpeg(): string {
   const bin = ffmpegBin();
-  if (!bin) {
-    const { name, version } = require('../package.json') as { name: string; version: string };
+  if (bin) return bin;
+  const { name, version } = require('../package.json') as { name: string; version: string };
+  const fetch = `\`npx ${name}@${version} provision ffmpeg\`, or with \`npm run provision:ffmpeg\` in a checkout of sprintshow`;
+  if (process.env.FFMPEG_BIN) {
     throw new Error(
-      'no ffmpeg binary available. `ffmpeg-static` ships it via an install script, which ' +
-        'npm ≥12 blocks for packages outside `allowScripts` — fetch it once with ' +
-        `\`npx ${name}@${version} provision ffmpeg\`, or with \`npm run provision:ffmpeg\` ` +
-        'in a checkout of sprintshow, or set FFMPEG_BIN to a system ffmpeg.',
+      `no ffmpeg binary available. FFMPEG_BIN names ${process.env.FFMPEG_BIN}, which is not a file, and the engine ` +
+        `uses no other binary while it is set — point it at an ffmpeg, or unset it and fetch one with ${fetch}.`,
     );
   }
-  return bin;
+  throw new Error(
+    'no ffmpeg binary available. `ffmpeg-static` ships it via an install script, which ' +
+      `npm ≥12 blocks for packages outside \`allowScripts\` — fetch it once with ${fetch}, ` +
+      'or set FFMPEG_BIN to a system ffmpeg.',
+  );
 }
 
 /**

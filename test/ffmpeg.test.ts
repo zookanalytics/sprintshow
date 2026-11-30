@@ -152,13 +152,20 @@ test('a fetch the install script fails leaves nothing in the cache, and the engi
   });
 });
 
-test('with FFMPEG_BIN naming no binary, provision refuses, and runs no install script', async () => {
+test("with FFMPEG_BIN naming no binary, the engine uses no other, the cache's included, and says what FFMPEG_BIN names, and provision refuses and runs no install script", async () => {
   await withScratchHome(async (home, project) => {
-    const { ffmpeg, runs } = await project();
+    const first = await project();
+    assert.ok(existsSync(await first.ffmpeg.provisionFfmpeg(() => {})), 'the cache holds a binary');
     const named = path.join(home, 'missing', 'ffmpeg');
     process.env.FFMPEG_BIN = named;
+    // A copy loaded with FFMPEG_BIN set, as a run started with it is, so ffmpeg-static exports the path it names.
+    const { ffmpeg, runs } = await project();
+    assert.throws(() => ffmpeg.requireFfmpeg(), {
+      message:
+        `no ffmpeg binary available. FFMPEG_BIN names ${named}, which is not a file, and the engine uses no other binary while it is set — ` +
+        `point it at an ffmpeg, or unset it and fetch one with \`${FETCH}\`, or with \`npm run provision:ffmpeg\` in a checkout of sprintshow.`,
+    });
     await assert.rejects(ffmpeg.provisionFfmpeg(() => {}), { message: `ffmpeg: FFMPEG_BIN names ${named}, which is not a file; point it at an ffmpeg, or unset it to fetch one` });
-    assert.throws(() => ffmpeg.requireFfmpeg(), noBinary);
     assert.deepEqual(runs(), []);
   });
 });
