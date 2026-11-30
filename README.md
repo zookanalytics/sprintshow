@@ -38,6 +38,10 @@ browser, `sprintshow` adds the produced-video layer: a demo-script DSL and linte
 on-screen step captions, an optional TTS voiceover, and ffmpeg assembly into an MP4.
 
 ```bash
+# copy the bundled samples into this directory: the demo scripts into demos/, and the
+# apps they drive into examples/
+npx @zookanalytics/sprintshow samples
+
 # produce a narrated, captioned mp4 from the bundled sample, with no app of your own
 npx @zookanalytics/sprintshow run demos/sample.md --serve-dir examples/sample-app
 
@@ -50,6 +54,11 @@ npx @zookanalytics/sprintshow run demos/ios.md --serve "node examples/sample-ios
 # a PNG of each step beside the video, or alone with --no-video
 npx @zookanalytics/sprintshow run demos/sample.md --serve-dir examples/sample-app --screenshots shots
 ```
+
+Run them in a directory that holds no `demos/` or `examples/` of its own, which `samples`
+refuses to write over. A run that finds no Chromium build, or for a video no ffmpeg, stops
+and prints the command that fetches it. Each lands in the user's cache, so it is fetched
+once (see [Install](#install)).
 
 ## What it does
 
