@@ -32,7 +32,9 @@ Usage:
                                                build the runner app the driver installs on
                                                an iOS app's device
   sprintshow provision ffmpeg                  Fetch ffmpeg-static's ffmpeg binary, which
-                                               npm 12 and later leave out of an install
+                                               npm 12 and later leave out of an install,
+                                               into the user's cache, where every copy of
+                                               sprintshow finds it
 
 run options:
   --mode <walkthrough|proof>  walkthrough (default): one continuous recorded take.

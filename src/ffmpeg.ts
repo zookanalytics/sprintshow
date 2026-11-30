@@ -8,12 +8,38 @@
 
 import ffmpegPath from 'ffmpeg-static';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { writeFileSync, existsSync } from 'node:fs';
+import { writeFileSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { homedir } from 'node:os';
 import path from 'node:path';
 
+const require = createRequire(import.meta.url);
+
+/** The file name of an ffmpeg binary on this platform. */
+const EXECUTABLE = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
+
 /**
- * The usable ffmpeg binary, or null when none is provisioned.
+ * The directory `sprintshow provision ffmpeg` keeps its binary in, for this platform and
+ * architecture, in the user's cache. Every copy of the package looks here, so one fetch
+ * serves them all: each project's install, and each copy npx installs, which is one for
+ * each way npx is given the package, such as with a version and without. The user's cache
+ * is where Playwright keeps its browsers for every copy of Playwright: XDG_CACHE_HOME or
+ * ~/.cache on Linux, ~/Library/Caches on macOS, and LOCALAPPDATA on Windows.
+ */
+export function ffmpegCacheDir(): string {
+  const cache =
+    process.platform === 'darwin'
+      ? path.join(homedir(), 'Library', 'Caches')
+      : process.platform === 'win32'
+        ? process.env.LOCALAPPDATA || path.join(homedir(), 'AppData', 'Local')
+        : process.env.XDG_CACHE_HOME || path.join(homedir(), '.cache');
+  return path.join(cache, 'sprintshow', 'ffmpeg', `${process.platform}-${process.arch}`);
+}
+
+/**
+ * The usable ffmpeg binary, or null when none is provisioned: the one FFMPEG_BIN names, or
+ * else `ffmpeg-static`'s own, or else the one `sprintshow provision ffmpeg` fetched into the
+ * user's cache (ffmpegCacheDir).
  *
  * `ffmpeg-static` delivers its binary through an `install` lifecycle script, and npm ≥12
  * blocks install scripts for packages outside `allowScripts`. On such a host a plain
@@ -21,33 +47,41 @@ import path from 'node:path';
  * while the binary itself is ABSENT — so the binary is a PROVISIONED asset here:
  * `sprintshow provision ffmpeg` fetches it on demand (provisionFfmpeg).
  *
- * `ffmpeg-static` resolves an `FFMPEG_BIN` override itself at module load, so this
- * covers both the bundled binary and an explicit system ffmpeg.
+ * `ffmpeg-static` resolves an `FFMPEG_BIN` override itself at module load. A binary
+ * FFMPEG_BIN names is the only one used, so one that is missing leaves no binary rather
+ * than being passed over for another.
  */
 export function ffmpegBin(): string | null {
   const p = ffmpegPath as unknown as string | null;
-  if (!p) return null;
-  // A bare command name (FFMPEG_BIN=ffmpeg) is resolved by the OS from PATH, not from
-  // the filesystem — only a real path can be existence-checked.
-  if (!p.includes('/') && !p.includes(path.sep)) return p;
-  return existsSync(p) ? p : null;
+  if (p) {
+    // A bare command name (FFMPEG_BIN=ffmpeg) is resolved by the OS from PATH, not from
+    // the filesystem — only a real path can be existence-checked.
+    if (!p.includes('/') && !p.includes(path.sep)) return p;
+    if (existsSync(p)) return p;
+  }
+  if (process.env.FFMPEG_BIN) return null;
+  const cached = path.join(ffmpegCacheDir(), EXECUTABLE);
+  return existsSync(cached) ? cached : null;
 }
 
 /**
  * The binary, or a diagnosis of why there isn't one. For the paths that cannot degrade.
  *
- * The diagnosis names the fetch by the package's published name, which npx takes. npx runs
- * the package of that name where one is installed, and fetches it by that name where none
- * is. A bare `sprintshow` reaches this package only through an installed bin, and
- * otherwise fetches whatever package npm holds under that name.
+ * The diagnosis names the fetch by the package's published name and the version that
+ * runs, which npx takes. npx runs that version where a project installed it, and
+ * otherwise fetches it into a copy of its own. Whichever copy fetches the binary puts it
+ * in the user's cache, where this copy looks, and the version keeps the fetch to the code
+ * that asked for it. A bare `sprintshow` reaches this package only through an installed
+ * bin, and otherwise fetches whatever package npm holds under that name.
  */
 export function requireFfmpeg(): string {
   const bin = ffmpegBin();
   if (!bin) {
+    const { name, version } = require('../package.json') as { name: string; version: string };
     throw new Error(
       'no ffmpeg binary available. `ffmpeg-static` ships it via an install script, which ' +
         'npm ≥12 blocks for packages outside `allowScripts` — fetch it once with ' +
-        '`npx @zookanalytics/sprintshow provision ffmpeg`, or with `npm run provision:ffmpeg` ' +
+        `\`npx ${name}@${version} provision ffmpeg\`, or with \`npm run provision:ffmpeg\` ` +
         'in a checkout of sprintshow, or set FFMPEG_BIN to a system ffmpeg.',
     );
   }
@@ -55,15 +89,21 @@ export function requireFfmpeg(): string {
 }
 
 /**
- * Fetch `ffmpeg-static`'s binary unless the engine has a binary already, and resolve with
- * the binary the engine uses. It is what `sprintshow provision ffmpeg` runs.
+ * Fetch `ffmpeg-static`'s binary into the user's cache (ffmpegCacheDir) unless the engine
+ * has a binary already, and resolve with the binary the engine uses. It is what
+ * `sprintshow provision ffmpeg` runs.
  *
  * The fetch is `ffmpeg-static`'s own install script, run with node in the engine's
- * environment and working directory, so it writes the binary at the place `ffmpeg-static`
- * resolves for the engine, which is where ffmpegBin looks. The script is found by module
- * resolution from this module, as `ffmpeg-static` itself is, so it runs wherever the
- * package manager put the package, such as hoisted into the node_modules of a project
- * that installed sprintshow.
+ * environment, and with FFMPEG_BIN naming the place the script writes the binary: a file
+ * in a new directory beside the cache's. Once the script has written it, that directory
+ * is moved into place whole, so the cache never holds a binary that is part-written, and a
+ * fetch that fails leaves nothing there. The script is found by module resolution from
+ * this module, as `ffmpeg-static` itself is, so it runs wherever the package manager put
+ * the package, such as hoisted into the node_modules of a project that installed
+ * sprintshow.
+ *
+ * The engine uses no other binary while FFMPEG_BIN is set, so with FFMPEG_BIN naming no
+ * binary this refuses, rather than fetch one the engine would not use.
  */
 export async function provisionFfmpeg(log: (m: string) => void = (m) => console.log(m)): Promise<string> {
   const have = ffmpegBin();
@@ -71,16 +111,33 @@ export async function provisionFfmpeg(log: (m: string) => void = (m) => console.
     log(`ffmpeg: a binary is in place: ${have}`);
     return have;
   }
-  const script = createRequire(import.meta.url).resolve('ffmpeg-static/install.js');
-  log("ffmpeg: fetching ffmpeg-static's binary…");
-  const status = await new Promise<number>((resolve, reject) => {
-    const child = spawn(process.execPath, [script], { stdio: ['ignore', 'inherit', 'inherit'] });
-    child.on('error', reject);
-    child.on('exit', (code, signal) => resolve(signal ? 128 : (code ?? 1)));
-  });
-  if (status !== 0) throw new Error(`ffmpeg: ffmpeg-static's install script exited ${status}`);
-  const bin = ffmpegBin();
-  if (!bin) throw new Error("ffmpeg: ffmpeg-static's install script exited 0 and left no binary");
+  if (process.env.FFMPEG_BIN) {
+    throw new Error(`ffmpeg: FFMPEG_BIN names ${process.env.FFMPEG_BIN}, which is not a file; point it at an ffmpeg, or unset it to fetch one`);
+  }
+  const script = require.resolve('ffmpeg-static/install.js');
+  const dir = ffmpegCacheDir();
+  mkdirSync(path.dirname(dir), { recursive: true });
+  const work = mkdtempSync(path.join(path.dirname(dir), '.fetch-'));
+  try {
+    log("ffmpeg: fetching ffmpeg-static's binary…");
+    const env = { ...process.env, FFMPEG_BIN: path.join(work, EXECUTABLE) };
+    const status = await new Promise<number>((resolve, reject) => {
+      const child = spawn(process.execPath, [script], { stdio: ['ignore', 'inherit', 'inherit'], env });
+      child.on('error', reject);
+      child.on('exit', (code, signal) => resolve(signal ? 128 : (code ?? 1)));
+    });
+    if (status !== 0) throw new Error(`ffmpeg: ffmpeg-static's install script exited ${status}`);
+    if (!existsSync(env.FFMPEG_BIN)) throw new Error("ffmpeg: ffmpeg-static's install script exited 0 and left no binary");
+    try {
+      renameSync(work, dir);
+    } catch (e) {
+      // A fetch that ran beside this one moved its binary into place first.
+      if (!existsSync(path.join(dir, EXECUTABLE))) throw e;
+    }
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+  const bin = path.join(dir, EXECUTABLE);
   log(`ffmpeg: fetched ${bin}`);
   return bin;
 }

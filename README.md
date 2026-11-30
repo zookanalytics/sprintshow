@@ -93,12 +93,16 @@ Prerequisites, fetched on demand rather than assumed:
 - **A Chromium build** — `npx playwright install chromium-headless-shell` (add
   `--with-deps` on a bare host). The engine prints this exact command if the browser is
   missing. A host-provided browser is used when present.
-- **ffmpeg**, for video (a screenshot runs without it) — a host `ffmpeg` on `PATH` (set
-  `FFMPEG_BIN` to point at one) is used when present. Otherwise `ffmpeg-static` provides
-  it, but npm ≥ 12 blocks its install script, so fetch the binary once with
-  `npx @zookanalytics/sprintshow provision ffmpeg`. The engine prints this command if the
-  binary is missing. A checkout of sprintshow fetches it for its own tests with
-  `npm run provision:ffmpeg`.
+- **ffmpeg**, for video (a screenshot runs without it) — a host ffmpeg is used when
+  `FFMPEG_BIN` names it, by its path, or as `ffmpeg` for the one on `PATH`. Otherwise
+  `ffmpeg-static` provides it, but npm ≥ 12 blocks its install script, so fetch the binary
+  once with `npx @zookanalytics/sprintshow provision ffmpeg`. It goes into the user's
+  cache, such as `~/.cache/sprintshow` on Linux or `~/Library/Caches/sprintshow` on macOS,
+  where every copy of the package finds it: a project's install, and each copy npx
+  installs, one for each way it is given the package, with a version or without. A run
+  that finds no binary prints this command, naming the version that ran:
+  `npx @zookanalytics/sprintshow@<version> provision ffmpeg`. A checkout of sprintshow
+  fetches it for its own tests with `npm run provision:ffmpeg`.
 - **bash on `PATH`**, for a terminal demo. Its pty comes from `@lydell/node-pty`, which
   installs a prebuilt binary for macOS or Linux (x64 or arm64) with nothing to build or
   allow.
