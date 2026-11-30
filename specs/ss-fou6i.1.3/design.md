@@ -458,7 +458,14 @@ too. Each adds to the README what it builds, from the section above.
    demos/sample.md` runs from a checkout. The package ships the file with the samples, so
    they need nothing it does not ship. `examples/sample-cli` gets its `shell` command.
    The quick start and "Run a demo" show the short runs. The tests below land, and the
-   Debt entry in docs/architecture.md goes.
+   Debt entry in docs/architecture.md goes. When `sprintshow samples` (ss-brdq6, pull
+   request 42) has landed, it copies the file with the samples it copies into a user's
+   directory, and refuses a directory that already keeps one, as it refuses one that
+   holds `demos/` or `examples/`, so the quick start's short runs work there too.
+
+Two pull requests into main edit the rows of docs/architecture.md that this design edits:
+ss-fou6i.1.1 (pull request 47) and ss-brdq6 (pull request 42). The piece that merges main
+in after either lands resolves each row to say what both changes say.
 
 ### Tests that hold the build to the closure checks
 
