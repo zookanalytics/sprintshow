@@ -120,7 +120,8 @@ Each brings up the source the script names as the file says, captures it, and en
 started. The caller names the script and where to save. The log names the source, and the
 closing lines and the exit codes, 0, 3 and 1, are today's. A run reads the file only when
 its script names a source and no option names its app, so a script that names none runs
-as it does today, whatever the file holds.
+as it does today, whatever the file holds. The options that name an app are `--base-url`,
+`--serve` and `--serve-dir`, and for a terminal script `--cwd`, where its shell starts.
 
 ### What comes back
 
@@ -276,8 +277,9 @@ sprintshow runs each command with `sh -c`, in the source's `cwd`:
   command's processes, and the command ends anything else it started, such as a container.
 
 A run's options still name an app themselves, and win over the file. Given `--base-url`,
-`--serve` or `--serve-dir`, a run reads no file. `--cwd` and `--port` take the place of the
-source's `cwd` and `port`.
+`--serve` or `--serve-dir`, or `--cwd` for a terminal script, a run reads no file and goes
+as it does today. Otherwise `--cwd` and `--port` take the place of the source's `cwd` and
+`port`.
 
 ---
 
@@ -389,13 +391,15 @@ shows neither the caller's directory nor the keys in the caller's environment.
 | `--serve` | The command that brings the app up. | The same, and the file is not read. |
 | `--serve-dir` | A directory sprintshow serves. | The same, and the file is not read. |
 | `--port` | The port `--serve`'s command binds, the port `--serve-dir`'s server listens on, or one for each of an iOS app run's servers. | The same, for what the source starts, in place of the source's `port`. Refused for a terminal source, as it is for a terminal script today. |
-| `--cwd` | Where `--serve` runs and a terminal's shell starts. | Where the source's commands run and its shell starts, in place of the source's `cwd`. A terminal source's `shell` still applies. |
+| `--cwd` | Where `--serve` runs and a terminal's shell starts. | For a page or an iOS app, where the source's commands run, in place of the source's `cwd`. For a terminal, where its shell starts as today, and the file is not read. |
 
 The options win so that a caller that passes them gets what it gets today, whatever the
 repository's file and scripts say, as the Story requires. A caller moves to the file by
 passing fewer options, in its own time. The file is not a sandbox, so a caller can still
-point a run anywhere. No option replaces a terminal source's `shell`, so a caller that
-still passes `--cwd` gets the repository's shell command once the script names its source.
+point a run anywhere. Today a terminal script's run is placed by `--cwd` alone, where its
+shell starts, so `--cwd` keeps that run as it is, with no `shell` command, as `--serve`
+keeps a page's. For a page or an iOS app, `--cwd` names no app by itself, so it sets where
+the source's commands run.
 
 `--serve-dir` names no command: sprintshow's own server serves the directory. The file
 keeps it as the `serve-dir` key, for a static app with no server of its own, such as
