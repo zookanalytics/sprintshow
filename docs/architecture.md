@@ -191,14 +191,12 @@ What a user runs, and the domains each draws on:
   terminal (`**Terminal:**`) or an iOS app (`**Platform:** iOS`). It reads only that
   surface's actions and assertions.
 - Every kind of app is named the same ways: `--base-url` for one already running and
-  `--serve` for the command that brings one up, or a source of the repository's file,
-  whose keys take the options' names. Options given on a run win over the file. `--port`
-  names the loopback port of each server a run starts, whatever the kind of app.
-- sprintshow reads one configuration file of the repository's, `sprintshow.toml` in the
-  directory it runs in, and runs what it names. It looks in the repository for nothing
-  else, and the file limits nothing.
-- A script names the source it shows in its header, beside its surface. A run brings up
-  one source.
+  `--serve` for the command that brings one up, or a source of the repository's file.
+  Options given on a run win over the file. `--port` names the loopback port of each
+  server a run starts, whatever the kind of app.
+- sprintshow reads one configuration file of the repository's and runs what it names. It
+  looks in the repository for nothing else, and the file limits nothing.
+- A script names the source it shows. A run brings up one source.
 - Playwright drives Chromium for every capture, and a device a script names is one from
   Playwright's registry.
 - A run takes an iOS app as it stands and never relaunches it, so the arguments it was
