@@ -125,7 +125,8 @@ Prerequisites, fetched on demand rather than assumed:
   iOS app does not carry them. `npx @zookanalytics/sprintshow provision appium` installs
   them once into the user's cache, at the versions sprintshow pins, and builds the runner
   app the driver installs on the device, WebDriverAgent, with the host's Xcode. A run that
-  finds either missing prints this command.
+  finds either missing prints this command, naming the version that ran, so it installs
+  the versions that version pins.
 
 ## Run a demo
 
