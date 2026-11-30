@@ -67,6 +67,9 @@ skips the publish when npm has the version, and the release when it exists. A re
 failed jobs reuses what the first attempt decided, so when the publish went through and the
 release failed, it tries the publish again, which npm refuses.
 
+GitHub ends a job that runs past its time limit, the `timeout-minutes` publish.yml gives it, and
+marks the job and its run cancelled, not failed. Re-run such a run the same way.
+
 ```bash
 gh run list --workflow publish.yml --limit 5
 gh run rerun <run-id>
