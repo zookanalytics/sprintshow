@@ -425,6 +425,12 @@ The record of a run's screenshots is beside their directory, which holds the PNG
 A capture of a page or iOS app script writes no record. A capture of a terminal script
 whose record cannot be written fails, and exits 1.
 
+A record is written at its path as the path stands, so a link there is followed. A link at
+a record's path that leads to another output of the run loses one of the two, and the run
+still exits 0. So a caller reads a capture's record before it publishes the capture, and a
+record that does not parse, or does not list the capture, means that capture's text was
+not checked.
+
 ## iOS app demos
 
 A script that declares `**Platform:** iOS` drives an iOS app on an iOS Simulator device,
