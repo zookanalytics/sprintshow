@@ -105,10 +105,12 @@ export function requireFfmpeg(): string {
  * environment, and with FFMPEG_BIN naming the place the script writes the binary: a file
  * in a new directory beside the cache's. Once the script has written it, that directory
  * is moved into place whole, so the cache never holds a binary that is part-written, and a
- * fetch that fails leaves nothing there. The script is found by module resolution from
- * this module, as `ffmpeg-static` itself is, so it runs wherever the package manager put
- * the package, such as hoisted into the node_modules of a project that installed
- * sprintshow.
+ * fetch that fails leaves nothing there. If the cache's directory is there without a
+ * binary, as when a user deleted only the binary, the move fails once the script has
+ * written its binary, and provision exits with the error, which names that directory. The
+ * script is found by module resolution from this module, as `ffmpeg-static` itself is, so
+ * it runs wherever the package manager put the package, such as hoisted into the
+ * node_modules of a project that installed sprintshow.
  *
  * The engine uses no other binary while FFMPEG_BIN is set, so with FFMPEG_BIN naming no
  * binary this refuses, rather than fetch one the engine would not use.
