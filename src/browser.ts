@@ -376,6 +376,14 @@ export interface Surface {
    * screenshot. Absent on a page or a terminal, whose stills the page gives.
    */
   still?(file: string): Promise<void>;
+  /** A terminal's: the command its shell was started with, its program, then each of its arguments. Absent on a page or an iOS app. */
+  readonly shell?: readonly string[];
+  /**
+   * A terminal's: run `act` while the shell's output is held back from the page, once the
+   * page has drawn all it was sent before, so the window shows one state while `act`
+   * reads and captures it (terminal.ts). Absent on a page or an iOS app.
+   */
+  holdOutput?<T>(act: () => Promise<T>): Promise<T>;
   /** Release what the surface holds: a terminal's shell is ended, a shown iOS app's screen is no longer drawn, and a page holds nothing. */
   close(): Promise<void>;
 }
@@ -406,7 +414,8 @@ export interface OpenSurfaceOptions {
    * Whether the page is recorded as it changes, as a walkthrough records it, rather than
    * captured only once a step has settled. An iOS app's screen is then drawn from the
    * frames WebDriverAgent streams of it, and otherwise from the device's own screenshot
-   * that each settle takes (ios.ts). A page or a terminal is shown the same either way.
+   * that each settle takes (ios.ts). A page or a terminal is shown the same either way,
+   * and a recorded terminal notes each line its window shows (drawnLines, terminal.ts).
    */
   recorded?: boolean;
   log?: (m: string) => void;
@@ -450,6 +459,7 @@ async function showSurface(page: Page, demo: Demo, opts: OpenSurfaceOptions & { 
       cwd: opts.cwd,
       backdrop: Boolean(opts.backdrop),
       readyTimeout: ACTION_TIMEOUT,
+      record: Boolean(opts.recorded),
       log,
     });
   }

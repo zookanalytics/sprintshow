@@ -16,6 +16,14 @@
 // session, and the handler counts no other mark, so marks that the commands' output
 // carries, such as a saved session's, change nothing.
 //
+// A capture hands back the text it shows (capture-text.ts), which is read here through
+// the same buffer API. The window shows its title and the rows xterm draws from the top
+// of its viewport. xterm changes what the rows show only when it draws them, and it
+// reports each drawing, so a session opened to be recorded notes every line its window
+// shows, which takes in every line a recording of the page can show. A still holds the
+// shell's output back from the page while its text is read and the picture is taken, so
+// the two show one state of the window.
+//
 // specs/ss-71qt/design.md records why the surface is built this way.
 
 import { execFile } from 'node:child_process';
@@ -196,6 +204,14 @@ interface PageTerminal {
   ended(status: number): void;
   state(): TerminalState;
   screen(): string;
+  /** The lines the window shows now: its title, then the lines of the rows xterm draws from the top of its viewport (shownLines). */
+  shown(): string[];
+  /**
+   * Each line the window has shown since the terminal opened, once, with the wall-clock
+   * time in ms at which it first showed it, in that order. Only a terminal opened to be
+   * recorded notes them, and any other answers none.
+   */
+  drawn(): [string, number][];
   row(n: number): string | null;
   cursor(): { row: number; col: number; rows: number };
   focus(): void;
@@ -230,6 +246,8 @@ interface InstallOptions {
   inputBinding: string;
   /** The session's token, which ends each mark the prompt writes. */
   token: string;
+  /** Note each line the window shows from now on, with when it first showed it (PageTerminal.drawn). */
+  record: boolean;
 }
 
 /**
@@ -240,7 +258,9 @@ interface InstallOptions {
  * the drivers' viewport.
  *
  * A screen is what the terminal displays now: the last `rows` lines of the buffer on the
- * normal screen, or the alternate screen while a full-screen program holds it.
+ * normal screen, or the alternate screen while a full-screen program holds it. What the
+ * window shows is its title and the `rows` lines from the top of xterm's viewport, which
+ * is the screen unless the window was grown to the session (expand).
  */
 function installTerminal(o: InstallOptions): boolean {
   const w = window as unknown as Record<string, any>;
@@ -288,6 +308,41 @@ function installTerminal(o: InstallOptions): boolean {
     const line: string = buf().getLine(y)?.translateToString(trim) ?? '';
     return trim ? line.replace(/ +$/, '') : line;
   };
+  // The lines of the `rows` rows of the buffer from `top`. A row the terminal wrapped onto
+  // the next keeps its full width and joins it with no line break; every other row loses
+  // its trailing blanks and ends the line.
+  const lines = (top: number): string[] => {
+    const b = buf();
+    const out: string[] = [];
+    let line = '';
+    for (let y = 0; y < term.rows; y++) {
+      const joins = y + 1 < term.rows && Boolean(b.getLine(top + y + 1)?.isWrapped);
+      line += text(top + y, !joins);
+      if (!joins) {
+        out.push(line);
+        line = '';
+      }
+    }
+    return out;
+  };
+  const title = document.getElementById('ss-title')?.textContent ?? '';
+  const shown = (): string[] => [title, ...lines(buf().viewportY)];
+  // xterm reports each drawing once the rows it drew show what the buffer holds, and the
+  // rows it did not draw show what they showed before, so the window shows `shown()` then.
+  const drawn: [string, number][] = [];
+  if (o.record) {
+    const noted = new Set<string>();
+    const note = (): void => {
+      const at = performance.timeOrigin + performance.now();
+      for (const line of shown()) {
+        if (!line || noted.has(line)) continue;
+        noted.add(line);
+        drawn.push([line, at]);
+      }
+    };
+    note();
+    term.onRender(note);
+  }
   const api: PageTerminal = {
     write: (data) => new Promise<void>((resolve) => term.write(data, resolve)),
     ended(status) {
@@ -296,17 +351,9 @@ function installTerminal(o: InstallOptions): boolean {
       st.status = status;
     },
     state: () => ({ ...st, alternate: buf().type === 'alternate' }),
-    screen() {
-      // A row the terminal wrapped onto the next keeps its full width and joins it with
-      // no line break; every other row loses its trailing blanks and ends the line.
-      const b = buf();
-      let out = '';
-      for (let y = 0; y < term.rows; y++) {
-        const joins = y + 1 < term.rows && Boolean(b.getLine(b.baseY + y + 1)?.isWrapped);
-        out += text(b.baseY + y, !joins) + (joins || y + 1 === term.rows ? '' : '\n');
-      }
-      return out;
-    },
+    screen: () => lines(buf().baseY).join('\n'),
+    shown,
+    drawn: () => drawn,
     row(n) {
       const y = n > 0 ? n - 1 : term.rows + n;
       return y >= 0 && y < term.rows ? text(buf().baseY + y, true) : null;
@@ -409,12 +456,25 @@ export interface TerminalOptions {
   backdrop: boolean;
   /** How long to wait for the shell's first prompt. */
   readyTimeout: number;
+  /**
+   * Note each line the window shows from the moment it opens, for a page recorded as it
+   * changes, whose video can show any of them (drawnLines).
+   */
+  record?: boolean;
   log: (m: string) => void;
 }
 
 export interface TerminalSession {
   /** Wait until the terminal has drawn everything the shell has printed. */
   settle(): Promise<void>;
+  /** The command the shell was started with: its program, then each of its arguments. */
+  readonly shell: readonly string[];
+  /**
+   * Run `act` while the shell's output is held back from the page, once the page has
+   * drawn all it was sent before, so the window shows one state while `act` reads and
+   * captures it. The output held back reaches the page once `act` settles.
+   */
+  holdOutput<T>(act: () => Promise<T>): Promise<T>;
   /**
    * End the shell and every job it runs (see endSession). Resolves once they have all
    * exited, or once the log names a group that SIGKILL did not end.
@@ -553,34 +613,39 @@ export async function openTerminal(page: Page, o: TerminalOptions): Promise<Term
     theme: THEME,
     inputBinding: INPUT_BINDING,
     token,
+    record: Boolean(o.record),
   };
   if (!(await page.evaluate(installTerminal, install))) {
     const [width, height] = await page.evaluate(() => [innerWidth, innerHeight]);
     throw new Error(`terminal: a ${o.spec.cols}x${o.spec.rows} terminal does not fit a ${width}x${height} page even at ${FONT_SIZES.min} px`);
   }
 
+  // The session hands back the command it starts, so what a capture says its shell ran
+  // under is what was started.
+  const shell = ['bash', '--noprofile', '--norc'];
   let child: IPty;
   try {
-    child = pty.spawn('bash', ['--noprofile', '--norc'], { name: 'xterm-256color', cols: o.spec.cols, rows: o.spec.rows, cwd, env: shellEnv(token) });
+    child = pty.spawn(shell[0], shell.slice(1), { name: 'xterm-256color', cols: o.spec.cols, rows: o.spec.rows, cwd, env: shellEnv(token) });
   } catch (e) {
     throw new Error(`terminal: cannot start bash: ${(e as Error).message}`);
   }
 
   // The pty's output goes to the page in the order it arrived. Output that arrives while
-  // a hand-off is in flight waits for it and goes in the next one. The page is told the
-  // shell exited only after all of its output. node-pty drops output that no listener
-  // takes, so the listeners below attach in the same tick as the spawn, with no await
-  // between them, or the first prompt can be lost.
+  // a hand-off is in flight, or while it is held, waits for it and goes in the next one.
+  // The page is told the shell exited only after all of its output. node-pty drops output
+  // that no listener takes, so the listeners below attach in the same tick as the spawn,
+  // with no await between them, or the first prompt can be lost.
   let pending = '';
   let pumping: Promise<void> | null = null;
   let detached = false;
+  let held = 0;
   let lastOutput = Date.now();
   let exit: { status: number; told: boolean } | null = null;
   const pump = (): void => {
-    if (pumping || detached) return;
+    if (pumping || detached || held) return;
     pumping = (async () => {
       for (;;) {
-        if (detached) return;
+        if (detached || held) return;
         if (pending) {
           const data = pending;
           pending = '';
@@ -658,6 +723,19 @@ export async function openTerminal(page: Page, o: TerminalOptions): Promise<Term
       while (!detached && Date.now() < deadline && (pending || pumping || Date.now() - lastOutput < QUIET_MS)) await sleep(20);
       if (!detached) await page.evaluate(() => (window as unknown as TermWindow).__ss_term.painted()).catch(() => {});
     },
+    shell,
+    async holdOutput(act) {
+      held += 1;
+      try {
+        // The hand-off in flight lands, and the pump stops at the hold.
+        await pumping;
+        if (!detached) await page.evaluate(() => (window as unknown as TermWindow).__ss_term.painted()).catch(() => {});
+        return await act();
+      } finally {
+        held -= 1;
+        pump();
+      }
+    },
     close,
   };
 }
@@ -676,6 +754,31 @@ async function requireTerminal(page: Page): Promise<void> {
 export async function terminalState(page: Page): Promise<TerminalState> {
   await requireTerminal(page);
   return page.evaluate(() => (window as unknown as TermWindow).__ss_term.state());
+}
+
+/**
+ * The lines the page's terminal window shows now: its title, then one line for each line
+ * of the rows it shows, top to bottom. A row the terminal wrapped onto the next joins it
+ * with no line break, and every line loses its trailing blanks. A window shows the screen,
+ * or the session's lines it was grown to hold (expandToSession).
+ */
+export async function shownLines(page: Page): Promise<string[]> {
+  await requireTerminal(page);
+  return page.evaluate(() => (window as unknown as TermWindow).__ss_term.shown());
+}
+
+/**
+ * Each line the page's terminal window has shown, as shownLines reads them, since a
+ * session opened to be recorded wrote its page (TerminalOptions.record): each line with
+ * text once, with the wall-clock time in ms at which the window first showed it, in that
+ * order. That takes in what a full-screen program drew and lines that scrolled away or were
+ * cleared since. A line counts as shown once xterm has drawn it, which can be for less
+ * than a frame of a recording.
+ */
+export async function drawnLines(page: Page): Promise<{ line: string; at: number }[]> {
+  await requireTerminal(page);
+  const drawn = await page.evaluate(() => (window as unknown as TermWindow).__ss_term.drawn());
+  return drawn.map(([line, at]) => ({ line, at }));
 }
 
 export interface RunPace {

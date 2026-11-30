@@ -810,7 +810,7 @@ for (const tiles of [256, 512]) {
           return { width: w.width, height: w.height, top: s.top - w.top, left: s.left - w.left, cell: { width: s.width / 80, height: s.height / rows }, rows, last: t.row(-1) };
         }, TERMINAL_WINDOW);
         // The session is `$ bash bars.sh 1000 79`, the bars, and the prompt after them.
-        assert.equal(lines.at(-1), `screenshot: capturing the session's last ${held.rows} of its 1002 lines, the most one capture holds at scale ${scale} → bars.png`);
+        assert.equal(lines.find((line) => line.startsWith('screenshot: capturing ')), `screenshot: capturing the session's last ${held.rows} of its 1002 lines, the most one capture holds at scale ${scale} → bars.png`);
         // The window holds as many rows as fit the limit, and one more would pass it.
         const limit = captureHeightLimit(held.width, scale);
         assert.ok(held.height <= limit && held.height + held.cell.height > limit, `a ${held.height} px window is not the most rows a ${limit} px capture holds`);

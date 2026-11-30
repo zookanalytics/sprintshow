@@ -22,8 +22,12 @@ export const FG = '#e7e9ee';
 export const MUTED = '#9aa3b2';
 export const FONT = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 
+/** The step caption bar this module draws in a page. */
+export const CAPTION_BAR = '#__ss_caption__';
+/** A card this module shows over a page. */
+export const CARD = '#__ss_card__';
 /** The elements this module draws in a page that a viewer sees: the caption bar and a card. The layer that holds them (chromeLayer) shows nothing of its own. */
-export const OVERLAY_CHROME = '#__ss_caption__,#__ss_card__';
+export const OVERLAY_CHROME = `${CAPTION_BAR},${CARD}`;
 
 /** HTML-escape text bound for `innerHTML` / `setContent`. */
 export function esc(s: string): string {
@@ -407,11 +411,13 @@ function drawCard(chrome: () => HTMLElement, { inner, BG, FG, FONT }: { inner: s
 /**
  * Show a full-screen card over the live page for `ms`, then remove it (the walkthrough
  * path, where the recording keeps rolling and the page must not be navigated away).
- * Resolves with the wall-clock time, in ms, at which the page added the card.
+ * Resolves with the wall-clock time, in ms, at which the page added the card. Given
+ * `whileShown`, it hands it that time once the page has added the card, and the card shows
+ * for `ms` or until `whileShown` settles, whichever is later.
  */
-export async function showCardOverlay(page: Page, inner: string, ms: number): Promise<number> {
+export async function showCardOverlay(page: Page, inner: string, ms: number, whileShown?: (addedAt: number) => Promise<void>): Promise<number> {
   const addedAt = await page.evaluate<number>(withChromeLayer(drawCard, { inner, BG, FG, FONT }));
-  await page.waitForTimeout(ms);
+  await Promise.all([page.waitForTimeout(ms), whileShown?.(addedAt)]);
   await page.evaluate(() => {
     const el = document.getElementById('__ss_card__');
     if (!el) return;

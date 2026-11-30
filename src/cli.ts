@@ -92,7 +92,9 @@ terminal scripts:
   terminal instead of a page, and takes no --base-url, --serve, --serve-dir or --port.
   Its shell starts in --cwd. Its steps run commands and press keys, and its proofs read
   the screen, a row, the cursor or the last command's exit status. screenshot saves
-  the terminal window, its rounded corners transparent.
+  the terminal window, its rounded corners transparent. Beside each output, the PNG,
+  the mp4 or the --screenshots directory, a capture writes <output>.text.json: the
+  text each PNG or video shows, and the command its shell ran under.
 
 iOS app scripts:
   A script that declares **Platform:** iOS drives an iOS app on a simulator through
