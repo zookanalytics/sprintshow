@@ -33,6 +33,12 @@
 // for a while on either side of it. So unless the app moves on its own, the page holds
 // one state on both sides of a cut, and the video runs on as if no still were taken. Each
 // mark the narration is laid on moves up by the frames the cuts before it drop.
+//
+// For a terminal script, it writes the text the video shows beside it (capture-text.ts):
+// each line its cover, captions and closing card show, and each line the terminal's window
+// shows at any moment (drawnLines, terminal.ts), in the order the page first showed them.
+// A line the terminal drew for less than a frame, or only while a still's stretch is cut,
+// is in the text though no frame of the video shows it.
 
 import { mkdirSync, writeFileSync, rmSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -43,9 +49,11 @@ import { outputSlug, type Demo, type DemoStep, type ViewportSize } from './demo-
 import { loadDemo } from './script-file.ts';
 import { requireFfmpeg, run, probeDuration, buildNarration, mixMusicBed, muxOrCopy } from './ffmpeg.ts';
 import { installPointer, runStep, connectSurface, chromiumLaunchArgs, contextOptions, videoFrame, type Surface } from './browser.ts';
-import { keepCaption, markFrame, removeMarker, coverInnerHtml, scrutinyInnerHtml, showCardOverlay } from './overlay.ts';
+import { keepCaption, markFrame, removeMarker, coverInnerHtml, scrutinyInnerHtml, showCardOverlay, CAPTION_BAR, CARD } from './overlay.ts';
 import { stepScreenshots, type StepScreenshots } from './screenshot.ts';
 import { capturesRoot, type CaptureResult } from './capture.ts';
+import { drawnLines } from './terminal.ts';
+import { dropTextRecord, laidOutLines, saveTextBeside, videoText } from './capture-text.ts';
 
 const BRAND = 'sprintshow · walkthrough';
 const COVER_MS = 3800;
@@ -206,15 +214,18 @@ export async function watchRecording(page: Page): Promise<RecordingFrames> {
 /**
  * Walk one step, and resolve with whether its proof held and when the browser first showed
  * its caption. The caption stays up, through each page the step's actions load, until the
- * next step's replaces it.
+ * next step's replaces it. Given `shown`, it hands it each caption it shows, with when the
+ * browser first showed it.
  */
-async function walkStep(page: Page, base: string, step: DemoStep, total: number, log: (m: string) => void): Promise<{ proved: boolean; shownAt: number }> {
+async function walkStep(page: Page, base: string, step: DemoStep, total: number, log: (m: string) => void, shown: ((at: number) => Promise<void>) | null): Promise<{ proved: boolean; shownAt: number }> {
   let shownAt = Date.now();
   const { proved } = await runStep(page, base, step, total, true, log, async () => {
     shownAt = await keepCaption(page, step.index, total, step.narration, false);
+    await shown?.(shownAt);
   });
   if (!proved) {
-    await keepCaption(page, step.index, total, step.narration, true);
+    const failedAt = await keepCaption(page, step.index, total, step.narration, true);
+    await shown?.(failedAt);
     await page.waitForTimeout(FAIL_HOLD_MS);
   }
   return { proved, shownAt };
@@ -284,9 +295,19 @@ async function walkthroughVideo(opts: CaptureWalkthroughOptions, demo: Demo, dev
   mkdirSync(path.dirname(path.resolve(opts.outputPath)), { recursive: true });
 
   const recorded = { ...device, recordVideo: { dir: capturesDir, size: frameSize } };
-  const { segments, stills, failures, webmPath, flushedAt, recording, openedAt } = await withBrowser(opts, (browser) => film(browser, opts, demo, recorded, shots, log));
+  const { segments, stills, failures, webmPath, flushedAt, recording, openedAt, shell, shown } = await withBrowser(opts, (browser) => film(browser, opts, demo, recorded, shots, log));
 
   if (!webmPath) throw new Error('walkthrough: recording produced no video (recordVideo did not write a file)');
+  // Before the video exists, so a run whose screenshots' record cannot be written, or whose
+  // video's earlier record cannot be removed, saves nothing.
+  shots?.saveText();
+  if (!shell) {
+    try {
+      dropTextRecord(opts.outputPath);
+    } catch (e) {
+      throw new Error(`walkthrough: could not remove the text record an earlier capture left beside ${path.basename(opts.outputPath)}: ${(e as Error).message.split('\n')[0]}`);
+    }
+  }
 
   const firstFrame = recording.start();
   if (firstFrame === null) log(`walkthrough: no frame of the recording reached the engine, so the narration${stills.length ? " and the screenshots' cuts are" : ' is'} timed from when the page opened`);
@@ -332,6 +353,17 @@ async function walkthroughVideo(opts: CaptureWalkthroughOptions, demo: Demo, dev
     }
 
     const muxed = muxOrCopy(silent, audioPath, opts.outputPath, log);
+    if (shell) {
+      // Each line where the page first showed it. A sort keeps the order of lines shown at one time.
+      const text = videoText(shown.sort((a, b) => a.at - b.at).map((s) => s.line));
+      let record: string;
+      try {
+        record = saveTextBeside(opts.outputPath, shell, text);
+      } catch (e) {
+        throw new Error(`walkthrough: could not write the text ${path.basename(opts.outputPath)} shows beside it: ${(e as Error).message.split('\n')[0]}`);
+      }
+      log(`walkthrough: the text it shows and its shell's command → ${path.basename(record)}`);
+    }
 
     // Write a manifest for the kept working dir so a run is inspectable.
     writeFileSync(
@@ -370,6 +402,10 @@ interface Take {
   segments: { narration: string; wall: number; card: boolean }[];
   stills: Still[];
   failures: number;
+  /** For a terminal script, the command its shell was started with; otherwise null. */
+  shell: readonly string[] | null;
+  /** For a terminal script, the lines the page showed, each with when it showed it; otherwise none. */
+  shown: { line: string; at: number }[];
 }
 
 /**
@@ -393,17 +429,35 @@ async function film(browser: Browser, opts: CaptureWalkthroughOptions, demo: Dem
     let surface: Surface | null = null;
     let webmPath: string | null = null;
     let flushedAt = 0;
+    const shown: Take['shown'] = [];
+    let flushing: Promise<void> | null = null;
+    // Closing the context is what flushes the .webm; the path resolves after.
+    const flush = (): Promise<void> =>
+      (flushing ??= (async () => {
+        const video = page?.video();
+        await context.close();
+        flushedAt = Date.now();
+        webmPath = video ? await video.path() : null;
+      })());
     try {
       page = await context.newPage();
+      const filmed = page;
       recording = await watchRecording(page);
       openedAt = Date.now();
       await installPointer(page);
       surface = await connection.show(page, true);
-      const cover = await showCardOverlay(page, coverInnerHtml(BRAND, demo.title, demo.description, `${demo.steps.length} steps`), COVER_MS);
+      // For a terminal script, the lines the chrome lays out in `selector`, shown at `at`.
+      const note = demo.terminal
+        ? (selector: string) =>
+            async (at: number): Promise<void> => {
+              for (const line of await laidOutLines(filmed, selector)) shown.push({ line, at });
+            }
+        : null;
+      const cover = await showCardOverlay(page, coverInnerHtml(BRAND, demo.title, demo.description, `${demo.steps.length} steps`), COVER_MS, note?.(CARD));
       segments.push({ narration: demo.title, wall: cover, card: true });
 
       for (const step of demo.steps) {
-        const { proved, shownAt } = await walkStep(page, opts.baseUrl ?? '', step, demo.steps.length, log);
+        const { proved, shownAt } = await walkStep(page, opts.baseUrl ?? '', step, demo.steps.length, log, note?.(CAPTION_BAR) ?? null);
         segments.push({ narration: step.narration, wall: shownAt, card: false });
         if (!proved) failures++;
         // The surface settles before the next step starts, so the video films where the step
@@ -418,26 +472,30 @@ async function film(browser: Browser, opts: CaptureWalkthroughOptions, demo: Dem
       }
 
       if (demo.scrutiny.length) {
-        const card = await showCardOverlay(page, scrutinyInnerHtml(demo.scrutiny), Math.min(14000, Math.max(6000, demo.scrutiny.length * 2500)));
+        const card = await showCardOverlay(page, scrutinyInnerHtml(demo.scrutiny), Math.min(14000, Math.max(6000, demo.scrutiny.length * 2500)), note?.(CARD));
         segments.push({ narration: 'What to check critically', wall: card, card: true });
       } else {
         segments.push({ narration: '', wall: Date.now(), card: false });
         await page.waitForTimeout(TAIL_MS);
       }
+      // A terminal's lines are read with its shell's output held back, which it stays until
+      // the recording is flushed, so the recording shows no line drawn after the read.
+      if (surface.holdOutput) {
+        await surface.holdOutput(async () => {
+          shown.push(...(await drawnLines(filmed)));
+          await flush();
+        });
+      }
     } finally {
       try {
-        // Closing the context is what flushes the .webm; the path resolves after.
-        const video = page?.video();
-        await context.close();
-        flushedAt = Date.now();
-        webmPath = video ? await video.path() : null;
+        await flush();
       } finally {
         // The surface ends once the recording is flushed, so a program slow to end, or a
         // device put back as it was given, is not filmed.
         await surface?.close();
       }
     }
-    return { webmPath, recording, openedAt, flushedAt, segments, stills, failures };
+    return { webmPath, recording, openedAt, flushedAt, segments, stills, failures, shell: surface?.shell ?? null, shown };
   } finally {
     await connection.close();
   }

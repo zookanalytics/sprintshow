@@ -183,6 +183,9 @@ its video, so the video shows no trace of it, except in these cases:
 A step whose proof fails still gets its PNG, which shows what failed. A run that saves no
 output keeps none of them, and removes the directory if it made it for them.
 
+Terminal screenshots also produce a [text record](#the-text-a-terminal-capture-shows)
+beside the directory.
+
 sprintshow compares no screenshot with another: keeping reference images and comparing a
 run's screenshots with them is the consumer's work.
 
@@ -369,6 +372,62 @@ Once a capture is done, the shell and every program it still runs are ended, and
 that ignores SIGHUP is killed.
 `specs/ss-71qt/design.md` records why the surface is built this way.
 
+### The text a terminal capture shows
+
+Terminal captures also save a JSON file containing their text and the shell command.
+Use it to search for sensitive text before publishing a capture. Sprintshow does not
+perform that check for you.
+
+The record's name is the output path plus `.text.json`:
+
+| Output | Text record |
+|---|---|
+| Screenshot: `shot.png` | `shot.png.text.json` |
+| Video: `demos/terminal.mp4` | `demos/terminal.mp4.text.json` |
+| Step screenshots: `shots/` | `shots.text.json` |
+
+This applies to walkthroughs, proof videos and screenshots, including `--full-page`
+and `--no-video`. The screenshots directory contains only PNGs; its record sits beside
+it. Page and iOS captures do not produce text records. Before saving, they remove a
+record that an earlier capture left beside the same output.
+
+```json
+{
+  "shell": ["bash", "--noprofile", "--norc"],
+  "captures": [
+    {
+      "file": "shots/01-count-tasks.png",
+      "text": "Sprint board\n$ node board.mjs --summary\n3 tasks · 1 done\n$"
+    }
+  ]
+}
+```
+
+- `shell` contains the program and arguments used to start the shell, without its
+  environment.
+- `captures` has one entry per image or video, with step screenshots in step order.
+  Each `file` is relative to the record's directory; `text` uses `\n` between lines.
+
+**Screenshot text** contains the window title and terminal lines visible in the image.
+Wrapped rows are joined, trailing spaces are trimmed, and empty rows at the bottom are
+omitted. The terminal is held steady while its text and image are captured. An unfinished
+synchronized-output update is drawn as it stands before capture.
+
+**Video text** contains each distinct nonblank line once, in order of first appearance,
+including the cover, captions, closing card and terminal content. It includes partially
+typed lines and text later cleared or scrolled away; it is not a timed transcript.
+Proof videos contain the states shown in their step frames. Walkthrough records can
+also include text drawn too briefly to appear in a frame or during a step screenshot
+cut from the video.
+
+If a record cannot be written, or an earlier one cannot be removed, the capture fails
+with exit code 1.
+
+Before publishing, parse the record and check that it lists the capture you are checking.
+Record writes follow symbolic links: a link to another output of the same run can cause
+one to overwrite the other, even with exit code 0. An unreadable record or missing capture
+entry means the capture's text has not been checked.
+
 ## iOS app demos
 
 A script that declares `**Platform:** iOS` drives an iOS app on an iOS Simulator device,
@@ -484,9 +543,10 @@ the video opens on the cover.
 
 ## Exit codes
 
-The exit code of `run` and `screenshot` says what was saved:
+The exit code of `run` and `screenshot` says what was saved. Outputs include the MP4,
+PNGs and, for terminal scripts, their text records.
 
-- **0**: the outputs (the MP4, the PNGs, or both) are saved and every step's proof held.
+- **0**: the outputs are saved and every step's proof held.
 - **3**: the outputs are saved, but at least one step's proof failed. They still show what
   failed, and a `run` that made a video keeps its `.captures/<run>/` working dir.
 - **1**: no output is saved.
@@ -628,6 +688,11 @@ context's. A custom driver that runs its steps through `runStep` checks each pro
 built-in captures do. For a terminal script, a driver takes a `cwd` in place of a
 `baseUrl`, and for an iOS app script, the app's simulator URL as its `baseUrl` and a port for
 each of its servers as its `port`, as `--port` names them.
+
+For terminal scripts, the built-in drivers save a
+[text record](#the-text-a-terminal-capture-shows) beside each output.
+`textRecordPath(output)` returns its path; `TextRecord` describes its JSON shape.
+
 `openSurface` brings up what any script drives: the app at its start path, the engine's
 terminal and its shell, or an iOS app, connected through Appium and shown in the page.
 `connectSurface` connects first and shows the surface later, as the walkthrough does to

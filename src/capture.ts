@@ -14,6 +14,11 @@
 //
 // Given a screenshot directory, it also saves a PNG of the state each step leaves
 // (screenshot.ts), before it draws the step's caption.
+//
+// For a terminal script, it writes the text the video shows beside it (capture-text.ts):
+// the text of its cover, of each step's frame, the caption and the terminal's window,
+// and of its closing card. The shell's output is held back from the page from a step's
+// screenshot to its frame, so the frame's text is what the frame shows.
 
 import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
@@ -23,8 +28,10 @@ import { outputSlug, type Demo, type DemoStep, type ViewportSize } from './demo-
 import { loadDemo } from './script-file.ts';
 import { assembleVideo, type Frame, type Manifest } from './assemble.ts';
 import { runStep, openSurface, contextOptions, videoFrame, type Surface } from './browser.ts';
-import { showCaption, removeCaption, coverInnerHtml, scrutinyInnerHtml, cardDocument } from './overlay.ts';
-import { captureOf, stepFileName, stepScreenshots, type StepScreenshots } from './screenshot.ts';
+import { showCaption, removeCaption, coverInnerHtml, scrutinyInnerHtml, cardDocument, CAPTION_BAR } from './overlay.ts';
+import { captureOf, stepFileName, stepScreenshots, withOutputHeld, type StepScreenshots } from './screenshot.ts';
+import { shownLines } from './terminal.ts';
+import { dropTextRecord, laidOutLines, saveTextBeside, videoText } from './capture-text.ts';
 
 const BRAND = 'sprintshow · proof';
 
@@ -77,6 +84,8 @@ export interface CaptureResult {
 interface StepResult {
   frame: Frame;
   issue: { severity: 'error'; step: number; description: string; screenshot: string } | null;
+  /** The lines the frame shows, top to bottom, for a terminal script's; otherwise none. */
+  lines: string[];
 }
 
 /** Save what `page` shows now, the whole viewport, as the frame `file` in `capturesDir`. Throws when one capture cannot hold it whole (captureOf). */
@@ -87,12 +96,16 @@ async function saveFrame(page: Page, capturesDir: string, file: string): Promise
 async function proofStep(page: Page, base: string, step: DemoStep, total: number, capturesDir: string, surface: Surface, shots: StepScreenshots | null, log: (m: string) => void): Promise<StepResult> {
   const { proved, manual, reason } = await runStep(page, base, step, total, false, log);
   await surface.settle();
-  await shots?.take(page, surface, step);
 
   const file = stepFileName(step, total);
-  await showCaption(page, step.index, total, step.narration, !proved);
-  await saveFrame(page, capturesDir, file);
-  await removeCaption(page);
+  const lines = await withOutputHeld(surface, async () => {
+    await shots?.take(page, surface, step);
+    await showCaption(page, step.index, total, step.narration, !proved);
+    const shown = surface.shell ? [...(await shownLines(page)), ...(await laidOutLines(page, CAPTION_BAR))] : [];
+    await saveFrame(page, capturesDir, file);
+    await removeCaption(page);
+    return shown;
+  });
 
   const frame: Frame = {
     file,
@@ -103,7 +116,7 @@ async function proofStep(page: Page, base: string, step: DemoStep, total: number
     severity: proved ? null : 'error',
   };
   const issue = proved ? null : { severity: 'error' as const, step: step.index, description: `${step.prove?.prose ?? step.narration} — ${reason}`, screenshot: file };
-  return { frame, issue };
+  return { frame, issue, lines };
 }
 
 /** A dark cover card matching the theme, screenshotted as the opening frame. */
@@ -158,14 +171,17 @@ async function proofVideo(opts: CaptureProofOptions, demo: Demo, start: Viewport
 
   await page.setViewportSize(start).catch(() => {});
   const surface = await openSurface(page, demo, { baseUrl, cwd: opts.cwd, port: opts.port, backdrop: true, log });
+  const { shell } = surface;
 
   const frames: Frame[] = [];
   const issues: NonNullable<StepResult['issue']>[] = [];
+  const stepLines: string[] = [];
   try {
     for (const step of demo.steps) {
-      const { frame, issue } = await proofStep(page, baseUrl ?? '', step, demo.steps.length, capturesDir, surface, shots, log);
+      const { frame, issue, lines } = await proofStep(page, baseUrl ?? '', step, demo.steps.length, capturesDir, surface, shots, log);
       frames.push(frame);
       if (issue) issues.push(issue);
+      stepLines.push(...lines);
     }
   } finally {
     // The cards below replace the page, so the surface is done once the steps are.
@@ -175,8 +191,11 @@ async function proofVideo(opts: CaptureProofOptions, demo: Demo, start: Viewport
 
   // The cards fill the frame, which a script that resizes is wider or taller than at some steps.
   await page.setViewportSize(frameSize).catch(() => {});
+  // A card's text is read while the page still shows it, once its frame is saved.
   const cover = await captureCover(page, demo, capturesDir);
+  const coverLines = shell ? await laidOutLines(page, 'body') : [];
   const scrutinyFrame = demo.scrutiny.length ? await captureScrutiny(page, demo.scrutiny, capturesDir) : null;
+  const scrutinyLines = shell && scrutinyFrame ? await laidOutLines(page, 'body') : [];
   const manifest: Manifest = {
     title: demo.title,
     frames: [cover, ...frames, ...(scrutinyFrame ? [scrutinyFrame] : [])],
@@ -185,7 +204,27 @@ async function proofVideo(opts: CaptureProofOptions, demo: Demo, start: Viewport
   writeFileSync(path.join(capturesDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
   writeFileSync(path.join(capturesDir, 'issues.json'), JSON.stringify(issues, null, 2));
 
+  // Before the video exists, so a run whose screenshots' record cannot be written, or whose
+  // video's earlier record cannot be removed, saves nothing.
+  shots?.saveText();
+  if (!shell) {
+    try {
+      dropTextRecord(opts.outputPath);
+    } catch (e) {
+      throw new Error(`proof: could not remove the text record an earlier capture left beside ${path.basename(opts.outputPath)}: ${(e as Error).message.split('\n')[0]}`);
+    }
+  }
   const result = await assembleVideo({ capturesDir, outputPath: opts.outputPath, noNarrate: opts.noNarrate, musicPath: opts.musicPath, log });
+  if (shell) {
+    const text = videoText([...coverLines, ...stepLines, ...scrutinyLines]);
+    let record: string;
+    try {
+      record = saveTextBeside(result.outputPath, shell, text);
+    } catch (e) {
+      throw new Error(`proof: could not write the text ${path.basename(result.outputPath)} shows beside it: ${(e as Error).message.split('\n')[0]}`);
+    }
+    log(`proof: the text it shows and its shell's command → ${path.basename(record)}`);
+  }
 
   // A failed run keeps its working dir so issues.json + the proof frames are inspectable;
   // a clean pass cleans up unless asked to keep.
