@@ -2,8 +2,10 @@
 // that runs the installed-package check (.github/actions/installed-package) installs the
 // package's dependencies afresh from the registry and runs them, so it holds no write
 // permission of its own or from the workflow, and the job that publishes waits for it.
+// Every job has a time limit, and the check's is the one CI's job for the same check has
+// (.github/workflows/ci.yml).
 //
-// The workflow is read as text, with no YAML parser. A key's value is the rest of its line
+// A workflow is read as text, with no YAML parser. A key's value is the rest of its line
 // and the lines indented beneath it, with comments dropped. A job is a key indented two
 // spaces beneath `jobs:`, and its own keys are indented four.
 
@@ -11,8 +13,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-
-const WORKFLOW = path.join(import.meta.dirname, '..', '.github', 'workflows', 'publish.yml');
 
 interface Entry {
   /** The value's text: the rest of the key's line, then the lines beneath it. */
@@ -41,20 +41,38 @@ function keys(lines: string[], depth: number): Map<string, Entry> {
   return found;
 }
 
-const lines = readFileSync(WORKFLOW, 'utf8')
-  .split('\n')
-  .map((line) => line.replace(/(^|\s)#.*$/, '').trimEnd())
-  .filter((line) => line !== '');
-const workflow = keys(lines, 0);
-const jobs = keys(workflow.get('jobs')?.body ?? [], 2);
-
-/** The ids of the jobs with a line that matches `pattern`. */
-function jobsWith(pattern: RegExp): string[] {
-  return [...jobs].filter(([, job]) => job.body.some((line) => pattern.test(line))).map(([id]) => id);
+/** The top-level keys of the workflow `file` in .github/workflows, each with its value. */
+function readWorkflow(file: string): Map<string, Entry> {
+  const lines = readFileSync(path.join(import.meta.dirname, '..', '.github', 'workflows', file), 'utf8')
+    .split('\n')
+    .map((line) => line.replace(/(^|\s)#.*$/, '').trimEnd())
+    .filter((line) => line !== '');
+  return keys(lines, 0);
 }
 
-const checkJobs = jobsWith(/^\s*(- )?uses:\s*\.\/\.github\/actions\/installed-package$/);
+/** The jobs of `workflow`, each with its value. */
+function jobsOf(workflow: Map<string, Entry>): Map<string, Entry> {
+  return keys(workflow.get('jobs')?.body ?? [], 2);
+}
+
+const workflow = readWorkflow('publish.yml');
+const jobs = jobsOf(workflow);
+const ciJobs = jobsOf(readWorkflow('ci.yml'));
+
+/** The ids of the jobs among `among` with a line that matches `pattern`. */
+function jobsWith(pattern: RegExp, among = jobs): string[] {
+  return [...among].filter(([, job]) => job.body.some((line) => pattern.test(line))).map(([id]) => id);
+}
+
+const CHECK = /^\s*(- )?uses:\s*\.\/\.github\/actions\/installed-package$/;
+const checkJobs = jobsWith(CHECK);
+const ciCheckJobs = jobsWith(CHECK, ciJobs);
 const publishJobs = jobsWith(/^\s*(- )?run:\s*npm publish\b/);
+
+/** The job's timeout-minutes as written, or undefined when it sets none. */
+function limit(job: Entry): string | undefined {
+  return keys(job.body, 4).get('timeout-minutes')?.value;
+}
 
 test('the job that runs the installed-package check holds no write permission', () => {
   assert.notDeepEqual(checkJobs, [], 'no job runs the installed-package check');
@@ -73,6 +91,19 @@ test('the job that publishes waits for the installed-package check', () => {
     const needs: string[] = keys(jobs.get(id)!.body, 4).get('needs')?.value.match(/[\w-]+/g) ?? [];
     for (const check of checkJobs) {
       assert.ok(needs.includes(check), `${id} needs ${needs.join(', ') || 'no job'}, not ${check}`);
+    }
+  }
+});
+
+test('every job has a time limit, and the installed-package check has the one CI gives it', () => {
+  for (const [id, job] of jobs) {
+    const minutes = limit(job);
+    assert.match(minutes ?? '', /^[1-9][0-9]*$/, `${id} sets timeout-minutes: ${minutes ?? '(none)'}`);
+  }
+  assert.notDeepEqual(ciCheckJobs, [], 'no CI job runs the installed-package check');
+  for (const id of checkJobs) {
+    for (const ci of ciCheckJobs) {
+      assert.equal(limit(jobs.get(id)!), limit(ciJobs.get(ci)!), `${id}'s limit differs from that of CI's ${ci}`);
     }
   }
 });

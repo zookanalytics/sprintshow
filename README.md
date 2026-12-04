@@ -562,8 +562,12 @@ browser draws where keys move focus, unless the page's style hides it.
 any of `dgimsuvy`, or none. `/3 tasks/i` matches in any letter case. A bare matcher reads
 as a regex whenever it can, so a substring that opens with `/` is written quoted. The
 linter reports a bare matcher that opens with `/` but is not a regex, which a capture
-matches as the substring it spells, and a regex that does not compile, which matches
-nothing. `_Prove:_` must hold (polled); `_Fail if:_` fails the step if it matches.
+matches as the substring it spells, and a regex that does not compile. `_Prove:_` must
+hold, and it is polled for up to 10 s. `_Fail if:_` fails the step if it matches. A check
+that throws, such as one whose regex does not compile, whose selector does not parse or
+whose `eval` has a syntax error, is tried again for up to 10 s, since a check can also
+throw while its page navigates. One that still throws fails its step, and the step's
+reason names the error.
 
 A draft in the generic `demo:capture` dialect — an `**Auth:**` line, a `## Scrutiny`
 section, and prose-only `_Prove:_`/`_Fail if:_` — parses and runs unedited (its steps record

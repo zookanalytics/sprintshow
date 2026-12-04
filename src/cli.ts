@@ -180,21 +180,27 @@ const FLAGS = {
 } as const satisfies Record<string, ParseArgsOptionsConfig>;
 
 /**
- * A command's positionals, and the values of the flags FLAGS gives it, as util.parseArgs
- * reads them. Its strict mode refuses any other flag, a value flag with no value or with a
- * flag where its value goes, and a switch given a value, and each refusal names the
- * command. An unknown flag is refused as `unknown flag: <the flag as typed>`, read from a
- * lenient parse's tokens, because parseArgs's own refusal of one goes on to advise how to
- * pass a positional that starts with `-`.
+ * A command's one positional, the path it reads, and the values of the flags FLAGS gives
+ * it, as util.parseArgs reads them. Its strict mode refuses any other flag, a value flag
+ * with no value or with a flag where its value goes, and a switch given a value. parseArgs
+ * reads any number of positionals, so a second is refused here, as `unexpected argument:
+ * <the argument as typed>`, parseArgs's own term for a positional it refuses. Each refusal
+ * names the command. An unknown flag is refused as `unknown flag: <the flag as typed>`,
+ * read from a lenient parse's tokens, because parseArgs's own refusal of one goes on to
+ * advise how to pass a positional that starts with `-`.
  */
 function collect<C extends keyof typeof FLAGS>(command: C, args: string[]) {
   const config = { args, options: FLAGS[command], allowPositionals: true, strict: true } as const;
+  let parsed;
   try {
-    return parseArgs(config);
+    parsed = parseArgs(config);
   } catch (e) {
     const unknown = parseArgs({ ...config, strict: false, tokens: true }).tokens.find((t) => t.kind === 'option' && !Object.hasOwn(config.options, t.name));
     throw new Error(`${command}: ${unknown?.kind === 'option' ? `unknown flag: ${unknown.rawName}` : (e as Error).message}`);
   }
+  const [positional, extra] = parsed.positionals;
+  if (extra !== undefined) throw new Error(`${command}: unexpected argument: ${extra}`);
+  return { positional, values: parsed.values };
 }
 
 /** The server options from the flags `run` and `screenshot` share. The server checks the ports. */
@@ -241,7 +247,7 @@ function reportRun(res: RunResult): void {
 }
 
 async function runCommand(rest: string[]): Promise<number> {
-  const { positionals: [script], values: flags } = collect('run', rest);
+  const { positional: script, values: flags } = collect('run', rest);
   if (!script) {
     console.error('run: a demo-script path is required.\n');
     console.log(HELP);
@@ -269,7 +275,7 @@ async function runCommand(rest: string[]): Promise<number> {
 }
 
 async function screenshotCommand(rest: string[]): Promise<number> {
-  const { positionals: [script], values: flags } = collect('screenshot', rest);
+  const { positional: script, values: flags } = collect('screenshot', rest);
   const output = flags.output;
   if (!script || !output) {
     console.error(`screenshot: ${script ? 'an output path (-o <file.png>)' : 'a demo-script path'} is required.\n`);
@@ -292,7 +298,7 @@ async function screenshotCommand(rest: string[]): Promise<number> {
 }
 
 async function assembleCommand(rest: string[]): Promise<number> {
-  const { positionals: [dir], values: flags } = collect('assemble', rest);
+  const { positional: dir, values: flags } = collect('assemble', rest);
   if (!dir) {
     console.error('assemble: a captures directory is required.\n');
     console.log(HELP);
@@ -389,7 +395,7 @@ async function main(): Promise<number> {
     case 'assemble':
       return assembleCommand(rest);
     case 'lint': {
-      const { positionals: [script], values: flags } = collect('lint', rest);
+      const { positional: script, values: flags } = collect('lint', rest);
       return lintCli(script, Boolean(flags.strict));
     }
     case 'surface':

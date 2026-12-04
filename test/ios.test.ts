@@ -1,7 +1,8 @@
 // Tests for the iOS app surface (src/ios.ts), shown in Chromium against a stand-in for
 // Appium and the app it drives (appium-stand-in.ts), so they need no simulator. They pin
-// what the step runner sends the app for each action, and how each proof reads the app's
-// elements. They pin that a page captured once each step has settled shows the device's
+// what the step runner sends the app for each action, how each proof reads the app's
+// elements, and that a guard whose regex does not compile fails its step. They pin that a
+// page captured once each step has settled shows the device's
 // screenshot taken after the step, whatever the frames of its screen show, and fails the
 // settle when one cannot be taken. They pin that a recorded page draws the frames of the
 // device's screen, settles on one that came after a step, and fails the settle once the
@@ -170,6 +171,24 @@ test('a proof that the app does not bear fails, and a press with a key an iOS ap
     assert.match(proof.reason, /_Prove:_ did not hold: `count task >= 1`/);
     assert.ok(!appium.commands.slice(at).some((c) => c.startsWith('POST /keys')));
     assert.ok(Date.now() - started >= 9000, 'the proof was polled for its time');
+    await surface.close();
+  } finally {
+    await page.close();
+    await appium.close();
+  }
+});
+
+test('a guard whose regex does not compile fails its step with the error, whether or not the app has the element whose text it reads', { skip }, async () => {
+  const { appium, conn } = await board();
+  const page = await browser!.newPage({ viewport: VIEWPORT });
+  try {
+    const surface = await showIosApp(page, conn, { title: 'x', log: quiet });
+    const { steps } = parseDemoScript(`# Demo: x\n\n**Platform:** iOS\n\n## Steps\n\n1. **A guard on the summary**\n   _Fail if:_ the board failed — \`text summary ~ /failed (code/\`\n\n2. **A guard on an element the app does not have**\n   _Fail if:_ the board failed — \`text failure ~ /failed (code/\`\n`);
+    // Each step takes PROVE_TIMEOUT, and neither acts, so they run side by side.
+    const proofs = await Promise.all(steps.map((step) => runStep(page, '', step, steps.length, false, quiet)));
+    assert.match(proofs[0].reason, /^_Fail if:_ could not be checked: `text summary ~ \/failed \(code\/` \(Invalid regular expression: \/failed \(code\/: .+\)$/);
+    assert.match(proofs[1].reason, /^_Fail if:_ could not be checked: `text failure ~ \/failed \(code\/` \(Invalid regular expression: \/failed \(code\/: .+\)$/);
+    assert.deepEqual(proofs.map((p) => p.proved), [false, false]);
     await surface.close();
   } finally {
     await page.close();

@@ -286,9 +286,12 @@ test('a terminal proof of a row or column past the screen is flagged', () => {
 test('a matcher that opens with / is flagged when it does not read as a regex, or its regex does not compile, in a proof, a guard or a wait', () => {
   const notRegex = (code: string, value: string): string =>
     `\`${code}\` has a matcher that opens with \`/\` but is not a \`/regex/\` followed by flags among \`dgimsuvy\` — it is matched as the substring "${value}". Quote a substring that opens with \`/\`.`;
-  // The reason in the parentheses is the SyntaxError's, which is the JavaScript engine's wording.
-  const notCompiled = (message: string, code: string): void =>
-    assert.ok(message.startsWith(`\`${code}\` has a regex that does not compile (`) && message.endsWith(') — it never matches.'), message);
+  // The reason in the parentheses is the SyntaxError's, which is the JavaScript engine's
+  // wording. What follows it is what a capture does there: a proof or a guard fails its
+  // step, and a wait never matches.
+  const notCompiled = (message: string, code: string, outcome: string): void =>
+    assert.ok(message.startsWith(`\`${code}\` has a regex that does not compile (`) && message.endsWith(`) — ${outcome}`), message);
+  const failsStep = 'the capture fails the step.';
 
   const page = messagesFor(`# Demo: X
 
@@ -314,15 +317,15 @@ test('a matcher that opens with / is flagged when it does not read as a regex, o
   assert.deepEqual(warns(1), []);
   assert.equal(warns(2).length, 2, warns(2).join('\n'));
   assert.equal(warns(2)[0], notRegex('text #summary ~ /done/I', '/done/I'));
-  notCompiled(warns(2)[1], 'text #error ~ /(/');
+  notCompiled(warns(2)[1], 'text #error ~ /(/', failsStep);
   assert.equal(warns(3).length, 1, warns(3).join('\n'));
-  notCompiled(warns(3)[0], 'text #summary ~ /done/ii');
+  notCompiled(warns(3)[0], 'text #summary ~ /done/ii', failsStep);
 
   const terminal = messagesFor(`# Demo: X\n\n**Terminal:**\n\n## Steps\n\n1. **A wait and a row**\n   \`run ls\`\n   \`waitForScreen /^ready$/mm\`\n   _Prove:_ the path shows — \`row 1 ~ /usr/bin\`\n   _Fail if:_ an error shows — \`screen ~ /^error/im\`\n`)
     .filter((f) => f.step === 1)
     .map((f) => f.message);
   assert.equal(terminal.length, 2, terminal.join('\n'));
-  notCompiled(terminal[0], 'waitForScreen /^ready$/mm');
+  notCompiled(terminal[0], 'waitForScreen /^ready$/mm', 'it never matches.');
   assert.equal(terminal[1], notRegex('row 1 ~ /usr/bin', '/usr/bin'));
 });
 
