@@ -29,7 +29,7 @@ import { chromeLayer, raiseChrome } from './overlay.ts';
 /** The viewport a script that names no device is driven at, and every terminal or iOS app script's frame. */
 export const VIEWPORT = { width: 1280, height: 900 };
 export const ACTION_TIMEOUT = 15000; // per waitFor/waitForText/click/type, and a terminal's waitForScreen
-export const PROVE_TIMEOUT = 10000; // how long a `_Prove:_` assertion is polled before failing
+export const PROVE_TIMEOUT = 10000; // how long a `_Prove:_` assertion is polled before failing, and a check that throws is tried again
 export const COMMAND_TIMEOUT = 60000; // how long a terminal `run` waits for its command to settle
 const POLL_MS = 200;
 const GLIDE_MS = 480; // pointer travel time; matches the CSS transition below
@@ -264,55 +264,87 @@ export async function runAction(page: Page, base: string, act: DemoAction, human
   }
 }
 
-/** Evaluate one assertion against the live page, its terminal or the iOS app it shows (single check, no polling). */
+/**
+ * Evaluate one assertion against the live page, its terminal or the iOS app it shows, once,
+ * with no polling. It resolves with whether the assertion holds, and rejects with the error
+ * its check throws, such as a regex that does not compile, a selector that does not parse,
+ * or a page that navigated while it was read.
+ */
 export async function checkAssertion(page: Page, a: Assertion): Promise<boolean> {
-  try {
-    if (hasIosApp(page)) return await checkIosAssertion(page, a);
-    switch (a.kind) {
-      case 'visible':
-        return await page.locator(a.selector as string).first().isVisible();
-      case 'hidden': {
-        // Hidden means NO match is visible — it must not pass just because the first
-        // match is hidden while a later one is showing.
-        const loc = page.locator(a.selector as string);
-        const c = await loc.count();
-        for (let i = 0; i < c; i++) {
-          if (await loc.nth(i).isVisible()) return false;
-        }
-        return true;
+  // A page's or an app's `text` check compiles its regex before it reads anything, so one
+  // that does not compile throws whatever is shown, as when nothing matches the selector.
+  // A terminal's regex runs in its page, where checkTerminalAssertion compiles it.
+  if (a.kind === 'text' && a.matcher?.type === 'regex') new RegExp(a.matcher.value, a.matcher.flags);
+  if (hasIosApp(page)) return await checkIosAssertion(page, a);
+  switch (a.kind) {
+    case 'visible':
+      return await page.locator(a.selector as string).first().isVisible();
+    case 'hidden': {
+      // Hidden means NO match is visible — it must not pass just because the first
+      // match is hidden while a later one is showing.
+      const loc = page.locator(a.selector as string);
+      const c = await loc.count();
+      for (let i = 0; i < c; i++) {
+        if (await loc.nth(i).isVisible()) return false;
       }
-      case 'focused':
-        // One element at most has focus, so the assertion holds when any match has it.
-        return await page.locator(a.selector as string).evaluateAll((els) => els.some((el) => el.matches(':focus')));
-      case 'count': {
-        const c = await page.locator(a.selector as string).count();
-        return compareCount(c, a.op as string, a.n as number);
-      }
-      case 'text':
-        return matchText((await page.locator(a.selector as string).first().textContent()) ?? '', a.matcher);
-      case 'eval':
-        return Boolean(await page.evaluate(a.expr as string));
-      case 'screen':
-      case 'row':
-      case 'cursor':
-      case 'exit':
-        return await checkTerminalAssertion(page, a);
-      default:
-        return false;
+      return true;
     }
-  } catch {
-    return false;
+    case 'focused':
+      // One element at most has focus, so the assertion holds when any match has it.
+      return await page.locator(a.selector as string).evaluateAll((els) => els.some((el) => el.matches(':focus')));
+    case 'count': {
+      const c = await page.locator(a.selector as string).count();
+      return compareCount(c, a.op as string, a.n as number);
+    }
+    case 'text': {
+      // allTextContents reads what matches now, where textContent would wait for a match
+      // and throw once Playwright's default timeout passed. With no match, no text matches.
+      const [text] = await page.locator(a.selector as string).first().allTextContents();
+      return text !== undefined && matchText(text, a.matcher);
+    }
+    case 'eval':
+      return Boolean(await page.evaluate(a.expr as string));
+    case 'screen':
+    case 'row':
+    case 'cursor':
+    case 'exit':
+      return await checkTerminalAssertion(page, a);
+    default:
+      return false;
   }
 }
 
-/** Poll an assertion until it holds or the timeout elapses. */
-export async function awaitAssertion(page: Page, a: Assertion, timeoutMs: number): Promise<boolean> {
+/**
+ * Check an assertion every POLL_MS until `done` takes its answer or `timeoutMs` has
+ * elapsed, and resolve with the last answer. A check that throws gives no answer and is
+ * checked again, because a throw can clear by the next poll, as one from a page that
+ * navigated mid-check does. When the last check threw, this rejects with its error.
+ */
+async function pollAssertion(page: Page, a: Assertion, timeoutMs: number, done: (holds: boolean) => boolean): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    if (await checkAssertion(page, a)) return true;
-    if (Date.now() >= deadline) return false;
+    let last: { holds: boolean } | { error: unknown };
+    try {
+      last = { holds: await checkAssertion(page, a) };
+    } catch (error) {
+      last = { error };
+    }
+    if ('holds' in last && done(last.holds)) return last.holds;
+    if (Date.now() >= deadline) {
+      if ('error' in last) throw last.error;
+      return last.holds;
+    }
     await sleep(POLL_MS);
   }
+}
+
+/**
+ * Poll an assertion until it holds or the timeout elapses, and resolve with whether it
+ * held. A check that throws is polled again, and when the last one threw, this rejects
+ * with its error.
+ */
+export async function awaitAssertion(page: Page, a: Assertion, timeoutMs: number): Promise<boolean> {
+  return pollAssertion(page, a, timeoutMs, (holds) => holds);
 }
 
 /** What one step's proof came to. */
@@ -345,20 +377,37 @@ export async function runStep(page: Page, base: string, step: DemoStep, total: n
     if (humanize) await raiseChrome(page);
   }
 
-  // A prove-assertion must become true; a failIf-assertion becoming true overrides it.
+  // A prove-assertion must become true; a failIf-assertion becoming true overrides it. A
+  // check that still throws once PROVE_TIMEOUT has passed fails the step, naming its error,
+  // for a `_Fail if:_` as for a `_Prove:_`, since what it would say of the page is unknown.
   let proved = true;
   let reason = '';
-  if (step.prove?.assertion) {
-    proved = await awaitAssertion(page, step.prove.assertion, PROVE_TIMEOUT);
-    if (!proved) reason = `_Prove:_ did not hold: \`${step.prove.assertion.raw}\``;
-  }
-  if (proved && step.failIf?.assertion) {
-    if (await checkAssertion(page, step.failIf.assertion)) {
+  const prove = step.prove?.assertion;
+  const failIf = step.failIf?.assertion;
+  if (prove) {
+    try {
+      proved = await awaitAssertion(page, prove, PROVE_TIMEOUT);
+      if (!proved) reason = `_Prove:_ did not hold: \`${prove.raw}\``;
+    } catch (e) {
       proved = false;
-      reason = `_Fail if:_ condition matched: \`${step.failIf.assertion.raw}\``;
+      reason = `_Prove:_ could not be checked: \`${prove.raw}\` (${(e as Error).message.split('\n')[0]})`;
     }
   }
-  const manual = !step.prove?.assertion && !step.failIf?.assertion;
+  if (proved && failIf) {
+    // A `_Fail if:_` is checked once, when it first answers. A check that throws is tried
+    // again for as long as a `_Prove:_` is polled, which is the time a step's page is given
+    // to settle.
+    try {
+      if (await pollAssertion(page, failIf, PROVE_TIMEOUT, () => true)) {
+        proved = false;
+        reason = `_Fail if:_ condition matched: \`${failIf.raw}\``;
+      }
+    } catch (e) {
+      proved = false;
+      reason = `_Fail if:_ could not be checked: \`${failIf.raw}\` (${(e as Error).message.split('\n')[0]})`;
+    }
+  }
+  const manual = !prove && !failIf;
   log(proved ? (manual ? '  ✓ (manual — no machine assertion)' : '  ✓ proof held') : `  ✗ ${reason}`);
   return { proved, manual, reason };
 }

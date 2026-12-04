@@ -132,16 +132,17 @@ export function looksLikeAssertion(code: string): boolean {
 
 /**
  * Why `m` does not match what it reads as, or null when it does: a regex that does not
- * compile matches nothing, and a bare matcher that opens with `/` but does not read as a
- * regex is matched as the substring it spells.
+ * compile comes to `uncompiled`, what a capture does with it where `m` is written, and a
+ * bare matcher that opens with `/` but does not read as a regex is matched as the
+ * substring it spells.
  */
-function matcherFault(m: Matcher): string | null {
+function matcherFault(m: Matcher, uncompiled: string): string | null {
   if (m.type === 'regex') {
     try {
       new RegExp(m.value, m.flags);
       return null;
     } catch (e) {
-      return `has a regex that does not compile (${(e as Error).message}) — it never matches.`;
+      return `has a regex that does not compile (${(e as Error).message}) — ${uncompiled}`;
     }
   }
   return m.raw.startsWith('/')
@@ -263,11 +264,16 @@ export function lintDemo(demo: Demo, env: LintEnv): Finding[] {
       }
     }
 
-    // A matcher that does not match what it reads as leaves a proof failing, a guard silent
-    // and a wait unmet.
-    for (const coded of [...step.actions, step.prove?.assertion, step.failIf?.assertion]) {
-      const fault = coded?.matcher ? matcherFault(coded.matcher) : null;
-      if (coded && fault) add('warn', step.index, `\`${coded.raw}\` ${fault}`);
+    // A matcher read as a substring it was not meant as leaves a proof failing, a guard
+    // silent and a wait unmet. A regex that does not compile fails its step's proof or
+    // guard, and leaves a wait unmet.
+    for (const act of step.actions) {
+      const fault = act.matcher ? matcherFault(act.matcher, 'it never matches.') : null;
+      if (fault) add('warn', step.index, `\`${act.raw}\` ${fault}`);
+    }
+    for (const a of [step.prove?.assertion, step.failIf?.assertion]) {
+      const fault = a?.matcher ? matcherFault(a.matcher, 'the capture fails the step.') : null;
+      if (a && fault) add('warn', step.index, `\`${a.raw}\` ${fault}`);
     }
   }
 
