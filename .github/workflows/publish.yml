@@ -8,8 +8,9 @@ on:
   push:
     branches: [main]
 
-# One run at a time: a run in progress is never cancelled, and a newer run never replaces
-# one that waits.
+# One run at a time: a newer run neither cancels the run in progress nor replaces one that
+# waits. So each job sets timeout-minutes, and a job that hangs holds the runs behind it
+# only until its limit ends it.
 concurrency:
   group: publish
   cancel-in-progress: false
@@ -24,6 +25,7 @@ permissions:
 jobs:
   plan:
     if: github.repository == 'zookanalytics/sprintshow'
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.plan.outputs.version }}
@@ -51,10 +53,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: .github/scripts/publish-plan.sh
 
-  # CI's installed-package check, on the commit this run publishes.
+  # CI's installed-package check, with CI's time limit, on the commit this run publishes.
   installed-package:
     needs: plan
     if: needs.plan.outputs.publish == 'true'
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -76,6 +79,7 @@ jobs:
       !cancelled() && needs.plan.result == 'success' &&
       (needs.installed-package.result == 'success' ||
       (needs.plan.outputs.publish == 'false' && needs.plan.outputs.release == 'true'))
+    timeout-minutes: 10
     runs-on: ubuntu-latest
     permissions:
       contents: write # the tag and the GitHub release
