@@ -36,7 +36,16 @@ Designs weighed against this one:
 - A record of the whole run. The question of what a run hands back in general stays open,
   and this work answers it for a terminal capture's text and its shell's command only.
 
-A capture of a page or an iOS app script writes no record.
+A capture of a page or an iOS app script writes no record. It removes the record an
+earlier capture left beside its output, because a caller that names an output again,
+such as a script's default video path once the script drives a page instead of a
+terminal, would otherwise find the earlier record. That record names the same file, so
+it passes the caller's check, and it holds text the new capture does not show. The record
+goes before the output is saved. A capture that cannot remove it then saves nothing, and
+one stopped partway leaves the old output with no record, never the new output beside the
+old record. Removing it once the output is saved was weighed against this, and it leaves
+the new output beside the old record when the capture stops between the two, or when its
+directory lets a file be overwritten but not removed.
 
 ## What the record holds
 

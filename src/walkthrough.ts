@@ -53,7 +53,7 @@ import { keepCaption, markFrame, removeMarker, coverInnerHtml, scrutinyInnerHtml
 import { stepScreenshots, type StepScreenshots } from './screenshot.ts';
 import { capturesRoot, type CaptureResult } from './capture.ts';
 import { drawnLines } from './terminal.ts';
-import { laidOutLines, saveTextBeside, videoText } from './capture-text.ts';
+import { dropTextRecord, laidOutLines, saveTextBeside, videoText } from './capture-text.ts';
 
 const BRAND = 'sprintshow · walkthrough';
 const COVER_MS = 3800;
@@ -298,8 +298,16 @@ async function walkthroughVideo(opts: CaptureWalkthroughOptions, demo: Demo, dev
   const { segments, stills, failures, webmPath, flushedAt, recording, openedAt, shell, shown } = await withBrowser(opts, (browser) => film(browser, opts, demo, recorded, shots, log));
 
   if (!webmPath) throw new Error('walkthrough: recording produced no video (recordVideo did not write a file)');
-  // Before the video exists, so a run whose screenshots' record cannot be written saves nothing.
+  // Before the video exists, so a run whose screenshots' record cannot be written, or whose
+  // video's earlier record cannot be removed, saves nothing.
   shots?.saveText();
+  if (!shell) {
+    try {
+      dropTextRecord(opts.outputPath);
+    } catch (e) {
+      throw new Error(`walkthrough: could not remove the text record an earlier capture left beside ${path.basename(opts.outputPath)}: ${(e as Error).message.split('\n')[0]}`);
+    }
+  }
 
   const firstFrame = recording.start();
   if (firstFrame === null) log(`walkthrough: no frame of the recording reached the engine, so the narration${stills.length ? " and the screenshots' cuts are" : ' is'} timed from when the page opened`);

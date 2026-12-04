@@ -54,7 +54,7 @@ import { loadDemo } from './script-file.ts';
 import { runStep, openSurface, contextOptions, lastViewport, ACTION_TIMEOUT, POINTER_CHROME, type Surface } from './browser.ts';
 import { expandToSession, shownLines, TERMINAL_WINDOW, TERMINAL_STILL_CSS } from './terminal.ts';
 import { OVERLAY_CHROME } from './overlay.ts';
-import { pictureText, saveTextBeside, writeTextRecord } from './capture-text.ts';
+import { dropTextRecord, pictureText, saveTextBeside, writeTextRecord } from './capture-text.ts';
 
 /** Run `act` with a terminal's output held back from its page (Surface.holdOutput), or as it is on another surface. */
 export function withOutputHeld<T>(surface: Surface, act: () => Promise<T>): Promise<T> {
@@ -308,13 +308,14 @@ export const IOS_AREA = "screenshot: an iOS app script captures the device's who
 /**
  * Drive `demo` against `page`, checking each step's proof, then save the state the last
  * step leaves as a PNG at `outputPath`. For a terminal script, it writes the record of the
- * text the PNG shows beside it (capture-text.ts). Throws, saving nothing, when the script
- * names a device Playwright does not describe, the page cannot be driven, the selector
- * never becomes visible, one capture at the page's scale cannot hold the whole viewport or
+ * text the PNG shows beside it, and for any other, it removes the record an earlier
+ * capture left there (capture-text.ts). Throws, saving nothing, when the script names a
+ * device Playwright does not describe, the page cannot be driven, the selector never
+ * becomes visible, one capture at the page's scale cannot hold the whole viewport or
  * terminal window it takes, or one row of the page or element, or one line of the
- * session, or the PNG or its record cannot be written. A viewport or window it takes by
- * default is refused before the first step. An error raised once the steps have run
- * counts the steps whose proof failed.
+ * session, the PNG or its record cannot be written, or an earlier record cannot be
+ * removed. A viewport or window it takes by default is refused before the first step. An
+ * error raised once the steps have run counts the steps whose proof failed.
  */
 export async function captureScreenshot(opts: CaptureScreenshotOptions): Promise<ScreenshotResult> {
   if (opts.fullPage && opts.selector) throw new Error(AREA_CONFLICT);
@@ -361,6 +362,7 @@ async function saveArea(opts: CaptureScreenshotOptions, demo: Demo, surface: Sur
       : [whole, ''];
 
   const shot = { path: opts.outputPath, type: 'png' as const, omitBackground: Boolean(opts.transparent) };
+  if (!surface.shell) await attempt(`could not remove the text record an earlier capture left beside ${file}`, async () => dropTextRecord(opts.outputPath));
   if (surface.still) {
     log(`screenshot: capturing the device's screen → ${file}`);
     await attempt("could not capture the device's screen", () => (surface.still as (file: string) => Promise<void>)(opts.outputPath));
@@ -612,10 +614,20 @@ export interface StepScreenshots {
 /**
  * Claim `dir` for the screenshots of a capture of `demo`, which writes `writes` besides
  * them (checkScreenshotDir), and return what saves them: a PNG of the state each step
- * leaves, named for the step (stepFileName), with nothing the engine draws on it.
+ * leaves, named for the step (stepFileName), with nothing the engine draws on it. For a
+ * script other than a terminal script, whose run writes no record of the screenshots'
+ * text, the claim removes the record an earlier run left beside `dir` (capture-text.ts),
+ * and throws when it cannot be removed.
  */
 export function stepScreenshots(demo: Demo, dir: string, log: (m: string) => void, writes: string[] = []): StepScreenshots {
   checkScreenshotDir(dir, writes);
+  if (!demo.terminal) {
+    try {
+      dropTextRecord(dir);
+    } catch (e) {
+      throw new Error(`screenshots: could not remove the text record an earlier run left beside ${dir}: ${(e as Error).message.split('\n')[0]}`);
+    }
+  }
   // The directories the claim makes, the screenshots' own first, which discard removes.
   const made: string[] = [];
   const first = mkdirSync(dir, { recursive: true });
@@ -702,10 +714,11 @@ export interface ScreenshotsResult {
 /**
  * Drive `demo` against `page`, checking each step's proof, and save a PNG of the state
  * each step leaves into `screenshotDir`, with no video. For a terminal script, it writes
- * the record of the text each PNG shows beside the directory (capture-text.ts). Throws,
- * keeping no screenshot, when the script names a device Playwright does not describe, the
- * directory is a file or holds files, the page cannot be driven, or a screenshot or the
- * record cannot be taken or written.
+ * the record of the text each PNG shows beside the directory, and for any other, it
+ * removes the record an earlier run left there (capture-text.ts). Throws, keeping no
+ * screenshot, when the script names a device Playwright does not describe, the directory
+ * is a file or holds files, the page cannot be driven, a screenshot or the record cannot
+ * be taken or written, or an earlier record cannot be removed.
  */
 export async function captureScreenshots(opts: CaptureScreenshotsOptions): Promise<ScreenshotsResult> {
   const log = opts.log ?? ((m: string) => console.log(m));

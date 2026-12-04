@@ -31,7 +31,7 @@ import { runStep, openSurface, contextOptions, videoFrame, type Surface } from '
 import { showCaption, removeCaption, coverInnerHtml, scrutinyInnerHtml, cardDocument, CAPTION_BAR } from './overlay.ts';
 import { captureOf, stepFileName, stepScreenshots, withOutputHeld, type StepScreenshots } from './screenshot.ts';
 import { shownLines } from './terminal.ts';
-import { laidOutLines, saveTextBeside, videoText } from './capture-text.ts';
+import { dropTextRecord, laidOutLines, saveTextBeside, videoText } from './capture-text.ts';
 
 const BRAND = 'sprintshow · proof';
 
@@ -204,8 +204,16 @@ async function proofVideo(opts: CaptureProofOptions, demo: Demo, start: Viewport
   writeFileSync(path.join(capturesDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
   writeFileSync(path.join(capturesDir, 'issues.json'), JSON.stringify(issues, null, 2));
 
-  // Before the video exists, so a run whose screenshots' record cannot be written saves nothing.
+  // Before the video exists, so a run whose screenshots' record cannot be written, or whose
+  // video's earlier record cannot be removed, saves nothing.
   shots?.saveText();
+  if (!shell) {
+    try {
+      dropTextRecord(opts.outputPath);
+    } catch (e) {
+      throw new Error(`proof: could not remove the text record an earlier capture left beside ${path.basename(opts.outputPath)}: ${(e as Error).message.split('\n')[0]}`);
+    }
+  }
   const result = await assembleVideo({ capturesDir, outputPath: opts.outputPath, noNarrate: opts.noNarrate, musicPath: opts.musicPath, log });
   if (shell) {
     const text = videoText([...coverLines, ...stepLines, ...scrutinyLines]);

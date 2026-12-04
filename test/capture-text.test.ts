@@ -4,7 +4,8 @@
 // text each picture or video shows.
 //
 // They pin where each record is written and what it holds, that a run's screenshot
-// directory still holds its PNGs alone, and that a page script's capture writes none. They
+// directory still holds its PNGs alone, and that a page script's capture writes none and
+// removes the one a terminal script's capture left beside the same output. They
 // pin a picture's text against the rows xterm drew in the page when it was taken, for the
 // screen and for the whole session, and a run's screenshots against the screen each step
 // left. They pin that holding the shell's output keeps the window as it was read, that a
@@ -15,14 +16,14 @@
 // cleared line among them, and a walkthrough's, also lines that scrolled away, a clear
 // erased, or a full-screen program drew within a step. A screenshot whose record cannot be
 // written saves nothing, and neither does a run with a video whose screenshots' record
-// cannot be written.
+// cannot be written, or a page script's capture that cannot remove an earlier record.
 //
 // The tests that drive a page need a headless Chromium and skip without one (see
 // browser-fixture.ts).
 
 import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import type { Page } from 'playwright';
 
@@ -31,7 +32,7 @@ import { openSurface, runStep, VIEWPORT, type Surface } from '../src/browser.ts'
 import { captureScreenshot } from '../src/screenshot.ts';
 import { drawnLines, shownLines } from '../src/terminal.ts';
 import { pictureText, textRecordPath, videoText, writeTextRecord, type TextRecord } from '../src/capture-text.ts';
-import { launchBrowser, scratchDir, writeFiles, runCli, stubFfmpeg } from './browser-fixture.ts';
+import { launchBrowser, scratchDir, writeFiles, runCli, stubFfmpeg, type CliRun } from './browser-fixture.ts';
 
 const { browser, skip } = await launchBrowser();
 after(() => browser?.close());
@@ -463,25 +464,74 @@ describe('the record beside each output of a run', { concurrency: true, skip }, 
     }
   });
 
-  test("a page script's capture writes no record", async () => {
+  test("a page script's capture writes no record, and removes the one a terminal script's capture left beside the same output", async () => {
     const { dir, cleanup } = scratchDir();
     try {
-      writeFiles(dir, {
-        'site/index.html': '<!doctype html><title>Page</title><h1>A page</h1>',
-        'demo.md': '# Demo: A page\n\n**Start:** `/`\n\n## Steps\n\n1. **The page shows**\n   _Prove:_ its heading shows — `visible h1`\n',
+      const outputs = pageAndTerminalScripts(dir);
+      for (const res of await captureEach(dir, outputs, path.join(dir, 'terminal.md'), ['--cwd', dir])) assert.equal(res.code, 0, `${res.stdout}${res.stderr}`);
+      for (const output of Object.values(outputs)) assert.deepEqual(recordOf(output).shell, SHELL, `the terminal's record beside ${path.basename(output)}`);
+      // A screenshot directory is named again once it is empty, and its record is beside it.
+      rmSync(outputs.shots, { recursive: true });
+      for (const res of await captureEach(dir, outputs, path.join(dir, 'page.md'), ['--serve-dir', path.join(dir, 'site')])) assert.equal(res.code, 0, `${res.stdout}${res.stderr}`);
+      assert.deepEqual(readdirSync(outputs.shots), ['01-one-step.png']);
+      for (const output of Object.values(outputs)) {
+        assert.ok(existsSync(output), path.basename(output));
+        assert.equal(existsSync(textRecordPath(output)), false, `no record beside ${path.basename(output)}`);
+      }
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("a page script's capture that cannot remove the record an earlier capture left fails before it saves its output", async () => {
+    const { dir, cleanup } = scratchDir();
+    try {
+      const outputs = pageAndTerminalScripts(dir);
+      for (const output of Object.values(outputs)) mkdirSync(textRecordPath(output));
+      const results = await captureEach(dir, outputs, path.join(dir, 'page.md'), ['--serve-dir', path.join(dir, 'site')]);
+      const refusals = [
+        /screenshot: could not remove the text record an earlier capture left beside shot\.png: /,
+        /screenshots: could not remove the text record an earlier run left beside /,
+        /proof: could not remove the text record an earlier capture left beside proof\.mp4: /,
+        /walkthrough: could not remove the text record an earlier capture left beside walk\.mp4: /,
+      ];
+      results.forEach((res, i) => {
+        assert.equal(res.code, 1, `${res.stdout}${res.stderr}`);
+        assert.match(res.stderr, refusals[i]);
       });
-      const png = path.join(dir, 'page.png');
-      const shots = path.join(dir, 'shots');
-      const [shot, run] = await Promise.all([
-        runCli(['screenshot', path.join(dir, 'demo.md'), '--serve-dir', path.join(dir, 'site'), '-o', png], { cwd: dir }),
-        runCli(['run', path.join(dir, 'demo.md'), '--serve-dir', path.join(dir, 'site'), '--screenshots', shots, '--no-video'], { cwd: dir }),
-      ]);
-      for (const res of [shot, run]) assert.equal(res.code, 0, `${res.stdout}${res.stderr}`);
-      assert.ok(existsSync(png) && readdirSync(shots).length === 1);
-      assert.equal(existsSync(textRecordPath(png)), false);
-      assert.equal(existsSync(textRecordPath(shots)), false);
+      for (const output of Object.values(outputs)) assert.equal(existsSync(output), false, `no ${path.basename(output)}`);
     } finally {
       cleanup();
     }
   });
 });
+
+/**
+ * Write a page script, the site it shows and a terminal script into `dir`, each script of
+ * one step of one caption, and return the outputs captureEach saves there.
+ */
+function pageAndTerminalScripts(dir: string): { png: string; shots: string; proof: string; walk: string } {
+  writeFiles(dir, {
+    'site/index.html': '<!doctype html><title>Page</title><h1>A page</h1>',
+    'page.md': '# Demo: A page\n\n**Start:** `/`\n\n## Steps\n\n1. **One step**\n   _Prove:_ its heading shows — `visible h1`\n',
+    'terminal.md': '# Demo: A terminal\n\n**Terminal:** 40x6\n\n## Steps\n\n1. **One step**\n   `run echo one`\n',
+  });
+  return { png: path.join(dir, 'shot.png'), shots: path.join(dir, 'shots'), proof: path.join(dir, 'proof.mp4'), walk: path.join(dir, 'walk.mp4') };
+}
+
+/**
+ * Capture `script` once of each kind, at once, into `outputs`, given `args`: a screenshot,
+ * a run's screenshots with no video, a proof video and a walkthrough. Resolves with each
+ * run, in that order.
+ */
+function captureEach(dir: string, outputs: ReturnType<typeof pageAndTerminalScripts>, script: string, args: string[]): Promise<CliRun[]> {
+  const env = { ...process.env, FFMPEG_BIN: stubFfmpeg(dir), OPENAI_API_KEY: '' };
+  return Promise.all(
+    [
+      ['screenshot', script, ...args, '-o', outputs.png],
+      ['run', script, ...args, '--screenshots', outputs.shots, '--no-video'],
+      ['run', script, ...args, '--mode', 'proof', '--no-narrate', '-o', outputs.proof],
+      ['run', script, ...args, '--no-narrate', '-o', outputs.walk],
+    ].map((argv) => runCli(argv, { cwd: dir, env })),
+  );
+}

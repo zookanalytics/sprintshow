@@ -388,7 +388,8 @@ The record's name is the output path plus `.text.json`:
 
 This applies to walkthroughs, proof videos and screenshots, including `--full-page`
 and `--no-video`. The screenshots directory contains only PNGs; its record sits beside
-it. Page and iOS captures do not produce text records.
+it. Page and iOS captures do not produce text records. Before saving, they remove a
+record that an earlier capture left beside the same output.
 
 ```json
 {
@@ -419,7 +420,8 @@ Proof videos contain the states shown in their step frames. Walkthrough records 
 also include text drawn too briefly to appear in a frame or during a step screenshot
 cut from the video.
 
-If the record cannot be written, the capture fails with exit code 1.
+If a record cannot be written, or an earlier one cannot be removed, the capture fails
+with exit code 1.
 
 Before publishing, parse the record and check that it lists the capture you are checking.
 Record writes follow symbolic links: a link to another output of the same run can cause
