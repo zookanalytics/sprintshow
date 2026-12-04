@@ -3,10 +3,11 @@
 //
 // A step's actions run first, then its proof is checked against the live page: a
 // `_Prove:_` assertion must hold within PROVE_TIMEOUT, a `_Fail if:_` assertion that
-// matches overrides it, and a step with neither records a manual proof. A driver's
-// `beforeActions` hook runs between the step's header line and its actions. These tests
-// pin that against a real page, and pin that proof mode and the screenshot capture report
-// the same script's steps alike.
+// matches overrides it, and a step with neither records a manual proof. A check that
+// throws is tried again, and one that still throws once PROVE_TIMEOUT has passed fails
+// its step with its error. A driver's `beforeActions` hook runs between the step's header
+// line and its actions. These tests pin that against a real page, and pin that proof mode
+// and the screenshot capture report the same script's steps alike.
 //
 // A page's `press` sends each key wherever the page's focus is, so Tab and Shift+Tab move
 // focus, Enter and Escape reach the control that has it, and the browser draws the focus
@@ -19,9 +20,10 @@ import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import type { Page } from 'playwright';
 
 import { parseDemoScript, parseAction, parseAssertion } from '../src/demo-script.ts';
-import { runStep, runAction, checkAssertion, joinUrl, PROVE_TIMEOUT } from '../src/browser.ts';
+import { runStep, runAction, checkAssertion, awaitAssertion, joinUrl, PROVE_TIMEOUT } from '../src/browser.ts';
 import { ensureServer } from '../src/server.ts';
 import { launchBrowser, serveSite, scratchDir, writeFiles, stubFfmpeg, runCli, stepLines, pixelsApart, REPO } from './browser-fixture.ts';
 
@@ -60,6 +62,58 @@ const SCRIPT = `# Demo: Step runner
 3. **A step with no machine assertion records a manual proof**
    _Prove:_ the list reads well
 `;
+
+/** A page that shows an error. */
+const ERROR_APP = `<!doctype html><html><body><p id="error">Error: disk full (code 28)</p></body></html>`;
+
+/**
+ * One step per check that throws each time it runs: a regex that does not compile, whether
+ * or not the page has the element whose text it reads, a selector that does not parse, and
+ * an eval with a syntax error.
+ */
+const THROWS_SCRIPT = `# Demo: Checks that throw
+
+**Start:** \`/\`
+
+## Steps
+
+1. **A guard whose regex does not compile**
+   _Fail if:_ the disk filled — \`text #error ~ /disk full (code/\`
+
+2. **A proof whose regex does not compile**
+   _Prove:_ the disk filled — \`text #error ~ /disk full (code/\`
+
+3. **A guard whose selector does not parse**
+   _Fail if:_ an error shows — \`visible #error[\`
+
+4. **A proof whose eval has a syntax error**
+   _Prove:_ the page has loaded — \`eval document.readyState ===\`
+
+5. **A guard whose regex does not compile, on an element the page does not have**
+   _Fail if:_ the write failed — \`text #failure ~ /write failed (code/\`
+`;
+
+/** A check that throws until the page has an element `#late`, and then holds when it reads good. */
+const LATE = `eval document.querySelector('#late').dataset.state === 'good'`;
+
+/** Give the page an element `#late` that reads good. */
+const addLate = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    const late = document.createElement('p');
+    late.id = 'late';
+    late.dataset.state = 'good';
+    document.body.append(late);
+  });
+
+/** The JavaScript engine's own words for why `/pattern/` does not compile. */
+function compileError(pattern: string): string {
+  try {
+    new RegExp(pattern);
+  } catch (e) {
+    return (e as Error).message;
+  }
+  throw new Error(`/${pattern}/ compiles`);
+}
 
 /** A page driven by keys: a field whose Enter shows what was typed, a button that opens a modal dialog, and the dialog. */
 const KEYS_APP = `<!doctype html><html><body>
@@ -181,6 +235,90 @@ describe('the step runner', { concurrency: true, skip }, () => {
     } finally {
       await page.close();
       await site.close();
+    }
+  });
+
+  test("runStep: a check that still throws once PROVE_TIMEOUT has passed fails its step with its error, a _Fail if:_'s as a _Prove:_'s", async () => {
+    const site = await serveSite({ 'index.html': ERROR_APP });
+    try {
+      const { steps } = parseDemoScript(THROWS_SCRIPT);
+      // Each step takes PROVE_TIMEOUT, so each runs in a page of its own, side by side.
+      const runs = await Promise.all(
+        steps.map(async (step) => {
+          const page = await browser!.newPage();
+          try {
+            await page.goto(joinUrl(site.baseUrl, '/'));
+            const lines: string[] = [];
+            const t0 = Date.now();
+            const proof = await runStep(page, site.baseUrl, step, steps.length, false, (m) => lines.push(m));
+            return { proof, ms: Date.now() - t0, last: lines.at(-1) };
+          } finally {
+            await page.close();
+          }
+        }),
+      );
+      const [guardRegex, proofRegex, guardSelector, proofEval, guardAbsent] = runs.map((r) => r.proof.reason);
+      assert.equal(guardRegex, `_Fail if:_ could not be checked: \`text #error ~ /disk full (code/\` (${compileError('disk full (code')})`);
+      assert.equal(proofRegex, `_Prove:_ could not be checked: \`text #error ~ /disk full (code/\` (${compileError('disk full (code')})`);
+      assert.match(guardSelector, /^_Fail if:_ could not be checked: `visible #error\[` \(locator\.isVisible: .+\)$/);
+      assert.match(proofEval, /^_Prove:_ could not be checked: `eval document\.readyState ===` \(page\.evaluate: SyntaxError: .+\)$/);
+      assert.equal(guardAbsent, `_Fail if:_ could not be checked: \`text #failure ~ /write failed (code/\` (${compileError('write failed (code')})`);
+      for (const { proof, ms, last } of runs) {
+        assert.equal(proof.proved, false, proof.reason);
+        assert.equal(last, `  ✗ ${proof.reason}`);
+        assert.ok(ms >= PROVE_TIMEOUT, `the check was tried again for the whole timeout, not ${ms} ms`);
+      }
+    } finally {
+      await site.close();
+    }
+  });
+
+  test('runStep: a guard whose check throws until the page has what it reads is checked once it answers', async () => {
+    const page = await browser!.newPage();
+    try {
+      await page.setContent(ERROR_APP);
+      const [step] = parseDemoScript(`# Demo: X\n\n**Start:** \`/\`\n\n## Steps\n\n1. **The late element reads good**\n   _Fail if:_ it reads good — \`${LATE}\`\n`).steps;
+      const lines: string[] = [];
+      const ran = runStep(page, '', step, 1, false, (m) => lines.push(m));
+      // Until #late is added, each check reads a property of null, which throws.
+      await new Promise((r) => setTimeout(r, 1000));
+      await addLate(page);
+      assert.deepEqual(await ran, { proved: false, manual: false, reason: `_Fail if:_ condition matched: \`${LATE}\`` }, lines.join('\n'));
+    } finally {
+      await page.close();
+    }
+  });
+
+  test('checkAssertion rejects with the error its check throws, and awaitAssertion polls on through throws and rejects with the last one', async () => {
+    const page = await browser!.newPage();
+    try {
+      await page.setContent(ERROR_APP);
+      const uncompiled = parseAssertion('text #error ~ /disk full (code/')!;
+      await assert.rejects(checkAssertion(page, uncompiled), { name: 'SyntaxError', message: compileError('disk full (code') });
+      await assert.rejects(awaitAssertion(page, uncompiled, 300), { name: 'SyntaxError', message: compileError('disk full (code') });
+
+      const late = parseAssertion(LATE)!;
+      await assert.rejects(checkAssertion(page, late), /TypeError: Cannot read properties of null/);
+      const held = awaitAssertion(page, late, PROVE_TIMEOUT);
+      await new Promise((r) => setTimeout(r, 500));
+      await addLate(page);
+      assert.equal(await held, true, 'the check held once it stopped throwing');
+    } finally {
+      await page.close();
+    }
+  });
+
+  test('a text check whose selector matches nothing does not hold, and is read without waiting for a match', async () => {
+    const page = await browser!.newPage();
+    try {
+      await page.setContent(ERROR_APP);
+      assert.equal(await checkAssertion(page, parseAssertion('text #error ~ /disk full/')!), true);
+      const [step] = parseDemoScript(`# Demo: X\n\n**Start:** \`/\`\n\n## Steps\n\n1. **No failure shows**\n   _Fail if:_ a failure shows — \`text #failure ~ "failed"\`\n`).steps;
+      const t0 = Date.now();
+      assert.deepEqual(await runStep(page, '', step, 1, false, () => {}), { proved: true, manual: false, reason: '' });
+      assert.ok(Date.now() - t0 < PROVE_TIMEOUT, `the guard answered at once, not in ${Date.now() - t0} ms`);
+    } finally {
+      await page.close();
     }
   });
 

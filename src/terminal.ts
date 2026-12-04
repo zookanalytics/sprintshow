@@ -898,6 +898,9 @@ export async function terminalWaitForScreen(page: Page, matcher: Matcher, timeou
  */
 export async function checkTerminalAssertion(page: Page, a: Assertion): Promise<boolean> {
   return page.evaluate((a) => {
+    // The regex is compiled before the terminal is read, so one that does not compile throws
+    // whatever the terminal shows, as for a row past the screen.
+    if (a.matcher?.type === 'regex') new RegExp(a.matcher.value, a.matcher.flags);
     const t = (window as unknown as TermWindow).__ss_term;
     const matches = (text: string, m: Matcher | undefined): boolean => (m?.type === 'regex' ? new RegExp(m.value, m.flags).test(text) : text.includes(m?.value ?? ''));
     switch (a.kind) {
