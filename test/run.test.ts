@@ -46,7 +46,7 @@ import { captureScreenshots, checkScreenshotDir, stepFileName, stepScreenshots }
 import { ffmpegBin } from '../src/ffmpeg.ts';
 import { markFrame, showCaption } from '../src/overlay.ts';
 import { VIEWPORT, installPointer } from '../src/browser.ts';
-import { launchBrowser, scratchDir, serveSite, writeFiles, runCli, stubFfmpeg, pngSize, pixelsApart, alphaAt, patchLuma, firstFrame, REPO } from './browser-fixture.ts';
+import { launchBrowser, scratchDir, serveSite, writeFiles, runCli, runDirs, stubFfmpeg, pngSize, pixelsApart, alphaAt, patchLuma, firstFrame, REPO } from './browser-fixture.ts';
 
 const { browser, skip } = await launchBrowser();
 after(() => browser?.close());
@@ -99,8 +99,8 @@ test("a run with no video needs a screenshot directory and refuses the options o
     const script = path.join(dir, 'nowhere.md');
     await assert.rejects(runDemo({ script, noVideo: true, log }), { message: 'run: a run with no video returns its screenshots alone, so it needs a directory for them (--screenshots <dir>)' });
     await assert.rejects(
-      runDemo({ script, noVideo: true, screenshotDir: path.join(dir, 'shots'), mode: 'proof', outputPath: path.join(dir, 'x.mp4'), musicPath: 'bed.mp3', noNarrate: true, keep: true, headed: true, log }),
-      { message: "run: a run with no video takes none of the video's options; drop --mode, -o, --music, --no-narrate, --keep, --headed" },
+      runDemo({ script, noVideo: true, screenshotDir: path.join(dir, 'shots'), mode: 'proof', outputPath: path.join(dir, 'x.mp4'), musicPath: 'bed.mp3', noNarrate: true, keep: true, captureRoot: dir, headed: true, log }),
+      { message: "run: a run with no video takes none of the video's options; drop --mode, -o, --music, --no-narrate, --keep, --capture-root, --headed" },
     );
     assert.deepEqual(lines, []);
     assert.deepEqual(readdirSync(dir), []);
@@ -685,8 +685,8 @@ describe('the run command and its screenshots', { concurrency: true, skip }, () 
       const res = await runCli(['run', 'demo.md', '--serve-dir', 'site', '--mode', 'proof', '--no-narrate', '--keep', '-o', 'out.mp4', '--screenshots', 'shots'], { cwd: dir, env });
       assert.equal(res.code, 0, `${res.stdout}${res.stderr}`);
       const [shot] = readdirSync(path.join(dir, 'shots'));
-      const [kept] = readdirSync(path.join(dir, '.captures'));
-      const frames = readdirSync(path.join(dir, '.captures', kept));
+      const [kept] = runDirs(dir);
+      const frames = readdirSync(kept);
       assert.ok(frames.includes(shot), `the proof video's frame of the step is named ${shot}: ${frames.join(', ')}`);
     } finally {
       cleanup();

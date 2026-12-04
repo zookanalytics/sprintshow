@@ -8,6 +8,7 @@ import { parseArgs, type ParseArgsOptionsConfig } from 'node:util';
 
 import { runDemo, runScreenshot, type CaptureMode, type RunResult } from './run.ts';
 import { assembleVideo, type AssembleResult } from './assemble.ts';
+import { capturedVideoName } from './capture.ts';
 import { lintCli } from './lint.ts';
 import { outputSlug, surfaceOf } from './demo-script.ts';
 import { loadDemo } from './script-file.ts';
@@ -64,6 +65,8 @@ run options:
   --music <file>              Mix a background-music bed under the narration.
   --no-narrate                Force a silent video even with OPENAI_API_KEY set.
   --keep                      Keep the .captures/<run>/ working dir.
+  --capture-root <dir>        Make the .captures/<run>/ working dir in <dir> rather than in
+                              the directory the command runs in.
   --headed                    Launch the browser headed (walkthrough).
 
 screenshot options:
@@ -157,6 +160,7 @@ const FLAGS = {
     music: { type: 'string' },
     'no-narrate': { type: 'boolean' },
     keep: { type: 'boolean' },
+    'capture-root': { type: 'string' },
     headed: { type: 'boolean' },
   },
   screenshot: {
@@ -258,6 +262,7 @@ async function runCommand(rest: string[]): Promise<number> {
     musicPath: flags.music ?? null,
     noNarrate: Boolean(flags['no-narrate']),
     keep: Boolean(flags.keep),
+    captureRoot: flags['capture-root'] === undefined ? undefined : path.resolve(flags['capture-root']),
     headed: Boolean(flags.headed),
     screenshotDir: flags.screenshots === undefined ? undefined : path.resolve(flags.screenshots),
     noVideo: Boolean(flags['no-video']),
@@ -296,9 +301,7 @@ async function assembleCommand(rest: string[]): Promise<number> {
     console.log(HELP);
     return 1;
   }
-  // Default output name drops the run's `-<timestamp>` suffix from the dir basename.
-  const slug = outputSlug(path.basename(path.resolve(dir)).replace(/-\d{6,}$/, ''));
-  const outputPath = flags.output ?? path.join(process.cwd(), 'demos', `${slug}.mp4`);
+  const outputPath = flags.output ?? path.join(process.cwd(), 'demos', `${outputSlug(capturedVideoName(dir))}.mp4`);
   const res: AssembleResult = await assembleVideo({
     capturesDir: path.resolve(dir),
     outputPath,

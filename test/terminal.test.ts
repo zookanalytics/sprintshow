@@ -42,7 +42,7 @@ import { showCaption } from '../src/overlay.ts';
 import { captureHeightLimit, captureScreenshot } from '../src/screenshot.ts';
 import { TERMINAL_WINDOW, expandToSession, shellEnv, terminalPress, terminalRun, terminalWaitForScreen } from '../src/terminal.ts';
 import { VERCEL_BYPASS_VAR } from '../src/vercel.ts';
-import { launchBrowser, scratchDir, writeFiles, runCli, stepLines, stubFfmpeg, pngSize, pngPixels, rgba, alphaAt, HIGH_DPI_ARGS, REPO } from './browser-fixture.ts';
+import { launchBrowser, scratchDir, writeFiles, runCli, runDirs, stepLines, stubFfmpeg, pngSize, pngPixels, rgba, alphaAt, HIGH_DPI_ARGS, REPO } from './browser-fixture.ts';
 
 const { browser, skip } = await launchBrowser();
 after(() => browser?.close());
@@ -594,7 +594,7 @@ describe('the terminal surface', { concurrency: true, skip }, () => {
       const env = { ...process.env, FFMPEG_BIN: stubFfmpeg(dir), OPENAI_API_KEY: '' };
       const res = await runCli(['run', path.join(dir, 'demo.md'), '--cwd', dir, '--no-narrate', '--keep', '-o', path.join(dir, 'walk.mp4')], { cwd: dir, env });
       assert.equal(res.code, 0, `${res.stdout}${res.stderr}`);
-      const kept = path.join(dir, '.captures', readdirSync(path.join(dir, '.captures'))[0]);
+      const [kept] = runDirs(dir);
       const webm = readdirSync(kept).find((f) => f.endsWith('.webm'));
       assert.ok(webm, `the kept run holds the recording: ${readdirSync(kept).join(', ')}`);
       // The job handles SIGHUP, so ending it takes SIGKILL's grace. Ended before the flush,

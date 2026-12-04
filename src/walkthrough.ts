@@ -39,13 +39,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chromium, type Browser, type BrowserContextOptions, type Page } from 'playwright';
 
-import { outputSlug, type Demo, type DemoStep, type ViewportSize } from './demo-script.ts';
+import type { Demo, DemoStep, ViewportSize } from './demo-script.ts';
 import { loadDemo } from './script-file.ts';
 import { requireFfmpeg, run, probeDuration, buildNarration, mixMusicBed, muxOrCopy } from './ffmpeg.ts';
 import { installPointer, runStep, connectSurface, chromiumLaunchArgs, contextOptions, videoFrame, type Surface } from './browser.ts';
 import { keepCaption, markFrame, removeMarker, coverInnerHtml, scrutinyInnerHtml, showCardOverlay } from './overlay.ts';
 import { stepScreenshots, type StepScreenshots } from './screenshot.ts';
-import { capturesRoot, type CaptureResult } from './capture.ts';
+import { capturesRoot, makeCapturesDir, type CaptureResult } from './capture.ts';
 
 const BRAND = 'sprintshow · walkthrough';
 const COVER_MS = 3800;
@@ -278,9 +278,7 @@ export async function captureWalkthrough(opts: CaptureWalkthroughOptions): Promi
 }
 
 async function walkthroughVideo(opts: CaptureWalkthroughOptions, demo: Demo, device: BrowserContextOptions, frameSize: ViewportSize, shots: StepScreenshots | null, log: (m: string) => void): Promise<CaptureResult> {
-  const slug = outputSlug(path.basename(opts.outputPath, path.extname(opts.outputPath)));
-  const capturesDir = path.join(capturesRoot(opts.captureRoot), `${slug}-${Date.now()}`);
-  mkdirSync(capturesDir, { recursive: true });
+  const capturesDir = makeCapturesDir(opts.outputPath, opts.captureRoot);
   mkdirSync(path.dirname(path.resolve(opts.outputPath)), { recursive: true });
 
   const recorded = { ...device, recordVideo: { dir: capturesDir, size: frameSize } };

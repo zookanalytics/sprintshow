@@ -195,6 +195,9 @@ What a user runs, and the domains each draws on:
   environment.
 - The proof video and an agent that drives its own browser share one hand-off: frames and
   a `manifest.json`, which `assemble` encodes.
+- The engine keeps `.captures/` out of the git repository it is made in, unless that
+  repository already has an ignore file of its own there, so no repository needs a rule of
+  its own for it.
 - sprintshow keeps no golden images and compares no screenshot with another: comparing a
   run's screenshots with references is the consumer's work.
 - sprintshow never builds or installs the app it demonstrates.
