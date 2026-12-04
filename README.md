@@ -60,15 +60,6 @@ refuses to write over. A run that finds no Chromium build, or for a video no ffm
 and prints the command that fetches it. Each lands in the user's cache, where later runs
 find it (see [Install](#install)).
 
-A version without `samples`, such as 0.2.0, answers `unknown command: samples`. With such a
-version, install the package in the same directory and copy the samples out of its copy, then
-go on from the second command:
-
-```bash
-npm install @zookanalytics/sprintshow
-cp -R node_modules/@zookanalytics/sprintshow/demos node_modules/@zookanalytics/sprintshow/examples .
-```
-
 ## What it does
 
 A demo script is markdown that reads as a human walkthrough and carries machine-checkable
