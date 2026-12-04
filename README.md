@@ -183,8 +183,8 @@ its video, so the video shows no trace of it, except in these cases:
 A step whose proof fails still gets its PNG, which shows what failed. A run that saves no
 output keeps none of them, and removes the directory if it made it for them.
 
-For a terminal script, the record of the text each PNG shows is written beside the
-directory, not in it ([below](#the-text-a-terminal-capture-shows)).
+Terminal screenshots also produce a [text record](#the-text-a-terminal-capture-shows)
+beside the directory.
 
 sprintshow compares no screenshot with another: keeping reference images and comparing a
 run's screenshots with them is the consumer's work.
@@ -374,62 +374,57 @@ that ignores SIGHUP is killed.
 
 ### The text a terminal capture shows
 
-A terminal can show a private name or a path, and a picture or a video cannot be searched
-for one. So beside each output it saves, a capture of a terminal script writes the text
-the output shows and the command its shell ran under, and a caller can check a capture
-before it publishes it without opening the PNG or the video. The record is a JSON file at
-the output's path with `.text.json` added:
+Terminal captures also save a JSON file containing their text and the shell command.
+Use it to search for sensitive text before publishing a capture. Sprintshow does not
+perform that check for you.
 
-| Capture | Its output | The record |
-|---|---|---|
-| `sprintshow screenshot -o shot.png` | The PNG | `shot.png.text.json` |
-| `sprintshow run`, a walkthrough or `--mode proof` | The MP4 | Beside it, such as `demos/terminal.mp4.text.json` |
-| `sprintshow run --screenshots shots` | The directory of PNGs | `shots.text.json`, beside the directory |
+The record's name is the output path plus `.text.json`:
 
-The record of a run's screenshots is beside their directory, which holds the PNGs alone.
+| Output | Text record |
+|---|---|
+| Screenshot: `shot.png` | `shot.png.text.json` |
+| Video: `demos/terminal.mp4` | `demos/terminal.mp4.text.json` |
+| Step screenshots: `shots/` | `shots.text.json` |
+
+This applies to walkthroughs, proof videos and screenshots, including `--full-page`
+and `--no-video`. The screenshots directory contains only PNGs; its record sits beside
+it. Page and iOS captures do not produce text records.
 
 ```json
 {
   "shell": ["bash", "--noprofile", "--norc"],
   "captures": [
     {
-      "file": "shots/01-the-backlog-is-a-plain-markdown-file.png",
-      "text": "Sprint board in a terminal — a command and a full-screen board\n$ cat tasks.md\n- [ ] Ship the demo engine\n- [ ] Write the README\n- [x] Cut the first release\n$"
+      "file": "shots/01-count-tasks.png",
+      "text": "Sprint board\n$ node board.mjs --summary\n3 tasks · 1 done\n$"
     }
   ]
 }
 ```
 
-- `shell` is the command the shell was started with: its program, then each of its
-  arguments. The record holds none of the shell's environment.
-- `captures` lists each picture or video of the output, a run's screenshots in step order.
-  `file` is its path from the record's directory, and `text` the text it shows, its lines
-  separated by `\n`.
-- A picture's text is what its window shows: the window's title, then a line for each line
-  of the terminal's rows, top to bottom, which with `--full-page` are the session's lines
-  the window holds. A row the terminal wrapped joins the next, as in a `screen` assertion,
-  each line loses its trailing blanks, and the blank rows below the last line with text
-  are left out. The shell's output is held back from the window while the text is read and
-  the PNG is taken, so both show the same state. A program that draws under synchronized
-  output keeps each update from the window until it ends it, so an update it has not ended
-  by then is drawn first, as it stands.
-- A video's text is each line the video shows at any moment, once, in the order it first
-  shows it. That is the text of its cover, its captions and its closing card, as the page
-  lays it out, and every line its terminal's window shows: a full-screen program's, each
-  state of a line as it is typed, and lines that later scroll away or are cleared. Blank
-  lines are left out. A proof video shows the window as each step leaves it. A
-  walkthrough's text can also hold a line that no frame of the video shows: one the
-  terminal drew for less than a frame, or only in the stretch the video cuts around a
-  step's PNG.
+- `shell` contains the program and arguments used to start the shell, without its
+  environment.
+- `captures` has one entry per image or video, with step screenshots in step order.
+  Each `file` is relative to the record's directory; `text` uses `\n` between lines.
 
-A capture of a page or iOS app script writes no record. A capture of a terminal script
-whose record cannot be written fails, and exits 1.
+**Screenshot text** contains the window title and terminal lines visible in the image.
+Wrapped rows are joined, trailing spaces are trimmed, and empty rows at the bottom are
+omitted. The terminal is held steady while its text and image are captured. An unfinished
+synchronized-output update is drawn as it stands before capture.
 
-A record is written at its path as the path stands, so a link there is followed. A link at
-a record's path that leads to another output of the run loses one of the two, and the run
-still exits 0. So a caller reads a capture's record before it publishes the capture, and a
-record that does not parse, or does not list the capture, means that capture's text was
-not checked.
+**Video text** contains each distinct nonblank line once, in order of first appearance,
+including the cover, captions, closing card and terminal content. It includes partially
+typed lines and text later cleared or scrolled away; it is not a timed transcript.
+Proof videos contain the states shown in their step frames. Walkthrough records can
+also include text drawn too briefly to appear in a frame or during a step screenshot
+cut from the video.
+
+If the record cannot be written, the capture fails with exit code 1.
+
+Before publishing, parse the record and check that it lists the capture you are checking.
+Record writes follow symbolic links: a link to another output of the same run can cause
+one to overwrite the other, even with exit code 0. An unreadable record or missing capture
+entry means the capture's text has not been checked.
 
 ## iOS app demos
 
@@ -546,10 +541,10 @@ the video opens on the cover.
 
 ## Exit codes
 
-The exit code of `run` and `screenshot` says what was saved:
+The exit code of `run` and `screenshot` says what was saved. Outputs include the MP4,
+PNGs and, for terminal scripts, their text records.
 
-- **0**: the outputs (the MP4, the PNGs, or both, and for a terminal script the record of
-  the text each shows) are saved and every step's proof held.
+- **0**: the outputs are saved and every step's proof held.
 - **3**: the outputs are saved, but at least one step's proof failed. They still show what
   failed, and a `run` that made a video keeps its `.captures/<run>/` working dir.
 - **1**: no output is saved.
@@ -686,9 +681,12 @@ page's viewport to the one the script starts at, and the rest of the device is t
 context's. A custom driver that runs its steps through `runStep` checks each proof as the
 built-in captures do. For a terminal script, a driver takes a `cwd` in place of a
 `baseUrl`, and for an iOS app script, the app's simulator URL as its `baseUrl` and a port for
-each of its servers as its `port`, as `--port` names them. Each driver writes a terminal
-script's [text record](#the-text-a-terminal-capture-shows) beside each output it saves, at
-the path `textRecordPath(output)` gives, in the form `TextRecord` describes.
+each of its servers as its `port`, as `--port` names them.
+
+For terminal scripts, the built-in drivers save a
+[text record](#the-text-a-terminal-capture-shows) beside each output.
+`textRecordPath(output)` returns its path; `TextRecord` describes its JSON shape.
+
 `openSurface` brings up what any script drives: the app at its start path, the engine's
 terminal and its shell, or an iOS app, connected through Appium and shown in the page.
 `connectSurface` connects first and shows the surface later, as the walkthrough does to
