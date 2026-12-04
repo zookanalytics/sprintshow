@@ -153,11 +153,11 @@ async function withStandInNpm(fail: boolean, body: (home: string) => Promise<voi
 }
 
 /**
- * The install the engine names, by the package's published name, which npx takes. npx
- * runs the package of that name where one is installed, and fetches it by that name where
- * none is, as for a user who runs sprintshow through npx with no install.
+ * The install the engine names, by the package's published name and the version that
+ * runs, which npx takes, as for a user who runs sprintshow through npx with no install.
  */
-const INSTALL = `npx ${JSON.parse(readFileSync(path.join(import.meta.dirname, '..', 'package.json'), 'utf8')).name} provision appium`;
+const PACKAGE = JSON.parse(readFileSync(path.join(import.meta.dirname, '..', 'package.json'), 'utf8'));
+const INSTALL = `npx ${PACKAGE.name}@${PACKAGE.version} provision appium`;
 
 const NOT_INSTALLED = {
   name: 'Error',

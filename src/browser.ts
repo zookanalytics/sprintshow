@@ -7,7 +7,8 @@
 // (vercel.ts), the engine's own terminal (terminal.ts), or an iOS app on a simulator
 // (ios.ts). contextOptions, videoFrame and lastViewport say what page a capture drives a
 // script in: the device the script names, the frame its video is filmed in, and the
-// viewport its last step leaves.
+// viewport its last step leaves. launchChromium starts the browser a capture drives, and
+// names the fetch of the build it finds missing.
 //
 // The pointer is a DOM element the engine moves, so a click or a keystroke reads on
 // screen in the walkthrough recording (a real Playwright click leaves no visible cursor).
@@ -18,7 +19,8 @@
 // move focus the browser draws the page's own focus ring, unless the page's style hides it.
 // An iOS app's page draws the pointer as a touch, which glides to where a step taps.
 
-import { devices, type BrowserContextOptions, type Page } from 'playwright';
+import { createRequire } from 'node:module';
+import { chromium, devices, type Browser, type BrowserContextOptions, type Page } from 'playwright';
 import { compareCount, deviceName, matchText, surfaceOf, unknownDevice, type Assertion, type Demo, type DemoAction, type DemoStep, type Matcher, type ViewportSize } from './demo-script.ts';
 import { pressKeys } from './keyboard.ts';
 import { openTerminal, hasTerminalSession, terminalRun, terminalPress, terminalWaitForScreen, checkTerminalAssertion } from './terminal.ts';
@@ -57,6 +59,29 @@ export function joinUrl(base: string, pathAndQuery: string): string {
 export function chromiumLaunchArgs(): string[] {
   const rootful = process.getuid?.() === 0;
   return rootful || process.env.PW_NO_SANDBOX === '1' ? ['--no-sandbox'] : [];
+}
+
+/**
+ * Launch Chromium for a capture, headless unless `headed`, with chromiumLaunchArgs. When
+ * the build the launch needs is missing, the error names the command that fetches it for
+ * the Playwright the engine runs, at that Playwright's version: the headless shell, or
+ * Chromium itself for a headed launch. Playwright's own error names `npx playwright
+ * install`, which, where no Playwright is installed, fetches the newest Playwright, whose
+ * builds can differ from the ones this one looks for. A missing build is told by the words
+ * of Playwright's error, as Playwright's own tools tell it.
+ */
+export async function launchChromium(headed = false): Promise<Browser> {
+  try {
+    return await chromium.launch({ headless: !headed, args: chromiumLaunchArgs() });
+  } catch (e) {
+    const missing = /Executable doesn't exist at ([^\r\n]+)/.exec((e as Error).message);
+    if (!missing) throw e;
+    const { version } = createRequire(import.meta.url)('playwright/package.json') as { version: string };
+    throw new Error(
+      `no Chromium build at ${missing[1].trim()}, where Playwright ${version} looks for one — fetch it once with ` +
+        `\`npx playwright@${version} install ${headed ? 'chromium' : 'chromium-headless-shell'}\`, adding --with-deps on a bare host.`,
+    );
+  }
 }
 
 /**

@@ -27,6 +27,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
+import { createRequire } from 'node:module';
 import { connect, createServer, type AddressInfo, type Server } from 'node:net';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -42,13 +43,18 @@ export const APPIUM_PACKAGES: Readonly<Record<'appium' | 'appium-xcuitest-driver
 
 /**
  * The command that installs Appium and its XCUITest driver and builds the driver's runner
- * app, by the package's published name, which npx takes. npx runs the package of that name
- * where one is installed, and fetches it by that name where none is. A bare `sprintshow`
- * reaches this package only through an installed bin, and otherwise fetches whatever
- * package npm holds under that name. A checkout of sprintshow does not reach its own
- * command through npx, and runs it with `npm run provision:appium`.
+ * app, by the package's published name and the version that runs, which npx takes. npx
+ * runs that version where a project installed it, and otherwise fetches it into a copy of
+ * its own, and that version installs the pins APPIUM_PACKAGES holds, which are the ones
+ * this copy looks for. A bare `sprintshow` reaches this package only through an installed
+ * bin, and otherwise fetches whatever package npm holds under that name. A checkout of
+ * sprintshow does not reach its own command through npx, and runs it with
+ * `npm run provision:appium`.
  */
-export const PROVISION_COMMAND = 'npx @zookanalytics/sprintshow provision appium';
+export const PROVISION_COMMAND = ((): string => {
+  const { name, version } = createRequire(import.meta.url)('../package.json') as { name: string; version: string };
+  return `npx ${name}@${version} provision appium`;
+})();
 
 /** How long Appium has to answer once started. */
 const SERVER_START_MS = 60_000;

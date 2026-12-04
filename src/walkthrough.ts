@@ -37,12 +37,12 @@
 import { mkdirSync, writeFileSync, rmSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { chromium, type Browser, type BrowserContextOptions, type Page } from 'playwright';
+import { type Browser, type BrowserContextOptions, type Page } from 'playwright';
 
 import { outputSlug, type Demo, type DemoStep, type ViewportSize } from './demo-script.ts';
 import { loadDemo } from './script-file.ts';
 import { requireFfmpeg, run, probeDuration, buildNarration, mixMusicBed, muxOrCopy } from './ffmpeg.ts';
-import { installPointer, runStep, connectSurface, chromiumLaunchArgs, contextOptions, videoFrame, type Surface } from './browser.ts';
+import { installPointer, runStep, connectSurface, contextOptions, launchChromium, videoFrame, type Surface } from './browser.ts';
 import { keepCaption, markFrame, removeMarker, coverInnerHtml, scrutinyInnerHtml, showCardOverlay } from './overlay.ts';
 import { stepScreenshots, type StepScreenshots } from './screenshot.ts';
 import { capturesRoot, type CaptureResult } from './capture.ts';
@@ -350,7 +350,7 @@ async function walkthroughVideo(opts: CaptureWalkthroughOptions, demo: Demo, dev
 /** Hand `use` the browser `opts` gives, and leave it open, or else launch one for `use` and close it once `use` settles. */
 async function withBrowser<T>(opts: Pick<CaptureWalkthroughOptions, 'browser' | 'headed'>, use: (browser: Browser) => Promise<T>): Promise<T> {
   if (opts.browser) return use(opts.browser);
-  const browser = await chromium.launch({ headless: !opts.headed, args: chromiumLaunchArgs() });
+  const browser = await launchChromium(opts.headed);
   try {
     return await use(browser);
   } finally {
