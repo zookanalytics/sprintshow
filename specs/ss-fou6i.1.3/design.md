@@ -86,6 +86,9 @@ uses them.
 - With no `--config` and no file in the directory, it prints `{"sources": []}`, exits 0,
   and says on stderr that the directory keeps no `sprintshow.toml`. A repository that
   configures nothing is an answer, not a failure.
+- With `--config` naming no file it can read, it prints nothing on stdout and exits 1,
+  with the path and why on stderr. A file the caller names and sprintshow cannot read is
+  a mistake, not a repository that configures nothing.
 - With a file that does not parse, or that breaks one of its rules, it prints nothing on
   stdout and exits 1, with the file's line and the rule on stderr.
 
@@ -152,7 +155,8 @@ the file where they apply.
 
 | Case | When sprintshow finds it, and what it says |
 |---|---|
-| The script names a source, and the directory keeps no `sprintshow.toml` | Before anything starts. It names the directory, which is where sprintshow reads the file. |
+| The script names a source, and the directory keeps no `sprintshow.toml` | Before anything starts. It names the directory, which is where sprintshow reads the file, and says that `--config` names a file elsewhere. |
+| The script names a source, and `--config` names no file sprintshow can read | Before anything starts. It names the path and why sprintshow cannot read it, such as that nothing is there or that it is a directory. |
 | The file does not parse, or breaks one of its rules | Before anything starts, with the file's line and the rule. |
 | The script names a source the file does not list | Before anything starts, and it lists the sources the file has. |
 | The script's surface is not its source's | Before anything starts, naming both. |
@@ -315,7 +319,8 @@ as it does today, and its log says which option replaced the script's source. Ot
 `--cwd` and `--port` take the place of the source's `cwd` and `port`, as the log says, and
 a port `--port` names is refused when something already answers on it, as the source's own
 would be. `--serve` keeps what it does today: it waits on port 5173 unless `--port` names
-another, and uses a server already answering there.
+another, and uses a server already answering there. `--config` says which file a run
+reads, and changes nothing for a run that reads none.
 
 ---
 
@@ -477,6 +482,13 @@ the source's commands run. Wherever an option replaces a script's source, or one
 source's keys, the run's log names the source and the option, so the script's
 `**Source:**` line is never the only account of what a capture shows.
 
+`--config` is not one of today's options: it names the file a run reads, when the run
+reads one. Beside an option that names the app, or for a script that names no source, a
+run reads no file, so `--config` changes nothing and its path is not checked, and the log
+line for an option that replaces the script's source says that the file is not read. A
+caller that always passes `--config`, such as one that runs from any directory, can pass
+an app option on the same run and get what that option gives today.
+
 `--serve-dir` names no command: sprintshow's own server serves the directory. The file
 keeps it as the `serve-dir` key, for a static app with no server of its own, such as
 sprintshow's sample app.
@@ -525,9 +537,10 @@ too. Each adds to the README what it builds, from the section above.
    and holds it to every rule above, the working directory's or the one `--config` names.
    `sprintshow sources` prints it. The parser reads `**Source:**` into a script's list of
    sources, `sprintshow surface` prints the list, and `sprintshow lint` checks each name
-   and surface against the file. `sources` and `lint` take `--config`. A run of a script
-   that names a source, with no option that names its app, refuses it and says that
-   sources are not run yet, until the next piece lands.
+   and surface against the file. `sources` and `lint` take `--config`, and fail as "What
+   the repository offers" and the failure table say when it names no file they can read. A
+   run of a script that names a source, with no option that names its app, refuses it and
+   says that sources are not run yet, until the next piece lands.
 2. **A run brings up its script's source.** `run` and `screenshot` take `--config`, and
    they and the library's drivers take a script's source when no option names its app:
    `serve`, `serve-dir`, `base-url` and `base-url-command` for a page and an iOS app, and
@@ -598,7 +611,9 @@ in after either lands resolves each row to say what both changes say.
   each row of "Today's options beside the file" has a test, which checks the log line that
   names the source and the option for a script that names a source. `--serve` is tested
   with a server already answering on its port, which it uses as today, and `--port` beside
-  a page source with a port that answers, which is refused. A `base-url-command` is tested
+  a page source with a port that answers, which is refused. `--config` naming a path with
+  nothing there is tested beside `--base-url`, where the run goes as `--base-url` gives,
+  and with a script that names a source, which it fails. A `base-url-command` is tested
   with a command that prints a local server's address, and the commands the tests name are
   real commands that a test runs.
 
