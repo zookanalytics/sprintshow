@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// The `sprintshow` command: run / screenshot / assemble / lint / surface / provision. Thin —
-// it parses flags and calls the library, which is where the behaviour lives.
+// The `sprintshow` command: run / screenshot / assemble / lint / surface / provision /
+// samples. Thin — it parses flags and calls the library, which is where the behaviour
+// lives.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -13,6 +14,7 @@ import { outputSlug, surfaceOf } from './demo-script.ts';
 import { loadDemo } from './script-file.ts';
 import { provisionAppium } from './appium.ts';
 import { provisionFfmpeg } from './ffmpeg.ts';
+import { copySamples } from './samples.ts';
 import { provisionRunnerApp } from './webdriveragent.ts';
 import type { ServeOptions } from './server.ts';
 
@@ -32,7 +34,13 @@ Usage:
                                                build the runner app the driver installs on
                                                an iOS app's device
   sprintshow provision ffmpeg                  Fetch ffmpeg-static's ffmpeg binary, which
-                                               npm 12 and later leave out of an install
+                                               npm 12 and later leave out of an install,
+                                               into the user's cache, where every copy of
+                                               sprintshow finds it
+  sprintshow samples                           Copy the sample demo scripts into demos/
+                                               and the apps they drive into examples/, in
+                                               the working directory, where the README's
+                                               commands run on them
 
 run options:
   --mode <walkthrough|proof>  walkthrough (default): one continuous recorded take.
@@ -347,6 +355,20 @@ async function provisionCommand(rest: string[]): Promise<number> {
   return 0;
 }
 
+/**
+ * Copy the package's samples into the working directory (copySamples), so the README's
+ * commands, which name them from there, run as written.
+ */
+function samplesCommand(rest: string[]): number {
+  if (rest.length) {
+    console.error(`samples: takes no argument or option (got "${rest.join(' ')}")`);
+    return 1;
+  }
+  const copied = copySamples(process.cwd());
+  console.log(`✅ samples → ${copied.map((dir) => `${path.relative(process.cwd(), dir)}/`).join(', ')}`);
+  return 0;
+}
+
 function version(): string {
   try {
     return JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version ?? '0.0.0';
@@ -380,6 +402,8 @@ async function main(): Promise<number> {
       return surfaceCommand(rest);
     case 'provision':
       return provisionCommand(rest);
+    case 'samples':
+      return samplesCommand(rest);
     default:
       console.error(`unknown command: ${cmd}\n`);
       console.log(HELP);

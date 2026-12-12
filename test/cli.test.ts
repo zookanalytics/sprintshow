@@ -3,7 +3,11 @@
 // port or a comma-separated list, and both exit 0 when the output is saved and every
 // step's proof held, 3 when it is saved but a proof failed, and 1 when nothing is saved.
 // Also, what `surface` prints and how it exits, that the help and the README name every
-// value it prints, and what `provision` takes.
+// value it prints, and what `provision` takes. With no Chromium build where Playwright
+// looks, both commands name the fetch of the build they need, at the version of the
+// Playwright they run. `samples` copies the package's demo scripts and the apps they
+// drive into the working directory, where the README's commands run on them as written,
+// and refuses a directory that holds either already.
 //
 // Each command takes the flags the help lists for it and refuses any other, by the name
 // typed. A value flag refuses a missing value or a flag in its place, and a command that
@@ -16,7 +20,8 @@
 
 import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 
 import { SURFACE_VOCABULARY } from '../src/demo-script.ts';
@@ -74,6 +79,30 @@ test('run and screenshot exit 1 when nothing is saved', async () => {
     }
     assert.equal(existsSync(path.join(dir, 'out.mp4')), false);
     assert.equal(existsSync(path.join(dir, 'out.png')), false);
+  } finally {
+    cleanup();
+  }
+});
+
+test('run and screenshot name the fetch of the Chromium build they find missing, at the version of the Playwright they run', async () => {
+  const { dir, cleanup } = scratchDir();
+  try {
+    // An empty directory where Playwright looks for its builds, so the launch meets Playwright's own error.
+    const env = { ...process.env, FFMPEG_BIN: stubFfmpeg(dir), OPENAI_API_KEY: '', PLAYWRIGHT_BROWSERS_PATH: path.join(dir, 'no-builds') };
+    const { version } = createRequire(import.meta.url)('playwright/package.json') as { version: string };
+    const serve = ['--serve-dir', SAMPLE_APP];
+    const [shot, headed] = await Promise.all([
+      runCli(['screenshot', SAMPLE, ...serve, '-o', path.join(dir, 'out.png')], { cwd: dir, env }),
+      runCli(['run', SAMPLE, ...serve, '--headed', '--no-narrate', '-o', path.join(dir, 'out.mp4')], { cwd: dir, env }),
+    ]);
+    for (const [res, build] of [[shot, 'chromium-headless-shell'], [headed, 'chromium']] as const) {
+      assert.equal(res.code, 1, `${res.stdout}${res.stderr}`);
+      const fetch = `fetch it once with \`npx playwright@${version} install ${build}\`, adding --with-deps on a bare host.`;
+      assert.ok(res.stderr.startsWith(`\n✖ no Chromium build at ${path.join(dir, 'no-builds')}${path.sep}`), res.stderr);
+      assert.ok(res.stderr.endsWith(`, where Playwright ${version} looks for one — ${fetch}\n`), res.stderr);
+    }
+    assert.equal(existsSync(path.join(dir, 'out.png')), false);
+    assert.equal(existsSync(path.join(dir, 'out.mp4')), false);
   } finally {
     cleanup();
   }
@@ -204,6 +233,75 @@ test('provision ffmpeg finds the binary the engine uses in place, and fetches no
     const res = await runCli(['provision', 'ffmpeg'], { env: { ...process.env, FFMPEG_BIN: bin } });
     assert.equal(res.code, 0, `${res.stdout}${res.stderr}`);
     assert.equal(res.stdout, `ffmpeg: a binary is in place: ${bin}\n`);
+  } finally {
+    cleanup();
+  }
+});
+
+/** Every file under `dir`, by its path from `dir`, sorted. */
+function filesUnder(dir: string): string[] {
+  return (readdirSync(dir, { recursive: true }) as string[]).filter((f) => statSync(path.join(dir, f)).isFile()).sort();
+}
+
+test("samples copies the package's demo scripts into demos/ and examples/ whole into the working directory", async () => {
+  const { dir, cleanup } = scratchDir();
+  try {
+    const res = await runCli(['samples'], { cwd: dir });
+    assert.equal(res.code, 0, `${res.stdout}${res.stderr}`);
+    assert.equal(res.stdout, '✅ samples → demos/, examples/\n');
+    // The package ships demos/*.md, and a checkout's demos/ holds the sample video besides.
+    assert.deepEqual(filesUnder(path.join(dir, 'demos')), filesUnder(path.join(REPO, 'demos')).filter((f) => f.endsWith('.md')));
+    assert.deepEqual(filesUnder(path.join(dir, 'examples')), filesUnder(path.join(REPO, 'examples')));
+    for (const file of ['demos/sample.md', 'examples/sample-app/index.html']) {
+      assert.equal(readFileSync(path.join(dir, file), 'utf8'), readFileSync(path.join(REPO, file), 'utf8'), file);
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+test("the README's page and terminal commands run as written on the samples that samples copies", { skip }, async () => {
+  const { dir, cleanup } = scratchDir();
+  try {
+    assert.equal((await runCli(['samples'], { cwd: dir })).code, 0);
+    const [page, terminal] = await Promise.all([
+      runCli(['screenshot', 'demos/sample.md', '--serve-dir', 'examples/sample-app', '-o', 'board.png'], { cwd: dir }),
+      runCli(['screenshot', 'demos/terminal.md', '--cwd', 'examples/sample-cli', '-o', 'terminal.png'], { cwd: dir }),
+    ]);
+    for (const [res, png] of [[page, 'board.png'], [terminal, 'terminal.png']] as const) {
+      assert.equal(res.code, 0, `${res.stdout}${res.stderr}`);
+      assert.ok(statSync(path.join(dir, png)).size > 0, png);
+    }
+  } finally {
+    cleanup();
+  }
+});
+
+test('samples refuses a directory that holds demos or examples, and copies nothing', async () => {
+  const { dir, cleanup } = scratchDir();
+  try {
+    mkdirSync(path.join(dir, 'demos'));
+    writeFileSync(path.join(dir, 'demos', 'mine.md'), '# mine\n');
+    const res = await runCli(['samples'], { cwd: dir });
+    assert.equal(res.code, 1, `${res.stdout}${res.stderr}`);
+    assert.match(res.stderr, /^\n✖ samples: \S+demos exists already; copy the samples into a directory that holds neither demos nor examples\n$/);
+    assert.equal(res.stdout, '');
+    assert.deepEqual(readdirSync(dir).sort(), ['demos']);
+    assert.deepEqual(readdirSync(path.join(dir, 'demos')), ['mine.md']);
+  } finally {
+    cleanup();
+  }
+});
+
+test('samples refuses an argument or an option, before it copies', async () => {
+  const { dir, cleanup } = scratchDir();
+  try {
+    for (const args of [['here'], ['--force']]) {
+      const res = await runCli(['samples', ...args], { cwd: dir });
+      assert.equal(res.code, 1, `${res.stdout}${res.stderr}`);
+      assert.equal(res.stderr, `samples: takes no argument or option (got "${args.join(' ')}")\n`);
+      assert.deepEqual(readdirSync(dir), [], args.join(' '));
+    }
   } finally {
     cleanup();
   }

@@ -12,7 +12,7 @@
 // them with the screenshots' own driver (captureScreenshots).
 
 import path from 'node:path';
-import { chromium, type BrowserContextOptions, type Page } from 'playwright';
+import { type BrowserContextOptions, type Page } from 'playwright';
 
 import { outputSlug, surfaceOf, type Demo } from './demo-script.ts';
 import { loadDemo } from './script-file.ts';
@@ -20,7 +20,7 @@ import { ensureServer, ensureIosApp, type ServeOptions, type ServerHandle } from
 import { captureProof, capturesRoot, type CaptureResult } from './capture.ts';
 import { captureWalkthrough } from './walkthrough.ts';
 import { captureScreenshot, captureScreenshots, checkScreenshotDir, checkViewportScale, AREA_CONFLICT, IOS_AREA, TERMINAL_SELECTOR, type CaptureScreenshotOptions, type ScreenshotResult } from './screenshot.ts';
-import { chromiumLaunchArgs, contextOptions, lastViewport } from './browser.ts';
+import { contextOptions, lastViewport, launchChromium } from './browser.ts';
 import { shellDir } from './terminal.ts';
 
 export type CaptureMode = 'proof' | 'walkthrough';
@@ -102,7 +102,7 @@ async function serverFor(demo: Demo, opts: ServeOptions): Promise<ServerHandle> 
 
 /** Launch a headless Chromium, hand `use` a new page made with `pageOpts`, and close the browser once `use` settles. */
 async function withHeadlessPage<T>(pageOpts: BrowserContextOptions, use: (page: Page) => Promise<T>): Promise<T> {
-  const browser = await chromium.launch({ headless: true, args: chromiumLaunchArgs() });
+  const browser = await launchChromium();
   try {
     return await use(await browser.newPage(pageOpts));
   } finally {
