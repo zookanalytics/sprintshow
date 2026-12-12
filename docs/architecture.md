@@ -29,13 +29,15 @@ the systems around them. It leaves these topics to the living docs that hold the
 
 ## Purpose and quality goals
 
-sprintshow gives an AI agent a way to show a person the work it just did, in a quick,
-unpolished demo like a team's sprint demo. It is the automated user: it is given a script
-with its goals and the app to demonstrate, drives the app, and returns a video, screenshots
-or both, in one flow for every kind of app it drives. A script's goals are what each step
-says it must show, its proof. One script drives each kind of capture: a walkthrough video,
-a proof video of one frame per step, a screenshot of each step, or one screenshot of the
-state the last step leaves.
+sprintshow shows whoever receives work what changed, in a showcase anyone can follow,
+without their loading the app or reading through the changes. A showcase is what a demo
+script produces. [product-goals.md](product-goals.md) says in detail whom sprintshow
+serves and what it is for. The engine is the automated user: it is given a script with its
+goals and the app to demonstrate, drives the app, and returns a video, screenshots or both,
+in one flow for every kind of app it drives. A script's goals are what each step says it
+must show, its proof. One script drives each kind of capture: a walkthrough video, a proof
+video of one frame per step, a screenshot of each step, or one screenshot of the state the
+last step leaves.
 
 The quality goals, in rank order:
 
