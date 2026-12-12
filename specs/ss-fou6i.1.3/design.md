@@ -162,7 +162,8 @@ the file where they apply.
 | The script's surface is not its source's | Before anything starts, naming both. |
 | The script names more than one source | Before anything starts: a demo of more than one source is not built yet. |
 | Something already answers on the port a page source's `serve` or `serve-dir` is to use | Before its command runs or its server starts. It names the source and the port, and says that an app already running is named with `base-url`. |
-| A page or iOS app script names no source, and no option names its app | As today's `no server`, and the message also says how to name a source. |
+| A page script names no source, and no option names its app | As today's `no server` (ensureServer in src/server.ts), and the message also says how to name a source. |
+| An iOS app script names no source, and no option names its app | As today's `no app` (ensureIosApp in src/server.ts), whose remedies are an iOS app's, and the message also says how to name a source. |
 | A `serve` command exits other than 0, or does not come up in its time | Once it fails. It names the command, what sprintshow waited for, and the command's last lines of output, and it stops what the command started. On a port sprintshow picked, it also says that the command binds the port in `PORT`. |
 | A `base-url-command` exits other than 0, prints no address on its last line, or runs past its time | Once it fails, with what the command printed. |
 | A `shell-wrapper` command ends, or its shell shows no prompt in its time | Once it fails, with what the terminal showed. |
