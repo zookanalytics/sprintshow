@@ -17,6 +17,7 @@ costs something either way.
 | The word for what the file lists | **source**, as in `sprintshow sources` and `**Source:** web`. A newcomer can read it as source code. | **capture path**. In sprintshow a path is where a file is, so it reads as where a capture is saved, beside `-o`, `--screenshots` and `.captures/`. |
 | The file | `sprintshow.toml`, read only in the directory sprintshow runs in. TOML allows comments, and reading it adds one small dependency. A run started in a subdirectory finds no file. | JSON, which needs no dependency and allows no comments. Or a search upward for the file, which finds it from anywhere but is a search. |
 | Its keys | The run's own option names, `serve`, `port`, `serve-dir`, `base-url` and `cwd`, with `surface`, `base-url-command` and `shell` added. A reader who knows Playwright's `webServer` meets other names. | Playwright's names, such as `command` and `url`, so that a source and a run's options name one thing two ways. |
+| A page source's `serve` | It always starts its own app, on a free port it gets as `PORT` unless the source names one, and sprintshow refuses a port that already answers. A command that binds a fixed port names it in `port`, and an app already running, such as a developer's dev server, is named with `base-url`. `--serve` keeps using a server already answering on its port. | Use a server already answering on the port, as `--serve` does. A developer's running dev server is used as it is, but two runs of one source in two checkouts on one host share it, and the second records the first's app with nothing failing. |
 | An app reached more than one way | Each way is a source, such as `web` from the checkout and `web-staging` as deployed. A script shows one, so showing its steps at staging means changing its `**Source:**` line. | One source with named ways, and a run option that picks one, so one script runs at any of them, at the cost of a name a caller can pass. It can be added later without changing a file or a run. |
 | A terminal demo's shell | The file names a command that sprintshow appends the shell to, as `env`, `docker run` and `nix develop --command` take a command. The repository's command must run what it is given. | A command that is the shell itself. sprintshow could set its prompt only by typing into it, and could not know that it is bash. |
 | What the file does not say | A key, a value or a surface sprintshow does not know is refused, and the message names it, so no run goes other than the file says. A file that uses a newer sprintshow's key fails on an older one until the repository updates the package. | Ignored with a warning, so a misspelled key leaves a run doing what the file does not say. |
@@ -243,7 +244,7 @@ keys:
 | Key | What it says |
 |---|---|
 | `surface` | `page`, `terminal` or `ios`: the surface a script that shows this source drives (see [Ask which surface a script drives](#ask-which-surface-a-script-drives)). Every source names one. |
-| `serve` | A command that brings the app up, as `--serve` takes it. |
+| `serve` | A command that brings the app up, as `--serve` takes it. A page source's always starts its own app, where `--serve` uses a server already answering on its port (below). |
 | `port` | The port a page's `serve` command binds, or the port sprintshow's server for a `serve-dir` listens on, as `--port` names it. Without it, sprintshow picks a free port for each run. |
 | `serve-dir` | A directory of static files that sprintshow serves itself, as `--serve-dir` takes it. |
 | `base-url` | Where the app already runs, as `--base-url` takes it. |
@@ -288,7 +289,9 @@ sprintshow runs each command with `sh -c`, in the source's `cwd`:
 A run's options still name an app themselves, and win over the file. Given `--base-url`,
 `--serve` or `--serve-dir`, or `--cwd` for a terminal script, a run reads no file and goes
 as it does today. Otherwise `--cwd` and `--port` take the place of the source's `cwd` and
-`port`.
+`port`, and a port `--port` names is refused when something already answers on it, as
+the source's own would be. `--serve` keeps what it does today: it waits on port 5173
+unless `--port` names another, and uses a server already answering there.
 
 ---
 
@@ -312,10 +315,14 @@ as it does today. Otherwise `--cwd` and `--port` take the place of the source's 
 
 ### A source is a run's options under a name
 
-The keys that a run's options already name keep the options' names and meanings: `serve`,
-`port`, `serve-dir`, `base-url` and `cwd`. A source is what a caller passes today, written
-once under a name, and a reader who knows the options knows most of the file. The new
-keys each meet a need no option meets:
+The keys that a run's options already name keep the options' names: `serve`, `port`,
+`serve-dir`, `base-url` and `cwd`. A source is what a caller passes today, written once
+under a name, and a reader who knows the options knows most of the file. Each key means
+what its option means, but for one difference. A page source's `serve` always starts its
+own app, on a free port unless `port` names one, while `--serve` waits on port 5173 unless
+`--port` names another and uses a server already answering there. `--serve` keeps that,
+since every option keeps what it gets today, and no caller's run depends on the key yet.
+The new keys each meet a need no option meets:
 
 - `surface`, because `sprintshow sources` answers with each source's surface, and one
   `serve` command can bring up a page or an iOS app.
@@ -417,9 +424,9 @@ shows neither the caller's directory nor the keys in the caller's environment.
 | Option | Today | Given with a script that names a source |
 |---|---|---|
 | `--base-url` | The app already running there. | The same, and the file is not read. |
-| `--serve` | The command that brings the app up. | The same, and the file is not read. |
+| `--serve` | The command that brings the app up, waited on at port 5173 unless `--port` names another. A server already answering there is used as it is. | The same, and the file is not read. |
 | `--serve-dir` | A directory sprintshow serves. | The same, and the file is not read. |
-| `--port` | The port `--serve`'s command binds, the port `--serve-dir`'s server listens on, or one for each of an iOS app run's servers. | The same, for what the source starts, in place of the source's `port`. Refused for a terminal source, as it is for a terminal script today. |
+| `--port` | The port `--serve`'s command binds, the port `--serve-dir`'s server listens on, or one for each of an iOS app run's servers. | The same, for what the source starts, in place of the source's `port` and under the source's rule: a page source's command gets it as `PORT`, and is refused when something already answers on it. Refused for a terminal source, as it is for a terminal script today. |
 | `--cwd` | Where `--serve` runs and a terminal's shell starts. | For a page or an iOS app, where the source's commands run, in place of the source's `cwd`. For a terminal, where its shell starts as today, and the file is not read. |
 
 The options win so that a caller that passes them gets what it gets today, whatever the
@@ -489,7 +496,10 @@ too. Each adds to the README what it builds, from the section above.
    answers, by the criteria in "The kinds of command". A `serve-dir` source's `port` is
    taken as `--serve-dir` takes `--port`. A page's `serve` keeps its command's last lines of output, as an iOS app's does, and fails the run once the
    command exits other than 0, so that its failure says why. `--serve` does the same,
-   since the two are one path. A command that exits 0 before its port answers, such as
+   since the two are one path, and keeps its port, 5173 unless `--port` names another, its
+   use of a server already answering there, and an environment with no `PORT` set.
+   `--port` beside a page source takes the place of its `port`, under the source's rule.
+   A command that exits 0 before its port answers, such as
    one that starts the app in the background, is waited on as today, so a caller of
    `--serve` keeps what it gets. A terminal source's `shell` starts the shell as "A
    terminal demo's shell" says. Each case in "When something is missing or fails" gets
@@ -536,7 +546,9 @@ in after either lands resolves each row to say what both changes say.
   `port` and binds `$PORT`, each serving a page of its own, a run of the same script
   starts in each before the other ends, and each records its own page.
 - **Every case and every option.** Each case in "When something is missing or fails" and
-  each row of "Today's options beside the file" has a test. A `base-url-command` is tested
+  each row of "Today's options beside the file" has a test. `--serve` is tested with a
+  server already answering on its port, which it uses as today, and `--port` beside a page
+  source with a port that answers, which is refused. A `base-url-command` is tested
   with a command that prints a local server's address, and the commands the tests name
   are real commands that a test runs.
 
