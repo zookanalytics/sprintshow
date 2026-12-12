@@ -16,10 +16,10 @@ costs something either way.
 |---|---|---|
 | The word for what the file lists | **source**, as in `sprintshow sources` and `**Source:** web`. A newcomer can read it as source code. | **capture path**. In sprintshow a path is where a file is, so it reads as where a capture is saved, beside `-o`, `--screenshots` and `.captures/`. |
 | The file | `sprintshow.toml`, read only in the directory sprintshow runs in. TOML allows comments, and reading it adds one small dependency. A run started in a subdirectory finds no file. | JSON, which needs no dependency and allows no comments. Or a search upward for the file, which finds it from anywhere but is a search. |
-| Its keys | The run's own option names, `serve`, `port`, `serve-dir`, `base-url` and `cwd`, with `surface`, `base-url-command` and `shell` added. A reader who knows Playwright's `webServer` meets other names. | Playwright's names, such as `command` and `url`, so that a source and a run's options name one thing two ways. |
+| Its keys | The run's own option names, `serve`, `port`, `serve-dir`, `base-url` and `cwd`, with `surface`, `base-url-command` and `shell-wrapper` added. A reader who knows Playwright's `webServer` meets other names. | Playwright's names, such as `command` and `url`, so that a source and a run's options name one thing two ways. |
 | A page source's `serve` | It always starts its own app, on a free port it gets as `PORT` unless the source names one, and sprintshow refuses a port that already answers. A command that binds a fixed port names it in `port`, and an app already running, such as a developer's dev server, is named with `base-url`. `--serve` keeps using a server already answering on its port. | Use a server already answering on the port, as `--serve` does. A developer's running dev server is used as it is, but two runs of one source in two checkouts on one host share it, and the second records the first's app with nothing failing. |
 | An app reached more than one way | Each way is a source, such as `web` from the checkout and `web-staging` as deployed. A script shows one, so showing its steps at staging means changing its `**Source:**` line. | One source with named ways, and a run option that picks one, so one script runs at any of them, at the cost of a name a caller can pass. It can be added later without changing a file or a run. |
-| A terminal demo's shell | The file names a command that sprintshow appends the shell to, as `env`, `docker run` and `nix develop --command` take a command. The repository's command must run what it is given. | A command that is the shell itself. sprintshow could set its prompt only by typing into it, and could not know that it is bash. |
+| A terminal demo's shell | The file's `shell-wrapper` names a command that sprintshow appends the shell to, as `env`, `docker run` and `nix develop --command` take a command. The repository's command must run what it is given. The key is not named `shell`, which names the shell program itself in other tools, so `shell = "zsh"` would read as right and fail. | A command that is the shell itself, under a key named `shell`. sprintshow could set its prompt only by typing into it, and could not know that it is bash. |
 | What the file does not say | A key, a value or a surface sprintshow does not know is refused, and the message names it, so no run goes other than the file says. A file that uses a newer sprintshow's key fails on an older one until the repository updates the package. | Ignored with a warning, so a misspelled key leaves a run doing what the file does not say. |
 
 ## The rulings this design follows
@@ -68,7 +68,7 @@ $ sprintshow sources
   "sources": [
     { "name": "web", "surface": "page", "serve": "npm run dev", "port": 5173 },
     { "name": "web-staging", "surface": "page", "base-url-command": "make staging-url" },
-    { "name": "cli", "surface": "terminal", "shell": "scripts/demo-shell" }
+    { "name": "cli", "surface": "terminal", "shell-wrapper": "scripts/demo-shell" }
   ]
 }
 ```
@@ -128,8 +128,9 @@ as it does today, whatever the file holds. The options that name an app are `--b
 
 The outputs, at the paths the caller named, as today. A capture of a terminal script also
 writes, beside each output, the text it shows and the command its shell ran under, which
-ss-fou6i.1.1 builds (pull request 47). That record's `shell` is the command line the shell
-was started with, so under a source that names a `shell` command, it shows that command.
+ss-fou6i.1.1 builds (pull request 47). That record's `shell` field is the command line
+the shell was started with, so under a source that names a `shell-wrapper`, it shows the
+wrapper and the line sprintshow appends to it.
 
 ### When something is missing or fails
 
@@ -147,7 +148,7 @@ the file where they apply.
 | A page or iOS app script names no source, and no option names its app | As today's `no server`, and the message also says how to name a source. |
 | A `serve` command exits other than 0, or does not come up in its time | Once it fails. It names the command, what sprintshow waited for, and the command's last lines of output, and it stops what the command started. On a port sprintshow picked, it also says that the command binds the port in `PORT`. |
 | A `base-url-command` exits other than 0, prints no address on its last line, or runs past its time | Once it fails, with what the command printed. |
-| A `shell` command ends, or shows no prompt in its time | Once it fails, with what the terminal showed. |
+| A `shell-wrapper` command ends, or its shell shows no prompt in its time | Once it fails, with what the terminal showed. |
 
 A step whose proof fails still saves the outputs and exits 3, as today. For a script that
 names a source, `sprintshow lint` reports each case that the script and the file decide
@@ -221,7 +222,7 @@ base-url-command = "make staging-url"
 # directory and an environment of its own.
 [source.cli]
 surface = "terminal"
-shell = "scripts/demo-shell"
+shell-wrapper = "scripts/demo-shell"
 
 # The iOS app, which a script builds and brings up on a simulator.
 [source.ios]
@@ -249,15 +250,15 @@ keys:
 | `serve-dir` | A directory of static files that sprintshow serves itself, as `--serve-dir` takes it. |
 | `base-url` | Where the app already runs, as `--base-url` takes it. |
 | `base-url-command` | A command that prints where the app already runs. |
-| `shell` | A terminal's: the command its shell starts under. |
+| `shell-wrapper` | A terminal's: the command its shell starts under, which sprintshow appends its shell to. |
 | `cwd` | Where the source's commands run and a terminal's shell starts. By default, the file's directory. |
 
 A page source names one of `serve`, `serve-dir`, `base-url` and `base-url-command`, and
-takes `port` only with `serve` or `serve-dir`. An iOS source names one of `serve`, `base-url` and
-`base-url-command`, and takes no `port`. A terminal source names none of them, and only a
-terminal source takes `shell`. Paths are relative to the file's directory. sprintshow
-refuses a file that breaks any of this, or that holds a key or a value it does not know,
-and says which.
+takes `port` only with `serve` or `serve-dir`. An iOS source names one of `serve`,
+`base-url` and `base-url-command`, and takes no `port`. A terminal source names none of
+them, and only a terminal source takes `shell-wrapper`. Paths are relative to the file's
+directory. sprintshow refuses a file that breaks any of this, or that holds a key or a
+value it does not know, and says which.
 
 sprintshow runs each command with `sh -c`, in the source's `cwd`:
 
@@ -278,13 +279,14 @@ sprintshow runs each command with `sh -c`, in the source's `cwd`:
   changes, such as a preview deployed for each change, and one only the repository knows
   how to find, such as staging's. It gets sprintshow's environment less the keys
   sprintshow holds.
-- `shell` runs the command line sprintshow appends to it, each argument as it is given,
-  and that line starts `bash` with sprintshow's prompt. It can give the shell a directory
-  and an environment of its own, such as `env -i PATH="$PATH" HOME=/tmp/demo`, or start it
-  in a container, and sprintshow's prompt reaches the shell whatever environment it gives.
-  `bash` and `env` must be on the `PATH` it gives. The shell's first prompt shows within
-  ten minutes. When the capture is done, sprintshow hangs up the terminal and ends the
-  command's processes, and the command ends anything else it started, such as a container.
+- `shell-wrapper` runs the command line sprintshow appends to it, each argument as it is
+  given, and that line starts `bash` with sprintshow's prompt. It can give the shell a
+  directory and an environment of its own, such as `env -i PATH="$PATH" HOME=/tmp/demo`,
+  or start it in a container, and sprintshow's prompt reaches the shell whatever
+  environment it gives. `bash` and `env` must be on the `PATH` it gives. The shell's first
+  prompt shows within ten minutes. When the capture is done, sprintshow hangs up the
+  terminal and ends the command's processes, and the command ends anything else it
+  started, such as a container.
 
 A run's options still name an app themselves, and win over the file. Given `--base-url`,
 `--serve` or `--serve-dir`, or `--cwd` for a terminal script, a run reads no file and goes
@@ -328,7 +330,10 @@ The new keys each meet a need no option meets:
   `serve` command can bring up a page or an iOS app.
 - `base-url-command`, for an address only the repository can find, such as staging behind
   a make target.
-- `shell`, for a terminal demo whose shell starts under a command of the repository's.
+- `shell-wrapper`, for a terminal demo whose shell starts under a command of the
+  repository's. A key named `shell` names the shell program itself in other tools, such
+  as GitHub Actions' `shell`, Make's `SHELL` and npm's `script-shell`, so `shell = "zsh"`
+  would read as right and fail, since sprintshow appends its own bash to the command.
 
 Playwright's `webServer` does a page's part of the job with other names: `command` where a
 source says `serve`, and `url` or `port` for where the app answers. It has keys this design
@@ -346,15 +351,15 @@ reuses a server already running, since an app already running is a source's `bas
 ### The kinds of command
 
 Each kind is a job a run needs done: bringing an app up (`serve`), finding where one
-already runs (`base-url-command`), and starting a terminal's shell (`shell`). Each is a
-contract a repository has to meet, so there are no more of them than these jobs.
+already runs (`base-url-command`), and starting a terminal's shell (`shell-wrapper`). Each
+is a contract a repository has to meet, so there are no more of them than these jobs.
 
 | Command | What it must do | What sprintshow waits for, and how long | Its environment | How it ends |
 |---|---|---|---|---|
 | A page's `serve` | Bring the app up on the port in `PORT`, the source's `port` or a free one, and keep running. | A 2xx answer to a GET of `/` on the port, 30 seconds, as for `--serve`. Before the command runs, sprintshow refuses a port that already answers. | sprintshow's, as for `--serve`, with `PORT` set to the port. | SIGTERM to its process group when the run ends. |
 | An iOS app's `serve` | Bring the app up, print its simulator URL on a line of its standard output, and keep running. | The URL, ten minutes, as for `--serve`. | sprintshow's less the keys sprintshow holds, as for `--serve`. | SIGTERM to its process group, and SIGKILL to what is left of it after a minute. |
 | `base-url-command` | Print the app's address on the last line of its standard output, once the app answers there, and exit 0. | Its exit, ten minutes. | sprintshow's less the keys sprintshow holds. | It exits. Past its time, it is stopped as an iOS app's `serve` is. |
-| `shell` | Run the command line appended to it, each argument as it is given, attached to the terminal. | The shell's first prompt, ten minutes. | The shell's today (shellEnv in src/terminal.ts): sprintshow's, less the keys only sprintshow uses and the variables that describe another terminal or would change the prompt. | sprintshow hangs up the terminal and ends the processes in its session, as it ends a shell today. The command ends what it started outside them. |
+| `shell-wrapper` | Run the command line appended to it, each argument as it is given, attached to the terminal. | The shell's first prompt, ten minutes. | The shell's today (shellEnv in src/terminal.ts): sprintshow's, less the keys only sprintshow uses and the variables that describe another terminal or would change the prompt. | sprintshow hangs up the terminal and ends the processes in its session, as it ends a shell today. The command ends what it started outside them. |
 
 A page's `serve` decides two things by whether something answers, and the build decides
 each this way:
@@ -403,17 +408,17 @@ no file or run that exists.
 
 ### A terminal demo's shell
 
-The `shell` command wraps the shell, as `env`, `docker run -it <image>` and
-`nix develop --command` wrap a command: each runs the command line it is given, each
-argument as it is given, attached to the terminal. `ssh <host>` does not, because it joins
-the arguments into one line that the remote shell splits again. sprintshow runs
-`sh -c '<shell> "$@"'` in the terminal, with the shell's command line as its arguments.
+The `shell-wrapper` command wraps the shell, as `env`, `docker run -it <image>` and `nix
+develop --command` wrap a command: each runs the command line it is given, each argument
+as it is given, attached to the terminal. `ssh <host>` does not, because it joins the
+arguments into one line that the remote shell splits again. sprintshow runs `sh -c
+'<shell-wrapper> "$@"'` in the terminal, with the shell's command line as its arguments.
 That line starts with `env`, which sets the settings sprintshow gives every shell
 (shellEnv in src/terminal.ts), such as its marked prompt, no history file, no inputrc and
 the terminal's type, and then runs `bash --noprofile --norc`. So the settings reach bash
 whatever environment the command gives it, `env -i` included, and the record ss-fou6i.1.1
 writes shows the command and the line appended to it. A terminal source that names no
-`shell` starts bash as a terminal script does today.
+`shell-wrapper` starts bash as a terminal script does today.
 
 `examples/sample-cli` gets such a command, which the sample's source names: it starts the
 shell in the sample's directory with an environment of its own, so a demo of the sample
@@ -433,7 +438,7 @@ The options win so that a caller that passes them gets what it gets today, whate
 repository's file and scripts say, as the Story requires. A caller moves to the file by
 passing fewer options, in its own time. The file is not a sandbox, so a caller can still
 point a run anywhere. Today a terminal script's run is placed by `--cwd` alone, where its
-shell starts, so `--cwd` keeps that run as it is, with no `shell` command, as `--serve`
+shell starts, so `--cwd` keeps that run as it is, with no `shell-wrapper`, as `--serve`
 keeps a page's. For a page or an iOS app, `--cwd` names no app by itself, so it sets where
 the source's commands run.
 
@@ -489,32 +494,34 @@ too. Each adds to the README what it builds, from the section above.
    sources are not run yet, until the next piece lands.
 2. **A run brings up its script's source.** `run` and `screenshot`, and the library's
    drivers, take a script's source when no option names its app: `serve`, `serve-dir`,
-   `base-url` and `base-url-command` for a page and an iOS app, and `cwd` and `shell` for
-   a terminal, with the options winning as the table above says. A page source's `serve`
-   gets its port as `PORT`, the source's `port` or a free one sprintshow picks when the
-   source names none, and checks it before its command runs, refusing one that already
-   answers, by the criteria in "The kinds of command". A `serve-dir` source's `port` is
-   taken as `--serve-dir` takes `--port`. A page's `serve` keeps its command's last lines of output, as an iOS app's does, and fails the run once the
-   command exits other than 0, so that its failure says why. `--serve` does the same,
+   `base-url` and `base-url-command` for a page and an iOS app, and `cwd` and
+   `shell-wrapper` for a terminal, with the options winning as the table above says. A
+   page source's `serve` gets its port as `PORT`, the source's `port` or a free one
+   sprintshow picks when the source names none, and checks it before its command runs,
+   refusing one that already answers, by the criteria in "The kinds of command". A
+   `serve-dir` source's `port` is taken as `--serve-dir` takes `--port`. A page's `serve`
+   keeps its command's last lines of output, as an iOS app's does, and fails the run once
+   the command exits other than 0, so that its failure says why. `--serve` does the same,
    since the two are one path, and keeps its port, 5173 unless `--port` names another, its
    use of a server already answering there, and an environment with no `PORT` set.
-   `--port` beside a page source takes the place of its `port`, under the source's rule.
-   A command that exits 0 before its port answers, such as
-   one that starts the app in the background, is waited on as today, so a caller of
-   `--serve` keeps what it gets. A terminal source's `shell` starts the shell as "A
-   terminal demo's shell" says. Each case in "When something is missing or fails" gets
-   the message it lists. When ss-fou6i.1.1 has landed on main, this piece merges main in
-   first, so that its record shows a `shell` command.
+   `--port` beside a page source takes the place of its `port`, under the source's rule. A
+   command that exits 0 before its port answers, such as one that starts the app in the
+   background, is waited on as today, so a caller of `--serve` keeps what it gets. A
+   terminal source's `shell-wrapper` starts the shell as "A terminal demo's shell" says.
+   Each case in "When something is missing or fails" gets the message it lists. When
+   ss-fou6i.1.1 has landed on main, this piece merges main in first, so that its record's
+   `shell` field shows the wrapper.
 3. **The samples and the closure checks.** sprintshow's own repository keeps a
    `sprintshow.toml` that names its samples as sources, `sample-app`, `sample-cli` and
-   `sample-ios`, and each script in `demos/` names its source, so `sprintshow run
-   demos/sample.md` runs from a checkout. The package ships the file with the samples, so
-   they need nothing it does not ship. `examples/sample-cli` gets its `shell` command.
-   The quick start and "Run a demo" show the short runs. The tests below land, and the
-   Debt entry in docs/architecture.md goes. When `sprintshow samples` (ss-brdq6, pull
-   request 42) has landed, it copies the file with the samples it copies into a user's
-   directory, and refuses a directory that already keeps one, as it refuses one that
-   holds `demos/` or `examples/`, so the quick start's short runs work there too.
+   `sample-ios`, and each script in `demos/` names its source, so
+   `sprintshow run demos/sample.md` runs from a checkout. The package ships the file with
+   the samples, so they need nothing it does not ship. `examples/sample-cli` gets its
+   `shell-wrapper` command. The quick start and "Run a demo" show the short runs. The
+   tests below land, and the Debt entry in docs/architecture.md goes. When
+   `sprintshow samples` (ss-brdq6, pull request 42) has landed, it copies the file with
+   the samples it copies into a user's directory, and refuses a directory that already
+   keeps one, as it refuses one that holds `demos/` or `examples/`, so the quick start's
+   short runs work there too.
 
 Two pull requests into main edit the rows of docs/architecture.md that this design edits:
 ss-fou6i.1.1 (pull request 47) and ss-brdq6 (pull request 42). The piece that merges main
@@ -536,9 +543,10 @@ in after either lands resolves each row to say what both changes say.
   changed until the two say the same.
 - **Closure check 2.** A test script that names `sample-cli`, and whose step prints the
   environment and the working directory, runs as every kind of capture with only the
-  script and where to save. Its screen shows the directory and a variable the `shell`
-  command gave, and not the test's own directory or a variable the test set in
-  sprintshow's environment, and its terminal record's `shell` shows the command.
+  script and where to save. Its screen shows the directory and a variable the
+  `shell-wrapper` command gave, and not the test's own directory or a variable the test
+  set in sprintshow's environment, and its terminal record's `shell` field shows the
+  wrapper.
 - **A source starts its own app.** With a server already answering on a page source's
   `port`, a run of a script that names the source refuses before its command runs: a
   `serve` command that writes a file when it starts has written none.
@@ -569,7 +577,7 @@ Beyond the calls in the opening table:
   iOS.
 - **The file winning over the options.** A caller that passes options today would get
   something else once a repository's scripts name their sources.
-- **`shell` as a list of words that sprintshow runs without `sh`.** The file's commands
-  would then be written two ways.
+- **`shell-wrapper` as a list of words that sprintshow runs without `sh`.** The file's
+  commands would then be written two ways.
 - **The first address anywhere in `base-url-command`'s output.** A banner the command
   prints first can hold another URL.
