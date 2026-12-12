@@ -15,7 +15,8 @@ costs something either way.
 | Call | This design, and its cost | The other course, and its cost |
 |---|---|---|
 | The word for what the file lists | **source**, as in `sprintshow sources` and `**Source:** web`. A newcomer can read it as source code. | **capture path**. In sprintshow a path is where a file is, so it reads as where a capture is saved, beside `-o`, `--screenshots` and `.captures/`. |
-| The file | `sprintshow.toml`, read only in the directory sprintshow runs in. TOML allows comments, and reading it adds one small dependency. A run started in a subdirectory finds no file. | JSON, which needs no dependency and allows no comments. Or a search upward for the file, which finds it from anywhere but is a search. |
+| Where the file is | `sprintshow.toml` in the directory sprintshow runs in, or the file `--config <path>` names, and nowhere else. A caller that runs sprintshow in a subdirectory passes `--config`, and the paths it passes stay relative to where it runs. | A search upward for the file, which finds it from any subdirectory with no option, and finds a different file from different directories. |
+| The file's format | TOML, which allows comments. Reading it adds one small dependency. | JSON, which needs no dependency and allows no comments. |
 | Its keys | The run's own option names, `serve`, `port`, `serve-dir`, `base-url` and `cwd`, with `surface`, `base-url-command` and `shell-wrapper` added. A reader who knows Playwright's `webServer` meets other names. | Playwright's names, such as `command` and `url`, so that a source and a run's options name one thing two ways. |
 | A page source's `serve` | It always starts its own app, on a free port it gets as `PORT` unless the source names one, and sprintshow refuses a port that already answers. A command that binds a fixed port names it in `port`, and an app already running, such as a developer's dev server, is named with `base-url`. `--serve` keeps using a server already answering on its port. | Use a server already answering on the port, as `--serve` does. A developer's running dev server is used as it is, but two runs of one source in two checkouts on one host share it, and the second records the first's app with nothing failing. |
 | An app reached more than one way | Each way is a source, such as `web` from the checkout and `web-staging` as deployed. A script shows one, so showing its steps at staging means changing its `**Source:**` line. | One source with named ways, and a run option that picks one, so one script runs at any of them, at the cost of a name a caller can pass. It can be added later without changing a file or a run. |
@@ -73,16 +74,18 @@ $ sprintshow sources
 }
 ```
 
-`sprintshow sources` takes no argument or option. It reads the file and prints one JSON
-object, the only thing on its stdout, as `sprintshow surface` does, indented so that a
-person reads it too. Each source carries its name and its surface, which is what a caller
-needs, and then its keys as the file writes them, which is how sprintshow runs it. The
-sources come in the file's order. It checks the file against its rules, and not the
-directories and commands the file names, which a run checks when it uses them.
+`sprintshow sources` takes no argument, and one option, `--config <path>`, which names the
+file to read in place of the working directory's `sprintshow.toml`. It reads the file and
+prints one JSON object, the only thing on its stdout, as `sprintshow surface` does,
+indented so that a person reads it too. Each source carries its name and its surface,
+which is what a caller needs, and then its keys as the file writes them, which is how
+sprintshow runs it. The sources come in the file's order. It checks the file against its
+rules, and not the directories and commands the file names, which a run checks when it
+uses them.
 
-- With no file in the directory, it prints `{"sources": []}`, exits 0, and says on stderr
-  that the directory keeps no `sprintshow.toml`. A repository that configures nothing is
-  an answer, not a failure.
+- With no `--config` and no file in the directory, it prints `{"sources": []}`, exits 0,
+  and says on stderr that the directory keeps no `sprintshow.toml`. A repository that
+  configures nothing is an answer, not a failure.
 - With a file that does not parse, or that breaks one of its rules, it prints nothing on
   stdout and exits 1, with the file's line and the rule on stderr.
 
@@ -115,14 +118,19 @@ $ sprintshow run demos/board.md                 # the walkthrough, demos/board.m
 $ sprintshow run demos/board.md --mode proof -o board-proof.mp4
 $ sprintshow run demos/board.md --screenshots shots --no-video
 $ sprintshow screenshot demos/board.md -o board.png
+$ cd src && sprintshow run ../demos/board.md --config ../sprintshow.toml
 ```
 
 Each brings up the source the script names as the file says, captures it, and ends what it
-started. The caller names the script and where to save. The log names the source, and the
-closing lines and the exit codes, 0, 3 and 1, are today's. A run reads the file only when
-its script names a source and no option names its app, so a script that names none runs
-as it does today, whatever the file holds. The options that name an app are `--base-url`,
-`--serve` and `--serve-dir`, and for a terminal script `--cwd`, where its shell starts.
+started. The caller names the script and where to save. `run`, `screenshot` and `lint`
+take `--config <path>`, as `sources` does, so a caller in a subdirectory names the
+repository's file. The paths the file holds stay relative to the file's directory, and the
+paths a caller passes, such as the script's and the outputs', stay relative to the
+directory it runs in. The log names the source, and the closing lines and the exit codes,
+0, 3 and 1, are today's. A run reads the file only when its script names a source and no
+option names its app, so a script that names none runs as it does today, whatever the file
+holds. The options that name an app are `--base-url`, `--serve` and `--serve-dir`, and for
+a terminal script `--cwd`, where its shell starts.
 
 ### What comes back
 
@@ -206,6 +214,14 @@ sprintshow sources                # what this repository offers, as JSON
 sprintshow run demos/board.md     # the board demo, on the source it names
 ```
 
+A command run in another directory, such as a subdirectory, names the file with
+`--config`. sprintshow looks in no parent directory, and the paths you pass a command
+stay relative to where you run it:
+
+```bash
+cd src && sprintshow run ../demos/board.md --config ../sprintshow.toml
+```
+
 ```toml
 # The website, from this checkout. Its dev server answers on port 5173.
 [source.web]
@@ -256,9 +272,9 @@ keys:
 A page source names one of `serve`, `serve-dir`, `base-url` and `base-url-command`, and
 takes `port` only with `serve` or `serve-dir`. An iOS source names one of `serve`,
 `base-url` and `base-url-command`, and takes no `port`. A terminal source names none of
-them, and only a terminal source takes `shell-wrapper`. Paths are relative to the file's
-directory. sprintshow refuses a file that breaks any of this, or that holds a key or a
-value it does not know, and says which.
+them, and only a terminal source takes `shell-wrapper`. Paths in the file are relative to
+its directory, whichever directory the command runs in. sprintshow refuses a file that
+breaks any of this, or that holds a key or a value it does not know, and says which.
 
 sprintshow runs each command with `sh -c`, in the source's `cwd`:
 
@@ -301,12 +317,15 @@ unless `--port` names another, and uses a server already answering there.
 
 ### Where it is, and what it is
 
-- **`sprintshow.toml`, in the directory sprintshow runs in, and nowhere else.** sprintshow
-  reads no other file for it and looks in no parent directory. Playwright Test finds
+- **`sprintshow.toml`, in the directory sprintshow runs in, or the file `--config`
+  names.** sprintshow looks in no parent directory. Playwright Test finds
   `playwright.config.ts` the same way, in the directory it runs in unless `--config`
-  names another. The paths a run takes, such as its script's, are relative to the same
-  directory, so a caller that runs sprintshow in the repository's root reaches the scripts
-  and the file the same way.
+  names another, and Vite, Cypress, Lighthouse CI and Node's configuration file each take
+  a path too. A caller in the repository's root names nothing, and one that runs
+  elsewhere, as an agent can, names the file. The paths the file holds, a source's
+  default `cwd` among them, are relative to the file's directory, so a file reads the same
+  however it is named. The paths a caller passes, such as its script's, are relative to
+  the directory it runs in, as they are today.
 - **TOML.** A person writes the file and keeps notes in it, which JSON has no comments
   for. A data file runs nothing when it is read, so reading it goes the same way every
   time. Playwright's configuration is a module that can work a base URL out as it loads,
@@ -485,8 +504,8 @@ agent, writes what a person would, and sprintshow reads it the same way.
   text gains `sprintshow sources` and `**Source:**`.
 - **The library** exports what the commands use, as it does for each command: reading the
   file, and a source's type. `runDemo` and `runScreenshot` bring up the script's source as
-  the commands do, reading the file in the working directory, or in a directory the caller
-  names.
+  the commands do, reading the working directory's `sprintshow.toml`, or the file a caller
+  names, as `--config` does.
 
 ## The build
 
@@ -495,17 +514,18 @@ it files, each waiting on the one before, because each changes files the next on
 too. Each adds to the README what it builds, from the section above.
 
 1. **The file and what reads it.** A Sources part reads `sprintshow.toml` with smol-toml
-   and holds it to every rule above. `sprintshow sources` prints it. The parser reads
-   `**Source:**` into a script's list of sources, `sprintshow surface` prints the list,
-   and `sprintshow lint` checks each name and surface against the file. A run of a script
+   and holds it to every rule above, the working directory's or the one `--config` names.
+   `sprintshow sources` prints it. The parser reads `**Source:**` into a script's list of
+   sources, `sprintshow surface` prints the list, and `sprintshow lint` checks each name
+   and surface against the file. `sources` and `lint` take `--config`. A run of a script
    that names a source, with no option that names its app, refuses it and says that
    sources are not run yet, until the next piece lands.
-2. **A run brings up its script's source.** `run` and `screenshot`, and the library's
-   drivers, take a script's source when no option names its app: `serve`, `serve-dir`,
-   `base-url` and `base-url-command` for a page and an iOS app, and `cwd` and
-   `shell-wrapper` for a terminal, with the options winning as the table above says. A
-   page source's `serve` gets its port as `PORT`, the source's `port` or a free one
-   sprintshow picks when the source names none, and checks it before its command runs,
+2. **A run brings up its script's source.** `run` and `screenshot` take `--config`, and
+   they and the library's drivers take a script's source when no option names its app:
+   `serve`, `serve-dir`, `base-url` and `base-url-command` for a page and an iOS app, and
+   `cwd` and `shell-wrapper` for a terminal, with the options winning as the table above
+   says. A page source's `serve` gets its port as `PORT`, the source's `port` or a free
+   one sprintshow picks when the source names none, and checks it before its command runs,
    refusing one that already answers, by the criteria in "The kinds of command". A
    `serve-dir` source's `port` is taken as `--serve-dir` takes `--port`. A page's `serve`
    keeps its command's last lines of output, as an iOS app's does, and fails the run once
@@ -544,6 +564,10 @@ in after either lands resolves each row to say what both changes say.
   the walkthrough, the proof video, a run's screenshots with a video and without one, and
   `sprintshow screenshot`. The iOS source is captured the same way where the iOS tests
   run.
+- **A file named from elsewhere.** In a subdirectory of sprintshow's checkout,
+  `sprintshow sources --config ../sprintshow.toml` lists the samples' sources, and a run
+  given `--config` and a script and output relative to the subdirectory captures its
+  source, whose commands run in the file's directory.
 - **Written from the README alone.** Once the README's section is written, a session given
   only the README and the samples writes `sprintshow.toml` for them. Piece 3 commits what
   that session wrote under `specs/` in a directory named for its own bead, so the effort's
