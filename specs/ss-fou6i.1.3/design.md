@@ -408,17 +408,25 @@ no file or run that exists.
 
 ### A terminal demo's shell
 
-The `shell-wrapper` command wraps the shell, as `env`, `docker run -it <image>` and `nix
-develop --command` wrap a command: each runs the command line it is given, each argument
-as it is given, attached to the terminal. `ssh <host>` does not, because it joins the
-arguments into one line that the remote shell splits again. sprintshow runs `sh -c
-'<shell-wrapper> "$@"'` in the terminal, with the shell's command line as its arguments.
-That line starts with `env`, which sets the settings sprintshow gives every shell
-(shellEnv in src/terminal.ts), such as its marked prompt, no history file, no inputrc and
-the terminal's type, and then runs `bash --noprofile --norc`. So the settings reach bash
-whatever environment the command gives it, `env -i` included, and the record ss-fou6i.1.1
-writes shows the command and the line appended to it. A terminal source that names no
-`shell-wrapper` starts bash as a terminal script does today.
+The `shell-wrapper` command wraps the shell, as `env`, `docker run -it <image>` and
+`nix develop --command` wrap a command: each runs the command line it is given, each
+argument as it is given, attached to the terminal. `ssh <host>` does not, because it joins
+the arguments into one line that the remote shell splits again. sprintshow runs this in
+the terminal, where `<settings>` are the settings it gives every shell (shellEnv in
+src/terminal.ts), such as its marked prompt, no history file, no inputrc and the
+terminal's type:
+
+```sh
+sh -c '<shell-wrapper> "$@"' sprintshow env <settings> bash --noprofile --norc
+```
+
+`sh` takes the first argument after its script, `sprintshow`, as its own name, `$0`, so
+`"$@"` is the shell's command line from `env` on, each argument as it is given. Without
+that name, `sh` would take `env` as `$0`, and the command would get a setting where its
+command line starts. So the settings reach bash whatever environment the command gives it,
+`env -i` included, and the record ss-fou6i.1.1 writes shows the command and the line
+appended to it. A terminal source that names no `shell-wrapper` starts bash as a terminal
+script does today.
 
 `examples/sample-cli` gets such a command, which the sample's source names: it starts the
 shell in the sample's directory with an environment of its own, so a demo of the sample
