@@ -15,7 +15,7 @@
 // Given a screenshot directory, it also saves a PNG of the state each step leaves
 // (screenshot.ts), before it draws the step's caption.
 
-import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import type { Page } from 'playwright';
 
@@ -31,6 +31,37 @@ const BRAND = 'sprintshow · proof';
 /** Where a video capture makes its working directory: `.captures` in `captureRoot`, the working directory by default. */
 export function capturesRoot(captureRoot?: string): string {
   return path.join(captureRoot ?? process.cwd(), '.captures');
+}
+
+/** The `.gitignore` in `.captures`: one rule, which ignores everything there, itself included. */
+const IGNORE_ALL = "# Created by sprintshow, which keeps each video capture's working directory here.\n*\n";
+
+/** What makeCapturesDir adds to a video's name to name a run's working directory: the time the run starts, and six random characters. */
+const RUN_SUFFIX = /-\d+-[A-Za-z0-9]{6}$/;
+
+/**
+ * Make the working directory of one run of the video `outputPath` names, in
+ * `capturesRoot(captureRoot)`, and return its path. It is named for the video, the time
+ * the run starts and six random characters, and made at once under a name no other
+ * directory there has, so it is the run's own even beside a run of the same video that
+ * starts in the same millisecond. A `.captures` with no `.gitignore` is first given one
+ * that ignores everything in it, so a git checkout the run works in shows none of it.
+ */
+export function makeCapturesDir(outputPath: string, captureRoot?: string): string {
+  const root = capturesRoot(captureRoot);
+  mkdirSync(root, { recursive: true });
+  try {
+    writeFileSync(path.join(root, '.gitignore'), IGNORE_ALL, { flag: 'wx' });
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
+  }
+  const slug = outputSlug(path.basename(outputPath, path.extname(outputPath)));
+  return mkdtempSync(path.join(root, `${slug}-${Date.now()}-`));
+}
+
+/** The name of the video whose run a working directory holds: the directory's name, less what makeCapturesDir adds to the video's. */
+export function capturedVideoName(capturesDir: string): string {
+  return path.basename(path.resolve(capturesDir)).replace(RUN_SUFFIX, '');
 }
 
 export interface CaptureProofOptions {
@@ -151,9 +182,7 @@ export async function captureProof(opts: CaptureProofOptions): Promise<CaptureRe
 async function proofVideo(opts: CaptureProofOptions, demo: Demo, start: ViewportSize, frameSize: ViewportSize, shots: StepScreenshots | null, log: (m: string) => void): Promise<CaptureResult> {
   const { page, baseUrl } = opts;
 
-  const slug = outputSlug(path.basename(opts.outputPath, path.extname(opts.outputPath)));
-  const capturesDir = path.join(capturesRoot(opts.captureRoot), `${slug}-${Date.now()}`);
-  mkdirSync(capturesDir, { recursive: true });
+  const capturesDir = makeCapturesDir(opts.outputPath, opts.captureRoot);
   mkdirSync(path.dirname(path.resolve(opts.outputPath)), { recursive: true });
 
   await page.setViewportSize(start).catch(() => {});
