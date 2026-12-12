@@ -192,8 +192,9 @@ What a user runs, and the domains each draws on:
   surface's actions and assertions.
 - Every kind of app is named the same ways: `--base-url` for one already running and
   `--serve` for the command that brings one up, or a source of the repository's file.
-  Options given on a run win over the file. `--port` names the loopback port of each
-  server a run starts, whatever the kind of app.
+  Options given on a run win over the file. A source that brings its app up uses no
+  server it did not start. `--port` names the loopback port of each server a run starts,
+  whatever the kind of app.
 - sprintshow reads one configuration file of the repository's and runs what it names. It
   looks in the repository for nothing else, and the file limits nothing.
 - A script names the source it shows. A run brings up one source.
