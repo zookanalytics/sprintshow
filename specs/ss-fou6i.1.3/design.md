@@ -16,7 +16,7 @@ costs something either way.
 |---|---|---|
 | The word for what the file lists | **source**, as in `sprintshow sources` and `**Source:** web`. A newcomer can read it as source code. | **capture path**. In sprintshow a path is where a file is, so it reads as where a capture is saved, beside `-o`, `--screenshots` and `.captures/`. |
 | Where the file is | `sprintshow.toml` in the directory sprintshow runs in, or the file `--config <path>` names, and nowhere else. A caller that runs sprintshow in a subdirectory passes `--config`, and the paths it passes stay relative to where it runs. | A search upward for the file, which finds it from any subdirectory with no option, and finds a different file from different directories. |
-| The file's format | TOML, which allows comments. Reading it adds one small dependency. | JSON, which needs no dependency and allows no comments. |
+| The file's format | TOML. The file's values are shell commands, which a TOML literal string, `'...'`, holds as written, with no quote escaped, and its shape is flat named tables, `[source.<name>]`. Few npm tools read TOML. Node reads no TOML itself, so reading it adds one small dependency, smol-toml. | JSON with comments, the format most npm tools with a static file use. Node reads no JSON with comments itself either, so it adds a parser too, and each quote in a command is escaped, as in `"env -i PATH=\"$PATH\""`. Or JSON, which needs no dependency and allows no comments. |
 | Its keys | The run's own option names, `serve`, `port`, `serve-dir`, `base-url` and `cwd`, with `surface`, `base-url-command` and `shell-wrapper` added. A reader who knows Playwright's `webServer` meets other names. | Playwright's names, such as `command` and `url`, so that a source and a run's options name one thing two ways. |
 | A page source's `serve` | It always starts its own app, on a free port it gets as `PORT` unless the source names one, and sprintshow refuses a port that already answers. A command that binds a fixed port names it in `port`, and an app already running, such as a developer's dev server, is named with `base-url`. `--serve` keeps using a server already answering on its port. | Use a server already answering on the port, as `--serve` does. A developer's running dev server is used as it is, but two runs of one source in two checkouts on one host share it, and the second records the first's app with nothing failing. |
 | An app reached more than one way | Each way is a source, such as `web` from the checkout and `web-staging` as deployed. A script shows one, so showing its steps at staging means changing its `**Source:**` line. | One source with named ways, and a run option that picks one, so one script runs at any of them, at the cost of a name a caller can pass. It can be added later without changing a file or a run. |
@@ -339,11 +339,15 @@ reads, and changes nothing for a run that reads none.
   however it is named. The paths a caller passes, such as its script's, are relative to
   the directory it runs in, as they are today.
 - **TOML.** A person writes the file and keeps notes in it, which JSON has no comments
-  for. A data file runs nothing when it is read, so reading it goes the same way every
-  time. Playwright's configuration is a module that can work a base URL out as it loads,
-  and this file cannot, so an address only a command knows comes from
-  `base-url-command`. Node reads no TOML itself, and the parser is smol-toml, which has no
-  dependencies of its own and is BSD-3-Clause licensed.
+  for. The file's values are shell commands, which a TOML literal string holds as
+  written, as in `shell-wrapper = 'env -i PATH="$PATH" HOME=/tmp/demo'`, and its shape is
+  flat named tables, one `[source.<name>]` for each source. JSON with comments, the format
+  most npm tools with a static file use, keeps notes too, but escapes each quote in a
+  command and nests each source in an object. Node reads neither format itself. A data
+  file runs nothing when it is read, so reading it goes the same way every time.
+  Playwright's configuration is a module that can work a base URL out as it loads, and
+  this file cannot, so an address only a command knows comes from `base-url-command`. The
+  parser is smol-toml, which has no dependencies of its own and is BSD-3-Clause licensed.
 - **A visible name.** Not `.sprintshow.toml`, so a person who opens the repository sees it.
 
 ### A source is a run's options under a name
