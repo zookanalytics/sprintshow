@@ -130,7 +130,12 @@ directory it runs in. The log names the source, and the closing lines and the ex
 0, 3 and 1, are today's. A run reads the file only when its script names a source and no
 option names its app, so a script that names none runs as it does today, whatever the file
 holds. The options that name an app are `--base-url`, `--serve` and `--serve-dir`, and for
-a terminal script `--cwd`, where its shell starts.
+a terminal script `--cwd`, where its shell starts. When one of them replaces the source a
+script names, the log says so, naming the source and the option, as in
+`source: web is not used: --base-url names the app, and the file is not read`. When
+`--port` or `--cwd` takes the place of one of a source's keys, the log names the option
+beside the source. So a reader of the log knows when a capture did not go as the script's
+`**Source:**` line says.
 
 ### What comes back
 
@@ -306,10 +311,11 @@ sprintshow runs each command with `sh -c`, in the source's `cwd`:
 
 A run's options still name an app themselves, and win over the file. Given `--base-url`,
 `--serve` or `--serve-dir`, or `--cwd` for a terminal script, a run reads no file and goes
-as it does today. Otherwise `--cwd` and `--port` take the place of the source's `cwd` and
-`port`, and a port `--port` names is refused when something already answers on it, as
-the source's own would be. `--serve` keeps what it does today: it waits on port 5173
-unless `--port` names another, and uses a server already answering there.
+as it does today, and its log says which option replaced the script's source. Otherwise
+`--cwd` and `--port` take the place of the source's `cwd` and `port`, as the log says, and
+a port `--port` names is refused when something already answers on it, as the source's own
+would be. `--serve` keeps what it does today: it waits on port 5173 unless `--port` names
+another, and uses a server already answering there.
 
 ---
 
@@ -467,7 +473,9 @@ passing fewer options, in its own time. The file is not a sandbox, so a caller c
 point a run anywhere. Today a terminal script's run is placed by `--cwd` alone, where its
 shell starts, so `--cwd` keeps that run as it is, with no `shell-wrapper`, as `--serve`
 keeps a page's. For a page or an iOS app, `--cwd` names no app by itself, so it sets where
-the source's commands run.
+the source's commands run. Wherever an option replaces a script's source, or one of the
+source's keys, the run's log names the source and the option, so the script's
+`**Source:**` line is never the only account of what a capture shows.
 
 `--serve-dir` names no command: sprintshow's own server serves the directory. The file
 keeps it as the `serve-dir` key, for a static app with no server of its own, such as
@@ -524,7 +532,8 @@ too. Each adds to the README what it builds, from the section above.
    they and the library's drivers take a script's source when no option names its app:
    `serve`, `serve-dir`, `base-url` and `base-url-command` for a page and an iOS app, and
    `cwd` and `shell-wrapper` for a terminal, with the options winning as the table above
-   says. A page source's `serve` gets its port as `PORT`, the source's `port` or a free
+   says, and the log naming the source and each option that replaces it or one of its
+   keys. A page source's `serve` gets its port as `PORT`, the source's `port` or a free
    one sprintshow picks when the source names none, and checks it before its command runs,
    refusing one that already answers, by the criteria in "The kinds of command". A
    `serve-dir` source's `port` is taken as `--serve-dir` takes `--port`. A page's `serve`
@@ -586,11 +595,12 @@ in after either lands resolves each row to say what both changes say.
   `port` and binds `$PORT`, each serving a page of its own, a run of the same script
   starts in each before the other ends, and each records its own page.
 - **Every case and every option.** Each case in "When something is missing or fails" and
-  each row of "Today's options beside the file" has a test. `--serve` is tested with a
-  server already answering on its port, which it uses as today, and `--port` beside a page
-  source with a port that answers, which is refused. A `base-url-command` is tested
-  with a command that prints a local server's address, and the commands the tests name
-  are real commands that a test runs.
+  each row of "Today's options beside the file" has a test, which checks the log line that
+  names the source and the option for a script that names a source. `--serve` is tested
+  with a server already answering on its port, which it uses as today, and `--port` beside
+  a page source with a port that answers, which is refused. A `base-url-command` is tested
+  with a command that prints a local server's address, and the commands the tests name are
+  real commands that a test runs.
 
 ## Designs weighed against this one
 
