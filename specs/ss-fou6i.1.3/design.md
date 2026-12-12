@@ -144,7 +144,7 @@ the file where they apply.
 | The script names more than one source | Before anything starts: a demo of more than one source is not built yet. |
 | Something already answers on the port a page source's `serve` is to use | Before its command runs. It names the source and the port, and says that an app already running is named with `base-url`. |
 | A page or iOS app script names no source, and no option names its app | As today's `no server`, and the message also says how to name a source. |
-| A `serve` command exits other than 0, or does not come up in its time | Once it fails. It names the command, what sprintshow waited for, and the command's last lines of output, and it stops what the command started. |
+| A `serve` command exits other than 0, or does not come up in its time | Once it fails. It names the command, what sprintshow waited for, and the command's last lines of output, and it stops what the command started. On a port sprintshow picked, it also says that the command binds the port in `PORT`. |
 | A `base-url-command` exits other than 0, prints no address on its last line, or runs past its time | Once it fails, with what the command printed. |
 | A `shell` command ends, or shows no prompt in its time | Once it fails, with what the terminal showed. |
 
@@ -244,7 +244,7 @@ keys:
 |---|---|
 | `surface` | `page`, `terminal` or `ios`: the surface a script that shows this source drives (see [Ask which surface a script drives](#ask-which-surface-a-script-drives)). Every source names one. |
 | `serve` | A command that brings the app up, as `--serve` takes it. |
-| `port` | The port a page's `serve` command binds, as `--port` names it: 5173 unless given. |
+| `port` | The port a page's `serve` command binds, as `--port` names it. Without it, sprintshow picks a free port for each run. |
 | `serve-dir` | A directory of static files that sprintshow serves itself, as `--serve-dir` takes it. |
 | `base-url` | Where the app already runs, as `--base-url` takes it. |
 | `base-url-command` | A command that prints where the app already runs. |
@@ -260,11 +260,15 @@ and says which.
 
 sprintshow runs each command with `sh -c`, in the source's `cwd`:
 
-- A page's `serve` brings the app up on its `port` and keeps running until sprintshow
-  stops it, with SIGTERM to its process group, when the run ends. sprintshow refuses to
-  run the command when something already answers on that port, so a run shows only the
-  app its own command started, and an app already running is named with `base-url`. The
-  app is up once its `port` answers, within 30 seconds.
+- A page's `serve` brings the app up on its port and keeps running until sprintshow
+  stops it, with SIGTERM to its process group, when the run ends. The command gets the
+  port as `PORT` in its environment: the source's `port`, or a free port sprintshow picks
+  for each run when the source names none, so that two runs never share an app. Without
+  `port`, the command binds `$PORT`, as in `serve = "npm run dev -- --port $PORT"`, and
+  the run's address is `http://localhost:<port>` either way. sprintshow refuses to run the
+  command when something already answers on the port, so a run shows only the app its own
+  command started, and an app already running is named with `base-url`. The app is up
+  once its port answers, within 30 seconds.
 - An iOS app's `serve` brings the app up, prints its simulator URL, and keeps running
   until sprintshow stops it, with SIGTERM to its process group, when the run ends. It is
   up once it prints the URL, within ten minutes (see [iOS app demos](#ios-app-demos)).
@@ -340,7 +344,7 @@ contract a repository has to meet, so there are no more of them than these jobs.
 
 | Command | What it must do | What sprintshow waits for, and how long | Its environment | How it ends |
 |---|---|---|---|---|
-| A page's `serve` | Bring the app up on `port`, and keep running. | `port` answering, 30 seconds, as for `--serve`. Before the command runs, sprintshow refuses a `port` that already answers. | sprintshow's, as for `--serve`. | SIGTERM to its process group when the run ends. |
+| A page's `serve` | Bring the app up on the port in `PORT`, the source's `port` or a free one, and keep running. | The port answering, 30 seconds, as for `--serve`. Before the command runs, sprintshow refuses a port that already answers. | sprintshow's, as for `--serve`, with `PORT` set to the port. | SIGTERM to its process group when the run ends. |
 | An iOS app's `serve` | Bring the app up, print its simulator URL on a line of its standard output, and keep running. | The URL, ten minutes, as for `--serve`. | sprintshow's less the keys sprintshow holds, as for `--serve`. | SIGTERM to its process group, and SIGKILL to what is left of it after a minute. |
 | `base-url-command` | Print the app's address on the last line of its standard output, once the app answers there, and exit 0. | Its exit, ten minutes. | sprintshow's less the keys sprintshow holds. | It exits. Past its time, it is stopped as an iOS app's `serve` is. |
 | `shell` | Run the command line appended to it, each argument as it is given, attached to the terminal. | The shell's first prompt, ten minutes. | The shell's today (shellEnv in src/terminal.ts): sprintshow's, less the keys only sprintshow uses and the variables that describe another terminal or would change the prompt. | sprintshow hangs up the terminal and ends the processes in its session, as it ends a shell today. The command ends what it started outside them. |
@@ -434,8 +438,9 @@ agent, writes what a person would, and sprintshow reads it the same way.
 - **docs/architecture.md** changes in this pull request to the architecture as designed:
   the repository's file in Context, a Sources domain that reads it, App origin and Terminal
   session taking what a source names, `sprintshow sources` among the verticals, one reading
-  of the file as a cross-cutting rule, the decisions on how an app is named and what
-  sprintshow reads, and a Debt entry for the file not being built.
+  of the file as a cross-cutting rule, a source's free port among what a capture keeps its
+  own, the decisions on how an app is named and what sprintshow reads, and a Debt entry
+  for the file not being built.
 - **docs/product-goals.md** stays true as it stands. Its goal "sprintshow is told where to
   go" is what this builds.
 - **The README's other sections**, each edited by the piece that changes what it says: the
@@ -464,8 +469,9 @@ too. Each adds to the README what it builds, from the section above.
    drivers, take a script's source when no option names its app: `serve`, `serve-dir`,
    `base-url` and `base-url-command` for a page and an iOS app, and `cwd` and `shell` for
    a terminal, with the options winning as the table above says. A page source's `serve`
-   checks its port before its command runs, and refuses one that already answers. A
-   page's `serve` keeps its command's last lines of output, as an iOS app's does, and fails the run once the
+   gets its port as `PORT`, the source's `port` or a free one sprintshow picks when the
+   source names none, and checks it before its command runs, refusing one that already
+   answers. A page's `serve` keeps its command's last lines of output, as an iOS app's does, and fails the run once the
    command exits other than 0, so that its failure says why. `--serve` does the same,
    since the two are one path. A command that exits 0 before its port answers, such as
    one that starts the app in the background, is waited on as today, so a caller of
@@ -510,6 +516,9 @@ in after either lands resolves each row to say what both changes say.
 - **A source starts its own app.** With a server already answering on a page source's
   `port`, a run of a script that names the source refuses before its command runs: a
   `serve` command that writes a file when it starts has written none.
+- **Two runs of one source.** In two copies of a repository whose page source names no
+  `port` and binds `$PORT`, each serving a page of its own, a run of the same script
+  starts in each before the other ends, and each records its own page.
 - **Every case and every option.** Each case in "When something is missing or fails" and
   each row of "Today's options beside the file" has a test. A `base-url-command` is tested
   with a command that prints a local server's address, and the commands the tests name

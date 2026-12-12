@@ -163,9 +163,9 @@ What a user runs, and the domains each draws on:
   under, with every job they run, and stops the Appium server it started. It leaves an
   iOS app's device as it was given: the runner app removed, and its appearance and status
   bar put back.
-- **Captures share a host.** A run's static-server port, its Appium server's ports, its
-  working directory under `.captures/` and its temporary files are its own, so captures
-  run side by side.
+- **Captures share a host.** A run's static-server port, the port a source's command
+  gets when the source names none, its Appium server's ports, its working directory under
+  `.captures/` and its temporary files are its own, so captures run side by side.
 - **Binaries are provisioned.** A binary the engine needs, such as Chromium, ffmpeg or
   WebDriverAgent's runner app, comes from a named command (the npm script
   `provision:browser`, and `sprintshow provision ffmpeg` and `sprintshow provision
