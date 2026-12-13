@@ -43,15 +43,15 @@
 import { mkdirSync, writeFileSync, rmSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { chromium, type Browser, type BrowserContextOptions, type Page } from 'playwright';
+import { type Browser, type BrowserContextOptions, type Page } from 'playwright';
 
-import { outputSlug, type Demo, type DemoStep, type ViewportSize } from './demo-script.ts';
+import type { Demo, DemoStep, ViewportSize } from './demo-script.ts';
 import { loadDemo } from './script-file.ts';
 import { requireFfmpeg, run, probeDuration, buildNarration, mixMusicBed, muxOrCopy } from './ffmpeg.ts';
-import { installPointer, runStep, connectSurface, chromiumLaunchArgs, contextOptions, videoFrame, type Surface } from './browser.ts';
+import { installPointer, runStep, connectSurface, contextOptions, launchChromium, videoFrame, type Surface } from './browser.ts';
 import { keepCaption, markFrame, removeMarker, coverInnerHtml, scrutinyInnerHtml, showCardOverlay, CAPTION_BAR, CARD } from './overlay.ts';
 import { stepScreenshots, type StepScreenshots } from './screenshot.ts';
-import { capturesRoot, type CaptureResult } from './capture.ts';
+import { capturesRoot, makeCapturesDir, type CaptureResult } from './capture.ts';
 import { drawnLines } from './terminal.ts';
 import { dropTextRecord, laidOutLines, saveTextBeside, videoText } from './capture-text.ts';
 
@@ -289,9 +289,7 @@ export async function captureWalkthrough(opts: CaptureWalkthroughOptions): Promi
 }
 
 async function walkthroughVideo(opts: CaptureWalkthroughOptions, demo: Demo, device: BrowserContextOptions, frameSize: ViewportSize, shots: StepScreenshots | null, log: (m: string) => void): Promise<CaptureResult> {
-  const slug = outputSlug(path.basename(opts.outputPath, path.extname(opts.outputPath)));
-  const capturesDir = path.join(capturesRoot(opts.captureRoot), `${slug}-${Date.now()}`);
-  mkdirSync(capturesDir, { recursive: true });
+  const capturesDir = makeCapturesDir(opts.outputPath, opts.captureRoot);
   mkdirSync(path.dirname(path.resolve(opts.outputPath)), { recursive: true });
 
   const recorded = { ...device, recordVideo: { dir: capturesDir, size: frameSize } };
@@ -382,7 +380,7 @@ async function walkthroughVideo(opts: CaptureWalkthroughOptions, demo: Demo, dev
 /** Hand `use` the browser `opts` gives, and leave it open, or else launch one for `use` and close it once `use` settles. */
 async function withBrowser<T>(opts: Pick<CaptureWalkthroughOptions, 'browser' | 'headed'>, use: (browser: Browser) => Promise<T>): Promise<T> {
   if (opts.browser) return use(opts.browser);
-  const browser = await chromium.launch({ headless: !opts.headed, args: chromiumLaunchArgs() });
+  const browser = await launchChromium(opts.headed);
   try {
     return await use(browser);
   } finally {

@@ -7,7 +7,7 @@
 
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -44,6 +44,14 @@ export async function launchBrowser(args: string[] = []): Promise<{ browser: Bro
 export function scratchDir(): { dir: string; cleanup(): void } {
   const dir = mkdtempSync(path.join(tmpdir(), 'sprintshow-test-'));
   return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+/** The working directories in `root`'s `.captures`, one for each video run that has one there, such as a run that kept it. */
+export function runDirs(root: string): string[] {
+  const captures = path.join(root, '.captures');
+  return readdirSync(captures, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => path.join(captures, entry.name));
 }
 
 /** Write each `files` entry (relative path to contents) under `dir`. */

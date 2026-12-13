@@ -12,7 +12,7 @@
 // them with the screenshots' own driver (captureScreenshots).
 
 import path from 'node:path';
-import { chromium, type BrowserContextOptions, type Page } from 'playwright';
+import { type BrowserContextOptions, type Page } from 'playwright';
 
 import { outputSlug, surfaceOf, type Demo } from './demo-script.ts';
 import { loadDemo } from './script-file.ts';
@@ -20,7 +20,7 @@ import { ensureServer, ensureIosApp, type ServeOptions, type ServerHandle } from
 import { captureProof, capturesRoot, type CaptureResult } from './capture.ts';
 import { captureWalkthrough } from './walkthrough.ts';
 import { captureScreenshot, captureScreenshots, checkScreenshotDir, checkViewportScale, AREA_CONFLICT, IOS_AREA, TERMINAL_SELECTOR, type CaptureScreenshotOptions, type ScreenshotResult } from './screenshot.ts';
-import { chromiumLaunchArgs, contextOptions, lastViewport } from './browser.ts';
+import { contextOptions, lastViewport, launchChromium } from './browser.ts';
 import { shellDir } from './terminal.ts';
 
 export type CaptureMode = 'proof' | 'walkthrough';
@@ -35,6 +35,8 @@ export interface RunDemoOptions extends ServeOptions {
   noNarrate?: boolean;
   musicPath?: string | null;
   keep?: boolean;
+  /** Where the `.captures/<run>/` working dir is created (default: cwd). */
+  captureRoot?: string;
   /** Launch the browser headed (walkthrough only). */
   headed?: boolean;
   /**
@@ -61,6 +63,7 @@ const VIDEO_OPTIONS: [keyof RunDemoOptions, string][] = [
   ['musicPath', '--music'],
   ['noNarrate', '--no-narrate'],
   ['keep', '--keep'],
+  ['captureRoot', '--capture-root'],
   ['headed', '--headed'],
 ];
 
@@ -102,7 +105,7 @@ async function serverFor(demo: Demo, opts: ServeOptions): Promise<ServerHandle> 
 
 /** Launch a headless Chromium, hand `use` a new page made with `pageOpts`, and close the browser once `use` settles. */
 async function withHeadlessPage<T>(pageOpts: BrowserContextOptions, use: (page: Page) => Promise<T>): Promise<T> {
-  const browser = await chromium.launch({ headless: true, args: chromiumLaunchArgs() });
+  const browser = await launchChromium();
   try {
     return await use(await browser.newPage(pageOpts));
   } finally {
@@ -129,7 +132,7 @@ export async function runDemo(opts: RunDemoOptions): Promise<RunResult> {
   // throws here, and so does a screenshot directory the driver would refuse. Only the
   // driver makes the directory, so a run that stops before it leaves none behind.
   const device = contextOptions(demo);
-  if (opts.screenshotDir) checkScreenshotDir(opts.screenshotDir, opts.noVideo ? [] : [outputPath, capturesRoot()]);
+  if (opts.screenshotDir) checkScreenshotDir(opts.screenshotDir, opts.noVideo ? [] : [outputPath, capturesRoot(opts.captureRoot)]);
 
   const server = await serverFor(demo, opts);
   try {
@@ -150,6 +153,7 @@ export async function runDemo(opts: RunDemoOptions): Promise<RunResult> {
         noNarrate: opts.noNarrate,
         musicPath: opts.musicPath,
         keep: opts.keep,
+        captureRoot: opts.captureRoot,
         headed: opts.headed,
         screenshotDir: opts.screenshotDir,
         log,
@@ -167,6 +171,7 @@ export async function runDemo(opts: RunDemoOptions): Promise<RunResult> {
         noNarrate: opts.noNarrate,
         musicPath: opts.musicPath,
         keep: opts.keep,
+        captureRoot: opts.captureRoot,
         screenshotDir: opts.screenshotDir,
         log,
       }),

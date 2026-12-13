@@ -38,6 +38,10 @@ browser, `sprintshow` adds the produced-video layer: a demo-script DSL and linte
 on-screen step captions, an optional TTS voiceover, and ffmpeg assembly into an MP4.
 
 ```bash
+# copy the bundled samples into this directory: the demo scripts into demos/, and the
+# apps they drive into examples/
+npx @zookanalytics/sprintshow samples
+
 # produce a narrated, captioned mp4 from the bundled sample, with no app of your own
 npx @zookanalytics/sprintshow run demos/sample.md --serve-dir examples/sample-app
 
@@ -50,6 +54,11 @@ npx @zookanalytics/sprintshow run demos/ios.md --serve "node examples/sample-ios
 # a PNG of each step beside the video, or alone with --no-video
 npx @zookanalytics/sprintshow run demos/sample.md --serve-dir examples/sample-app --screenshots shots
 ```
+
+Run them in a directory that holds no `demos/` or `examples/` of its own, which `samples`
+refuses to write over. A run that finds no Chromium build, or for a video no ffmpeg, stops
+and prints the command that fetches it. Each lands in the user's cache, where later runs
+find it (see [Install](#install)).
 
 ## What it does
 
@@ -90,15 +99,24 @@ npm install -D @zookanalytics/sprintshow
 Prerequisites, fetched on demand rather than assumed:
 
 - **Node ≥ 22.18** — runs the engine, and the tests via native type stripping.
-- **A Chromium build** — `npx playwright install chromium-headless-shell` (add
-  `--with-deps` on a bare host). The engine prints this exact command if the browser is
-  missing. A host-provided browser is used when present.
-- **ffmpeg**, for video (a screenshot runs without it) — a host `ffmpeg` on `PATH` (set
-  `FFMPEG_BIN` to point at one) is used when present. Otherwise `ffmpeg-static` provides
-  it, but npm ≥ 12 blocks its install script, so fetch the binary once with
-  `npx @zookanalytics/sprintshow provision ffmpeg`. The engine prints this command if the
-  binary is missing. A checkout of sprintshow fetches it for its own tests with
-  `npm run provision:ffmpeg`.
+- **A Chromium build** — the headless shell that the engine's Playwright looks for. A
+  run that finds none prints the command that fetches it, naming that Playwright's
+  version: `npx playwright@<version> install chromium-headless-shell` (add `--with-deps`
+  on a bare host), or `chromium` in place of `chromium-headless-shell` for `--headed`.
+  Without the version, npx fetches the newest Playwright where none is installed, and its
+  build can differ from the one the engine looks for. Playwright keeps its builds in the
+  user's cache, or in the directory `PLAYWRIGHT_BROWSERS_PATH` names, and uses one already
+  there.
+- **ffmpeg**, for video (a screenshot runs without it) — a host ffmpeg is used when
+  `FFMPEG_BIN` names it, by its path, or as `ffmpeg` for the one on `PATH`. Otherwise
+  `ffmpeg-static` provides it, but npm ≥ 12 blocks its install script, so fetch the binary
+  once with `npx @zookanalytics/sprintshow provision ffmpeg`. It goes into the user's
+  cache, such as `~/.cache/sprintshow` on Linux or `~/Library/Caches/sprintshow` on macOS,
+  where every copy of the package finds it: a project's install, and each copy npx
+  installs, one for each way it is given the package, with a version or without. A run
+  that finds no binary prints this command, naming the version that ran:
+  `npx @zookanalytics/sprintshow@<version> provision ffmpeg`. A checkout of sprintshow
+  fetches it for its own tests with `npm run provision:ffmpeg`.
 - **bash on `PATH`**, for a terminal demo. Its pty comes from `@lydell/node-pty`, which
   installs a prebuilt binary for macOS or Linux (x64 or arm64) with nothing to build or
   allow.
@@ -107,7 +125,8 @@ Prerequisites, fetched on demand rather than assumed:
   iOS app does not carry them. `npx @zookanalytics/sprintshow provision appium` installs
   them once into the user's cache, at the versions sprintshow pins, and builds the runner
   app the driver installs on the device, WebDriverAgent, with the host's Xcode. A run that
-  finds either missing prints this command.
+  finds either missing prints this command, naming the version that ran, so it installs
+  the versions that version pins.
 
 ## Run a demo
 
@@ -137,6 +156,15 @@ The MP4 lands at `demos/<script-name>.mp4` by default (`-o` to override). Useful
 the `.captures/<run>/` working dir), `--headed`, and `--screenshots <dir>` (a PNG of each
 step, [below](#screenshots-of-each-step)).
 
+A run that makes a video works in a directory of its own, `.captures/<run>/` in the
+directory the command runs in, which holds the run's frames or its recording. A run whose
+proofs all hold removes it once the video is made, unless `--keep` keeps it, and a run
+that keeps it names it in its last line. When `.captures/` has no `.gitignore`, sprintshow
+writes one that ignores everything there, so `git status` shows no run and `git add` stages
+none, and a repository needs no rule of its own for them. A `.gitignore` already in
+`.captures/` stays as it is, and its rules decide what git shows of the runs.
+`--capture-root <dir>` makes `.captures/` in `<dir>` instead.
+
 **Narration is optional.** With `OPENAI_API_KEY` set, each step is voiced (`tts-1`/`nova`;
 override with `DEMO_TTS_MODEL` / `DEMO_TTS_VOICE`) and mixed in. Without a key — or on any
 synthesis failure — the video is **silent and captioned**. Narration is best-effort and
@@ -149,7 +177,7 @@ video. The directory must be new or empty, and must not hold the video or the ru
 `.captures/` working directory, so once the run is done it holds that run's screenshots
 and nothing else. `--no-video` makes no video, so the run returns the
 screenshots alone. It takes none of the video's options: `-o`, `--mode`, `--music`,
-`--no-narrate`, `--keep` and `--headed` are refused with it.
+`--no-narrate`, `--keep`, `--capture-root` and `--headed` are refused with it.
 
 ```bash
 # the walkthrough, and a PNG of each step
