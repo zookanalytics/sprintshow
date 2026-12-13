@@ -158,11 +158,14 @@ What a user runs, and the domains each draws on:
   key, stays out of a terminal script's shell. No key the engine holds reaches a tool it
   starts for an iOS app: Appium and all it starts, `xcrun`, `xcodebuild`, or the app's
   start command, nor a command that prints an app's address.
-- **A capture ends what it started.** It stops the dev server or start command it
-  spawned, closes the browser it launched, ends the shell, and the command it runs
-  under, with every job they run, and stops the Appium server it started. It leaves an
-  iOS app's device as it was given: the runner app removed, and its appearance and status
-  bar put back.
+- **A capture ends what it started.** It stops each command it spawned, such as a dev
+  server, an iOS app's start command or a command that prints an app's address, closes
+  the browser it launched, ends the shell, and the command it runs under, with every job
+  they run, and stops the Appium server it started. It waits until each command and the
+  shell have exited. A process it cannot end is named, the outputs are kept, and the exit
+  code says so ([exit codes](../README.md#exit-codes)). It ends nothing it did not start,
+  such as an app already running. It leaves an iOS app's device as it was given: the
+  runner app removed, and its appearance and status bar put back.
 - **Captures share a host.** A run's static-server port, the port a source's command
   gets when the source names none, its Appium server's ports, its working directory under
   `.captures/` and its temporary files are its own, so captures run side by side.
@@ -223,6 +226,11 @@ What a user runs, and the domains each draws on:
   a device keeps the runner app, appearance and status bar the run gave it. A reader
   stopping a capture by hand must put these back. ss-8luwt carries the teardown on a
   signal.
+- A capture does not confirm that everything it started has exited, against **A capture
+  ends what it started**: it signals a dev server and goes on, does not check that an iOS
+  app's start command ended once killed, and only logs a shell it could not end, so a
+  process can outlive a run whose exit code says nothing of it. ss-fou6i.1.4 builds the
+  wait and the report.
 - Nothing reads `sprintshow.toml` yet. Sources, `sprintshow sources`, a script's
   `**Source:**` line and a terminal source's shell command are designed and not built, so
   a run names its app with options alone. ss-fou6i.1.4 builds them.

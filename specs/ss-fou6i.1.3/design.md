@@ -1,6 +1,6 @@
 ---
 name: Running a repository's demos from its configuration file, the design of ss-fou6i.1.3
-description: The calling surface sprintshow gives a caller in a repository that keeps a sprintshow.toml, and the file behind it. How a caller asks what the repository offers and runs a demo that names nothing but the script and where to save it, what it gets when something is missing or fails, the word "source" for what the file lists, the file's name, place and keys, the kinds of command it names and their contracts, a terminal demo's shell under a command, today's options beside the file, the README section that documents it, and the build's breakdown. It opens with what the operator approves.
+description: The calling surface sprintshow gives a caller in a repository that keeps a sprintshow.toml, and the file behind it. How a caller asks what the repository offers and runs a demo that names nothing but the script and where to save it, what it gets when something is missing or fails, the word "source" for what the file lists, the file's name, place and keys, the kinds of command it names and their contracts, how a run ends each process it started and reports one it cannot end, a terminal demo's shell under a command, today's options beside the file, the README section that documents it, and the build's breakdown. It opens with what the operator approves.
 ---
 
 # Running a repository's demos from its configuration file
@@ -22,6 +22,8 @@ costs something either way.
 | An app reached more than one way | Each way is a source, such as `web` from the checkout and `web-staging` as deployed. A script shows one, so showing its steps at staging means changing its `**Source:**` line. | One source with named ways, and a run option that picks one, so one script runs at any of them, at the cost of a name a caller can pass. It can be added later without changing a file or a run. |
 | A terminal demo's shell | The file's `shell-wrapper` names a command that sprintshow appends the shell to, as `env`, `docker run` and `nix develop --command` take a command. The repository's command must run what it is given. The key is not named `shell`, which names the shell program itself in other tools, so `shell = "zsh"` would read as right and fail. | A command that is the shell itself, under a key named `shell`. sprintshow could set its prompt only by typing into it, and could not know that it is bash. |
 | What the file does not say | A key, a value or a surface sprintshow does not know is refused, and the message names it, so no run goes other than the file says. A file that uses a newer sprintshow's key fails on an older one until the repository updates the package. | Ignored with a warning, so a misspelled key leaves a run doing what the file does not say. |
+| How a run ends a command it started | SIGTERM to the command's process group, a wait of up to a minute for the group to empty, the time an iOS app's start command has today, and then SIGKILL to what is left. A command that exits on SIGTERM costs no wait, and one that ignores it holds the run's end for the minute, after the outputs are saved. | SIGTERM alone, as a page's `--serve` gets today, and the run ends at once. A server that ignores SIGTERM outlives the run, and nothing says so. |
+| A process a run cannot end | A process the run started that SIGKILL has not ended 30 seconds later is named after the closing lines. The outputs are kept, and the run exits 4, a code of its own, whether or not a step's proof failed, so 1 still means that no output is saved and 3 that a step's proof failed. A caller that knows only today's codes reads 4 as a failure it does not know. | Exit 1 with the outputs kept. The README says 1 means no output is saved, so a caller that reads it that way passes over a capture it could use. |
 
 ## The rulings this design follows
 
@@ -125,16 +127,18 @@ $ cd src && sprintshow run ../demos/board.md --config ../sprintshow.toml
 ```
 
 Each brings up the source the script names as the file says, captures it, and ends what it
-started. The caller names the script and where to save. `run`, `screenshot` and `lint`
-take `--config <path>`, as `sources` does, so a caller in a subdirectory names the
-repository's file. The paths the file holds stay relative to the file's directory, and the
-paths a caller passes, such as the script's and the outputs', stay relative to the
-directory it runs in. The log names the source, and the closing lines and the exit codes,
-0, 3 and 1, are today's. A run reads the file only when its script names a source and no
-option names its app, so a script that names none runs as it does today, whatever the file
-holds. The options that name an app are `--base-url`, `--serve` and `--serve-dir`, and for
-a terminal script `--cwd`, where its shell starts. When one of them replaces the source a
-script names, the log says so, naming the source and the option, as in
+started, waiting until it has exited (Ending what a run started, below). The caller names
+the script and where to save. `run`, `screenshot` and `lint` take `--config <path>`, as
+`sources` does, so a caller in a subdirectory names the repository's file. The paths the
+file holds stay relative to the file's directory, and the paths a caller passes, such as
+the script's and the outputs', stay relative to the directory it runs in. The log names the
+source. The closing lines and the exit codes 0, 3 and 1 are today's, and a run that saved
+its outputs but could not end a process it started exits 4. A run reads the file only when
+its script names a source and no option names its app, so a script that names none runs as
+it does today, whatever the file holds. The options that name an app are `--base-url`,
+`--serve` and `--serve-dir`, and for a terminal script `--cwd`, where its shell starts.
+When one of them replaces the source a script names, the log says so, naming the source and
+the option, as in
 `source: web is not used: --base-url names the app, and the file is not read`. When
 `--port` or `--cwd` takes the place of one of a source's keys, the log names the option
 beside the source. So a reader of the log knows when a capture did not go as the script's
@@ -164,14 +168,17 @@ the file where they apply.
 | Something already answers on the port a page source's `serve` or `serve-dir` is to use | Before its command runs or its server starts. It names the source and the port, and says that an app already running is named with `base-url`. |
 | A page script names no source, and no option names its app | As today's `no server` (ensureServer in src/server.ts), and the message also says how to name a source. |
 | An iOS app script names no source, and no option names its app | As today's `no app` (ensureIosApp in src/server.ts), whose remedies are an iOS app's, and the message also says how to name a source. |
-| A `serve` command exits other than 0, or does not come up in its time | Once it fails. It names the command, what sprintshow waited for, and the command's last lines of output, and it stops what the command started. On a port sprintshow picked, it also says that the command binds the port in `PORT`. |
-| A `base-url-command` exits other than 0, prints no address on its last line, or runs past its time | Once it fails, with what the command printed. |
-| A `shell-wrapper` command ends, or its shell shows no prompt in its time | Once it fails, with what the terminal showed. |
+| A `serve` command exits other than 0, or does not come up in its time | Once it fails, and once sprintshow has ended what the command started, as at a run's end. It names the command, what sprintshow waited for, and the command's last lines of output. On a port sprintshow picked, it also says that the command binds the port in `PORT`. |
+| A `base-url-command` exits other than 0, prints no address on its last line, or runs past its time | Once it fails, and once sprintshow has ended what the command started, with what the command printed. |
+| A `shell-wrapper` command ends, or its shell shows no prompt in its time | Once it fails, and once sprintshow has ended the shell's session, with what the terminal showed. |
 
-A step whose proof fails still saves the outputs and exits 3, as today. For a script that
-names a source, `sprintshow lint` reports each case that the script and the file decide
-before anything starts, so a script is caught before a capture. A script that names no
-source lints as it does today.
+A step whose proof fails still saves the outputs and exits 3, as today. A run that cannot
+end a process it started keeps its outputs too, names the process after its closing lines,
+and exits 4. A run that fails, and cannot end a process either, reports its own error first
+and exits 1 (Ending what a run started, below). For a script that names a source,
+`sprintshow lint` reports each case that the script and the file decide before anything
+starts, so a script is caught before a capture. A script that names no source lints as it
+does today.
 
 ## A demo that names more than one source
 
@@ -288,18 +295,18 @@ breaks any of this, or that holds a key or a value it does not know, and says wh
 
 sprintshow runs each command with `sh -c`, in the source's `cwd`:
 
-- A page's `serve` brings the app up on its port and keeps running until sprintshow
-  stops it, with SIGTERM to its process group, when the run ends. The command gets the
-  port as `PORT` in its environment: the source's `port`, or a free port sprintshow picks
-  for each run when the source names none, so that two runs never share an app. Without
-  `port`, the command binds `$PORT`, as in `serve = "npm run dev -- --port $PORT"`, and
-  the run's address is `http://localhost:<port>` either way. sprintshow refuses to run the
-  command when something already answers on the port, so a run shows only the app its own
-  command started, and an app already running is named with `base-url`. The app is up
-  once a GET of `/` there answers with a 2xx status, within 30 seconds.
+- A page's `serve` brings the app up on its port and keeps running until the run ends.
+  The command gets the port as `PORT` in its environment: the source's `port`, or a free
+  port sprintshow picks for each run when the source names none, so that two runs never
+  share an app. Without `port`, the command binds `$PORT`, as in
+  `serve = "npm run dev -- --port $PORT"`, and the run's address is
+  `http://localhost:<port>` either way. sprintshow refuses to run the command when
+  something already answers on the port, so a run shows only the app its own command
+  started, and an app already running is named with `base-url`. The app is up once a GET
+  of `/` there answers with a 2xx status, within 30 seconds.
 - An iOS app's `serve` brings the app up, prints its simulator URL, and keeps running
-  until sprintshow stops it, with SIGTERM to its process group, when the run ends. It is
-  up once it prints the URL, within ten minutes (see [iOS app demos](#ios-app-demos)).
+  until the run ends. It is up once it prints the URL, within ten minutes (see
+  [iOS app demos](#ios-app-demos)).
 - `base-url-command` prints the app's address on the last line of its standard output,
   once the app answers there, and exits 0, within ten minutes. It suits an address that
   changes, such as a preview deployed for each change, and one only the repository knows
@@ -314,14 +321,25 @@ sprintshow runs each command with `sh -c`, in the source's `cwd`:
   terminal and ends the command's processes, and the command ends anything else it
   started, such as a container.
 
+Each command runs in a process group of its own, which every process it starts joins
+unless it leaves it. A `serve` keeps its app in that group, since sprintshow cannot stop
+an app the command starts apart from it, such as a container started with `docker run -d`.
+When the run ends, or once a command fails, sprintshow sends SIGTERM to the command's
+group, and SIGKILL to what is left of it a minute later. A terminal's shell and every
+program it runs get a hang-up instead, and SIGKILL two seconds later. A process still there
+30 seconds after SIGKILL is one sprintshow could not end: the run names it, keeps what it
+captured, and exits 4. sprintshow stops nothing it did not start, such as an app at a
+`base-url` or at the address a `base-url-command` prints.
+
 A run's options still name an app themselves, and win over the file. Given `--base-url`,
 `--serve` or `--serve-dir`, or `--cwd` for a terminal script, a run reads no file and goes
 as it does today, and its log says which option replaced the script's source. Otherwise
 `--cwd` and `--port` take the place of the source's `cwd` and `port`, as the log says, and
 a port `--port` names is refused when something already answers on it, as the source's own
-would be. `--serve` keeps what it does today: it waits on port 5173 unless `--port` names
-another, and uses a server already answering there. `--config` says which file a run
-reads, and changes nothing for a run that reads none.
+would be. `--serve` chooses its app as it does today: it waits on port 5173 unless
+`--port` names another, and uses a server already answering there. A command it starts
+ends as a source's does. `--config` says which file a run reads, and changes nothing for a
+run that reads none.
 
 ---
 
@@ -379,9 +397,12 @@ page source's `serve` always starts its own app, as `webServer` does with
 `port` or `url`". So two runs of one source, in two checkouts on one host, never record
 the same app: the second is refused before its command runs, and names the first's app
 with `base-url` if that is the app it means to show. Otherwise a page's command gets 30
-seconds, and its process group is stopped with SIGTERM, as `--serve`'s is. A key for
-`timeout`, `gracefulShutdown`, `env` or `wait` is added when a repository needs one. No key
-reuses a server already running, since an app already running is a source's `base-url`.
+seconds to come up, and is ended as every command a run starts is (Ending what a run
+started, below). Playwright sends SIGKILL to the command's process group at once unless
+`gracefulShutdown` names a signal to send first and how long to wait for it, and this
+design always sends SIGTERM and waits. A key for `timeout`, `gracefulShutdown`, `env` or
+`wait` is added when a repository needs one. No key reuses a server already running, since
+an app already running is a source's `base-url`.
 
 ### The kinds of command
 
@@ -391,10 +412,10 @@ is a contract a repository has to meet, so there are no more of them than these 
 
 | Command | What it must do | What sprintshow waits for, and how long | Its environment | How it ends |
 |---|---|---|---|---|
-| A page's `serve` | Bring the app up on the port in `PORT`, the source's `port` or a free one, and keep running. | A 2xx answer to a GET of `/` on the port, 30 seconds, as for `--serve`. Before the command runs, sprintshow refuses a port that already answers. | sprintshow's, as for `--serve`, with `PORT` set to the port. | SIGTERM to its process group when the run ends. |
-| An iOS app's `serve` | Bring the app up, print its simulator URL on a line of its standard output, and keep running. | The URL, ten minutes, as for `--serve`. | sprintshow's less the keys sprintshow holds, as for `--serve`. | SIGTERM to its process group, and SIGKILL to what is left of it after a minute. |
-| `base-url-command` | Print the app's address on the last line of its standard output, once the app answers there, and exit 0. | Its exit, ten minutes. | sprintshow's less the keys sprintshow holds. | It exits. Past its time, it is stopped as an iOS app's `serve` is. |
-| `shell-wrapper` | Run the command line appended to it, each argument as it is given, attached to the terminal. | The shell's first prompt, ten minutes. | The shell's today (shellEnv in src/terminal.ts): sprintshow's, less the keys only sprintshow uses and the variables that describe another terminal or would change the prompt. | sprintshow hangs up the terminal and ends the processes in its session, as it ends a shell today. The command ends what it started outside them. |
+| A page's `serve` | Bring the app up on the port in `PORT`, the source's `port` or a free one, and keep running, with the app in its process group. | A 2xx answer to a GET of `/` on the port, 30 seconds, as for `--serve`. Before the command runs, sprintshow refuses a port that already answers. | sprintshow's, as for `--serve`, with `PORT` set to the port. | When the run ends, SIGTERM to its process group, and SIGKILL to what is left of it after a minute (below). |
+| An iOS app's `serve` | Bring the app up, print its simulator URL on a line of its standard output, and keep running, with the app in its process group. | The URL, ten minutes, as for `--serve`. | sprintshow's less the keys sprintshow holds, as for `--serve`. | As a page's `serve`. |
+| `base-url-command` | Print the app's address on the last line of its standard output, once the app answers there, and exit 0. | Its exit, ten minutes. | sprintshow's less the keys sprintshow holds. | It exits. Its process group is ended as a `serve`'s is, at the run's end, or once the command fails or runs past its time. |
+| `shell-wrapper` | Run the command line appended to it, each argument as it is given, attached to the terminal. | The shell's first prompt, ten minutes. | The shell's today (shellEnv in src/terminal.ts): sprintshow's, less the keys only sprintshow uses and the variables that describe another terminal or would change the prompt. | sprintshow hangs up the terminal, and sends SIGKILL to what is left of its session two seconds later, as it ends a shell today. The command ends what it started outside the session. |
 
 A page's `serve` decides two things by whether something answers, and the build decides
 each this way:
@@ -415,14 +436,92 @@ A wait is there so that a run that cannot go on fails on its own, with no person
 A command that finds an address or starts a shell can build or wait on what it reaches,
 such as a preview still being deployed or a container image being pulled. That is the
 work an iOS app's start command does in its ten minutes, so each gets that time. Past it,
-the run stops the command, saves nothing, and says what it waited for. Too short a wait
-fails a repository whose command is slow but works, and says so. Too long a wait holds a
-run that long before it fails.
+the run ends the command as below, saves nothing, and says what it waited for. Too short
+a wait fails a repository whose command is slow but works, and says so. Too long a wait
+holds a run that long before it fails.
 
 The address is the last line because tools print other lines first: `npm run` before
 npm 12 prints the script it runs, and make prints each recipe line it does not silence.
 The line is the address alone, an `http://` or `https://` URL for a page and a simulator
 URL for an iOS app, so that sprintshow takes no other URL from it.
+
+### Ending what a run started
+
+Before a run ends, it ends what it started and waits until it has exited, and it says so
+when it cannot. What a run starts is each command it runs, and a terminal's shell with
+every program the shell runs. A command, which is a page's or an iOS app's `serve`,
+`--serve` included, or a `base-url-command`, runs in a process group of its own, which
+every process it starts joins. A terminal's shell leads a session of its own while it
+runs, with a process group for each of its jobs. A process that leaves its group or its
+session, as a daemon does, has left what sprintshow can find. A run signals no app it did
+not start: one at a `base-url`, the address a `base-url-command` printed, a server
+`--serve` found already answering, or one on a port a source's `serve` refused.
+
+A run ends a command's process group once it is done with it: at the run's end, after the
+capture has saved its outputs or failed, or once the command fails, before the run reports
+the failure.
+
+1. It sends SIGTERM to the group.
+2. It waits until the group holds no process, for up to a minute.
+3. It sends SIGKILL to what is left of the group.
+4. It waits up to 30 seconds more for SIGKILL to end it.
+5. If the group still holds a process, the stop fails, naming the command, its source and
+   the group.
+
+A terminal's session ends the same way, with a hang-up, SIGHUP, to each of its groups in
+place of SIGTERM, and two seconds in place of the minute, as it ends today. A group has
+ended when a signal 0 to it finds no process, as an iOS app's stop decides today
+(groupAlive in src/server.ts). A process the run may not signal is one it cannot end, so it
+counts as left.
+
+Each wait is today's, and keeps its purpose:
+
+- **The minute** is how long an iOS app's start command has to exit once told to stop
+  (IOS_STOP_TIMEOUT_MS in src/server.ts), because its stop can delete the simulator device
+  it made. SIGKILL is for a command that will not exit, and only the time it has taken
+  tells that from a command still ending what it started, so the wait is set by the
+  slowest stop a command makes. A page's command has the same minute. The wait ends once
+  the group is empty, so a command that exits on SIGTERM costs a run nothing, and one that
+  ignores SIGTERM holds the run's end for the minute, after the outputs are saved. A
+  shorter wait would kill a command still ending what it started, such as a device it is
+  deleting, and leave that behind outside the group, where the run cannot reach it.
+- **The 30 seconds** is how long a terminal's session has today for SIGKILL to end it
+  (KILL_WAIT_MS in src/terminal.ts). SIGKILL ends a process at once unless the kernel holds
+  it, so a group still there after that is named rather than waited on. A shorter wait
+  would name a group that a loaded host was about to end, and the run would exit 4 for a
+  process that ended a moment later.
+
+When a stop fails, the run says so and claims no success:
+
+- A capture that saved its outputs keeps them, prints each group it could not end after
+  its closing lines, and exits 4, whether or not a step's proof failed, since the closing
+  lines still say how many steps failed theirs. Each driver of the library, `runDemo`,
+  `runScreenshot` and the captures under them, gives the same in its result's
+  `leftRunning`, as it counts failed proofs in `failures`.
+- A run that fails keeps its own error as the error it reports, and exits 1, as today. The
+  error's message goes on to name what the run could not end.
+- `ServerHandle.stop()`, which a caller of `ensureServer` or `ensureIosApp` calls, and the
+  `close()` of a terminal's surface, which `openSurface` opens, reject with the same
+  message.
+
+Today's code does part of this, and the build closes each gap:
+
+- A page's `--serve` sends SIGTERM to its group and returns, at a run's end and when its
+  command does not come up (stopChild in src/server.ts). It takes the stop above.
+- An iOS app's `--serve` sends SIGKILL after its minute and returns at once, and its log
+  says that what was left was killed (stopGroup). It waits the 30 seconds, and fails when a
+  process is left.
+- A terminal's session reads a group it may not signal as ended (groupRuns in
+  src/terminal.ts), and names a group SIGKILL left only in its log, so the run's exit code
+  does not say so. It takes the reading and the failure above.
+- A run's ends sit in `finally` blocks, in runDemo and runScreenshot (src/run.ts) and
+  where each capture closes its surface, so a stop that throws would replace the capture's
+  error, and no result has a place for a process left. The run keeps its error, and the
+  result names what is left.
+
+The tools sprintshow runs for its own work, such as Appium's server for an iOS app or its
+own server for a `serve-dir`, are not commands a repository names, and end as they do
+today.
 
 ### Reaching an app more than one way
 
@@ -477,10 +576,13 @@ shows neither the caller's directory nor the keys in the caller's environment.
 | `--port` | The port `--serve`'s command binds, the port `--serve-dir`'s server listens on, or one for each of an iOS app run's servers. | The same, for what the source starts, in place of the source's `port` and under the source's rule: a page source's command gets it as `PORT`, and is refused when something already answers on it. Refused for a terminal source, as it is for a terminal script today. |
 | `--cwd` | Where `--serve` runs and a terminal's shell starts. | For a page or an iOS app, where the source's commands run, in place of the source's `cwd`. For a terminal, where its shell starts as today, and the file is not read. |
 
-The options win so that a caller that passes them gets what it gets today, whatever the
-repository's file and scripts say, as the Story requires. A caller moves to the file by
-passing fewer options, in its own time. The file is not a sandbox, so a caller can still
-point a run anywhere. Today a terminal script's run is placed by `--cwd` alone, where its
+The options win so that a caller that passes them gets the app it gets today, whatever the
+repository's file and scripts say, as the Story requires. A command an option starts ends
+as a source's does (Ending what a run started), so a caller of `--serve` whose command
+exits on SIGTERM sees its run end as before, and one whose command ignores SIGTERM sees it
+killed a minute later instead of left running. A caller moves to the file by passing fewer
+options, in its own time. The file is not a sandbox, so a caller can still point a run
+anywhere. Today a terminal script's run is placed by `--cwd` alone, where its
 shell starts, so `--cwd` keeps that run as it is, with no `shell-wrapper`, as `--serve`
 keeps a page's. For a page or an iOS app, `--cwd` names no app by itself, so it sets where
 the source's commands run. Wherever an option replaces a script's source, or one of the
@@ -518,19 +620,21 @@ agent, writes what a person would, and sprintshow reads it the same way.
   the repository's file in Context, a Sources domain that reads it, App origin and Terminal
   session taking what a source names, `sprintshow sources` among the verticals, one reading
   of the file as a cross-cutting rule, a source's free port among what a capture keeps its
-  own, the decisions on how an app is named and what sprintshow reads, and a Debt entry
-  for the file not being built.
+  own, a capture waiting until what it started has exited and naming what it cannot end,
+  the decisions on how an app is named and what sprintshow reads, and Debt entries for the
+  file and that wait not being built.
 - **docs/product-goals.md** stays true as it stands. Its goal "sprintshow is told where to
   go" is what this builds.
 - **The README's other sections**, each edited by the piece that changes what it says: the
   opening paragraph that says sprintshow reads no setup file yet, the quick start, whose
   sample runs name only the script, "Run a demo", "Ask which surface a script drives",
-  "Terminal demos", "iOS app demos", "Demo-script format" and "As a library". The help
-  text gains `sprintshow sources` and `**Source:**`.
+  "Terminal demos", "iOS app demos", "Exit codes", "Demo-script format" and "As a
+  library". The help text gains `sprintshow sources`, `**Source:**` and the exit code 4.
 - **The library** exports what the commands use, as it does for each command: reading the
   file, and a source's type. `runDemo` and `runScreenshot` bring up the script's source as
   the commands do, reading the working directory's `sprintshow.toml`, or the file a caller
-  names, as `--config` does.
+  names, as `--config` does. Their results, and those of the captures under them, name what
+  a run could not end in `leftRunning`.
 
 ## The build
 
@@ -538,7 +642,20 @@ ss-fou6i.1.4 builds this design on `integration/ss-fou6i.1.2`, in the beads belo
 it files, each waiting on the one before, because each changes files the next one changes
 too. Each adds to the README what it builds, from the section above.
 
-1. **The file and what reads it.** A Sources part reads `sprintshow.toml` with smol-toml
+1. **Ending what a run started.** One stop ends each command a run starts, and a
+   terminal's session takes its reading and its failure, as "Ending what a run started"
+   says, closing each gap it names: a page's `--serve` and an iOS app's take the stop at a
+   run's end and when their command fails. A run keeps its own error when a stop also
+   fails. `ServerHandle.stop()` and a terminal surface's `close()` reject naming what they
+   could not end, each driver's result names it in `leftRunning`, and `run` and
+   `screenshot` print it after their closing lines and exit 4. The library takes a shorter
+   minute and 30 seconds for the tests, as `stopTimeout` shortens an iOS app's minute
+   today. The README's "Run a demo", "Terminal demos", "iOS app demos" and "Exit codes",
+   and the help text, say how a run ends what it started. This piece reads no file, so it
+   lands the tests under "A run ends what it started" below with today's options, and
+   piece 3 adds their cases for a source's commands. The pieces after it end what they
+   start with its stop. The Debt entry in docs/architecture.md for that wait goes.
+2. **The file and what reads it.** A Sources part reads `sprintshow.toml` with smol-toml
    and holds it to every rule above, the working directory's or the one `--config` names.
    `sprintshow sources` prints it. The parser reads `**Source:**` into a script's list of
    sources, `sprintshow surface` prints the list, and `sprintshow lint` checks each name
@@ -546,7 +663,7 @@ too. Each adds to the README what it builds, from the section above.
    the repository offers" and the failure table say when it names no file they can read. A
    run of a script that names a source, with no option that names its app, refuses it and
    says that sources are not run yet, until the next piece lands.
-2. **A run brings up its script's source.** `run` and `screenshot` take `--config`, and
+3. **A run brings up its script's source.** `run` and `screenshot` take `--config`, and
    they and the library's drivers take a script's source when no option names its app:
    `serve`, `serve-dir`, `base-url` and `base-url-command` for a page and an iOS app, and
    `cwd` and `shell-wrapper` for a terminal, with the options winning as the table above
@@ -562,21 +679,23 @@ too. Each adds to the README what it builds, from the section above.
    `--port` beside a page source takes the place of its `port`, under the source's rule. A
    command that exits 0 before its port answers, such as one that starts the app in the
    background, is waited on as today, so a caller of `--serve` keeps what it gets. A
-   terminal source's `shell-wrapper` starts the shell as "A terminal demo's shell" says.
-   Each case in "When something is missing or fails" gets the message it lists. When
+   source's `serve` and a `base-url-command` end through the stop piece 1 builds, a
+   `base-url-command`'s group at the run's end, or once the command fails or runs past its
+   time. A terminal source's `shell-wrapper` starts the shell as "A terminal demo's shell"
+   says. Each case in "When something is missing or fails" gets the message it lists. When
    ss-fou6i.1.1 has landed on main, this piece merges main in first, so that its record's
    `shell` field shows the wrapper.
-3. **The samples and the closure checks.** sprintshow's own repository keeps a
+4. **The samples and the closure checks.** sprintshow's own repository keeps a
    `sprintshow.toml` that names its samples as sources, `sample-app`, `sample-cli` and
    `sample-ios`, and each script in `demos/` names its source, so
    `sprintshow run demos/sample.md` runs from a checkout. The package ships the file with
    the samples, so they need nothing it does not ship. `examples/sample-cli` gets its
    `shell-wrapper` command. The quick start and "Run a demo" show the short runs. The
-   tests below land, and the Debt entry in docs/architecture.md goes. When
-   `sprintshow samples` (ss-brdq6, pull request 42) has landed, it copies the file with
-   the samples it copies into a user's directory, and refuses a directory that already
-   keeps one, as it refuses one that holds `demos/` or `examples/`, so the quick start's
-   short runs work there too.
+   other tests below land, and the Debt entry for the file in docs/architecture.md goes.
+   When `sprintshow samples` (ss-brdq6, pull request 42) has landed, it copies the file
+   with the samples it copies into a user's directory, and refuses a directory that
+   already keeps one, as it refuses one that holds `demos/` or `examples/`, so the quick
+   start's short runs work there too.
 
 Two pull requests into main edit the rows of docs/architecture.md that this design edits:
 ss-fou6i.1.1 (pull request 47) and ss-brdq6 (pull request 42). The piece that merges main
@@ -596,7 +715,7 @@ in after either lands resolves each row to say what both changes say.
   given `--config` and a script and output relative to the subdirectory captures its
   source, whose commands run in the file's directory.
 - **Written from the README alone.** Once the README's section is written, a session given
-  only the README and the samples writes `sprintshow.toml` for them. Piece 3 commits what
+  only the README and the samples writes `sprintshow.toml` for them. Piece 4 commits what
   that session wrote under `specs/` in a directory named for its own bead, so the effort's
   pull request into main shows it beside the file the build keeps, and the README is
   changed until the two say the same.
@@ -621,6 +740,29 @@ in after either lands resolves each row to say what both changes say.
   and with a script that names a source, which it fails. A `base-url-command` is tested
   with a command that prints a local server's address, and the commands the tests name are
   real commands that a test runs.
+- **A run ends what it started.** These tests shorten the minute and the 30 seconds
+  through the library, and each checks the command's process group with a signal 0 once
+  the run is over:
+  - A page's or an iOS app's `--serve` whose command exits on SIGTERM leaves no process
+    in its group, and the run ends well inside the minute. So does a terminal's session.
+  - A command that ignores SIGTERM, such as one that runs `trap '' TERM` first, is killed
+    once the minute has passed: the run exits as its capture did, its log says that what
+    was left was killed, and no process is left. A terminal program that ignores SIGHUP is
+    killed after its two seconds, as today.
+  - After a capture that fails, and after a command that fails to come up, the command's
+    group, with a process it left in the background, is ended before the run reports its
+    error.
+  - A group SIGKILL leaves a process in: the command's process leaves the group and keeps
+    a child of its own in it, exited and never reaped, which a signal 0 to the group still
+    finds until that parent ends (on macOS it answers EPERM). A capture keeps its outputs,
+    names the group after its closing lines, and exits 4, whether or not a step's proof
+    failed. A run that fails reports its own error and then the group, and exits 1. A
+    terminal's session is tested the same way. Each test then ends the process that left
+    the group.
+  - An app the run did not start: a server already answering, which `--serve` uses, one
+    at `--base-url` and one at a source's `base-url`, the address a `base-url-command`
+    prints, and a server on the port a source's `serve` refuses each still answers after
+    the run.
 
 ## Designs weighed against this one
 
@@ -643,3 +785,9 @@ Beyond the calls in the opening table:
   commands would then be written two ways.
 - **The first address anywhere in `base-url-command`'s output.** A banner the command
   prints first can hold another URL.
+- **SIGKILL to a command's group at once, as Playwright does without
+  `gracefulShutdown`.** A command that ends something outside its group once told to
+  stop, such as the device an iOS app's command deletes, would leave it behind.
+- **A shorter wait for a page's command than an iOS app's.** It would save time only for a
+  command that ignores SIGTERM, since the wait ends once the group is empty, and it would
+  kill a page's command that is still ending what it started.
