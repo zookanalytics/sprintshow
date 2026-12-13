@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { requireFfmpeg, run, buildNarration, mixMusicBed, muxOrCopy, type NarrationTrack } from './ffmpeg.ts';
+import { dropTextRecord } from './capture-text.ts';
 
 export interface Frame {
   file: string;
@@ -105,22 +106,51 @@ function framesOfOneSize(files: string[], tmp: string): string[] {
 }
 
 /**
- * Assemble the captured frames into an MP4 at `outputPath`. Encodes the silent video
- * first, then muxes narration and/or a music bed over it when available; any failure in
- * that layer falls back to the silent cut.
+ * Assemble the captured frames into an MP4 at `outputPath`, a video with no text record.
+ * Once the frames are found, it removes the record an earlier capture left beside
+ * `outputPath`, which would describe what `outputPath` held before (dropTextRecord), and
+ * when that record cannot be removed, it throws before it writes anything.
  */
 export async function assembleVideo(opts: AssembleOptions): Promise<AssembleResult> {
-  const log = opts.log ?? ((m: string) => console.log(m));
+  const manifest = checkedManifest(opts.capturesDir);
+  try {
+    dropTextRecord(opts.outputPath);
+  } catch (e) {
+    throw new Error(`assemble: could not remove the text record an earlier capture left beside ${path.basename(opts.outputPath)}: ${(e as Error).message.split('\n')[0]}`);
+  }
+  return encodeFrames(manifest, opts);
+}
+
+/**
+ * Encode the captured frames into an MP4 at `outputPath`, and write nothing beside it,
+ * for a caller that writes the video's text record itself, or removes an earlier one, as
+ * a proof run does.
+ */
+export async function encodeVideo(opts: AssembleOptions): Promise<AssembleResult> {
+  return encodeFrames(checkedManifest(opts.capturesDir), opts);
+}
+
+/** The manifest in `capturesDir`, once ffmpeg and each frame the manifest names are found. */
+function checkedManifest(capturesDir: string): Manifest {
   requireFfmpeg(); // fail early with the provisioning hint, before a browser or a temp dir
-  const manifestPath = path.join(opts.capturesDir, 'manifest.json');
+  const manifestPath = path.join(capturesDir, 'manifest.json');
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as Manifest;
   if (!manifest.frames?.length) throw new Error(`assemble: manifest has no frames (${manifestPath})`);
 
   for (const f of manifest.frames) {
-    const abs = path.join(opts.capturesDir, f.file);
+    const abs = path.join(capturesDir, f.file);
     if (!existsSync(abs)) throw new Error(`assemble: missing frame ${abs}`);
   }
+  return manifest;
+}
 
+/**
+ * Encode the frames `manifest` names, in `opts.capturesDir`, into an MP4 at
+ * `opts.outputPath`. Encodes the silent video first, then muxes narration and/or a music
+ * bed over it when available; any failure in that layer falls back to the silent cut.
+ */
+async function encodeFrames(manifest: Manifest, opts: AssembleOptions): Promise<AssembleResult> {
+  const log = opts.log ?? ((m: string) => console.log(m));
   const tmp = mkdtempSync(path.join(tmpdir(), 'sprintshow-'));
   try {
     // Narration first — it may stretch per-frame durations to fit speech.

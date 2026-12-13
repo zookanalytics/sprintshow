@@ -84,10 +84,10 @@ export function saveTextBeside(output: string, shell: readonly string[], text: s
 }
 
 /**
- * Remove the record of `output`, before a capture that writes none saves `output`: a
- * record an earlier capture left there would describe what `output` held before. A link
- * there is removed, not what it leads to. Throws when the record is there and cannot be
- * removed, so that the capture fails before it saves `output`.
+ * Remove the record of `output`, before `output` is saved with none: a record an earlier
+ * capture left there would describe what `output` held before. A link there is removed,
+ * not what it leads to. Throws when the record is there and cannot be removed, so that
+ * its caller fails before it saves `output`.
  */
 export function dropTextRecord(output: string): void {
   rmSync(textRecordPath(output), { force: true });

@@ -120,7 +120,7 @@ What a user runs, and the domains each draws on:
 | `sprintshow run --mode proof` | A proof video: one captioned frame per step. | Demo script, App origin and Page, Terminal session or iOS app, Step proof, Capture, Video |
 | `sprintshow run --screenshots <dir>` | A PNG of the state each step leaves, with nothing of the engine's drawn on it, beside either video, or alone with `--no-video`. | Demo script, App origin and Page, Terminal session or iOS app, Step proof, Capture, and Video for a run that makes one |
 | `sprintshow screenshot` | One PNG of the state the last step leaves, with nothing of the engine's drawn on it. | Demo script, App origin and Page, Terminal session or iOS app, Step proof, Capture |
-| `sprintshow assemble` | An MP4 from the frames and manifest of an agent's own capture. | Video |
+| `sprintshow assemble` | An MP4 from the frames and manifest of an agent's own capture. | Video, and Capture for an earlier capture's text record |
 | `sprintshow lint` | A script's findings, before a capture. | Demo script, Lint findings |
 | `sprintshow surface` | The surface a script drives, as JSON, for a caller that decides what to start and pass before a capture. | Demo script |
 | `sprintshow samples` | The samples, copied out of the package into the working directory, where the README's commands run on them. | Samples |
