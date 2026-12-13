@@ -305,7 +305,9 @@ sprintshow runs each command with `sh -c`, in the source's `cwd`:
   started, and an app already running is named with `base-url`. The app is up once a GET
   of `/` there answers with a 2xx status, within 30 seconds.
 - An iOS app's `serve` brings the app up, prints its simulator URL, and keeps running
-  until the run ends. It is up once it prints the URL, within ten minutes (see
+  until the run ends. It is up once it prints the URL, within ten minutes. The simulator
+  runs the app apart from the command, so once the command gets SIGTERM, it ends the app
+  and what it made for it, such as its device, before it exits (see
   [iOS app demos](#ios-app-demos)).
 - `base-url-command` prints the app's address on the last line of its standard output,
   once the app answers there, and exits 0, within ten minutes. It suits an address that
@@ -322,14 +324,15 @@ sprintshow runs each command with `sh -c`, in the source's `cwd`:
   started, such as a container.
 
 Each command runs in a process group of its own, which every process it starts joins
-unless it leaves it. A `serve` keeps its app in that group, since sprintshow cannot stop
-an app the command starts apart from it, such as a container started with `docker run -d`.
-When the run ends, or once a command fails, sprintshow sends SIGTERM to the command's
-group, and SIGKILL to what is left of it a minute later. A terminal's shell and every
-program it runs get a hang-up instead, and SIGKILL two seconds later. A process still there
-30 seconds after SIGKILL is one sprintshow could not end: the run names it, keeps what it
-captured, and exits 4. sprintshow stops nothing it did not start, such as an app at a
-`base-url` or at the address a `base-url-command` prints.
+unless it leaves it. A page's `serve` keeps its app in that group, since sprintshow cannot
+stop an app the command starts apart from it, such as a container started with
+`docker run -d`. An iOS app runs on its simulator, outside the group, and its `serve` ends
+it, as above. When the run ends, or once a command fails, sprintshow sends SIGTERM to the
+command's group, and SIGKILL to what is left of it a minute later. A terminal's shell and
+every program it runs get a hang-up instead, and SIGKILL two seconds later. A process still
+there 30 seconds after SIGKILL is one sprintshow could not end: the run names it, keeps
+what it captured, and exits 4. sprintshow stops nothing it did not start, such as an app at
+a `base-url` or at the address a `base-url-command` prints.
 
 A run's options still name an app themselves, and win over the file. Given `--base-url`,
 `--serve` or `--serve-dir`, or `--cwd` for a terminal script, a run reads no file and goes
@@ -413,7 +416,7 @@ is a contract a repository has to meet, so there are no more of them than these 
 | Command | What it must do | What sprintshow waits for, and how long | Its environment | How it ends |
 |---|---|---|---|---|
 | A page's `serve` | Bring the app up on the port in `PORT`, the source's `port` or a free one, and keep running, with the app in its process group. | A 2xx answer to a GET of `/` on the port, 30 seconds, as for `--serve`. Before the command runs, sprintshow refuses a port that already answers. | sprintshow's, as for `--serve`, with `PORT` set to the port. | When the run ends, SIGTERM to its process group, and SIGKILL to what is left of it after a minute (below). |
-| An iOS app's `serve` | Bring the app up, print its simulator URL on a line of its standard output, and keep running, with the app in its process group. | The URL, ten minutes, as for `--serve`. | sprintshow's less the keys sprintshow holds, as for `--serve`. | As a page's `serve`. |
+| An iOS app's `serve` | Bring the app up, print its simulator URL on a line of its standard output, and keep running. Once it gets SIGTERM, end the app, which the simulator runs outside the command's process group, and what it made for it, such as its device, and then exit. | The URL, ten minutes, as for `--serve`. | sprintshow's less the keys sprintshow holds, as for `--serve`. | As a page's `serve`. The app on the simulator is the command's to end. |
 | `base-url-command` | Print the app's address on the last line of its standard output, once the app answers there, and exit 0. | Its exit, ten minutes. | sprintshow's less the keys sprintshow holds. | It exits. Its process group is ended as a `serve`'s is, at the run's end, or once the command fails or runs past its time. |
 | `shell-wrapper` | Run the command line appended to it, each argument as it is given, attached to the terminal. | The shell's first prompt, ten minutes. | The shell's today (shellEnv in src/terminal.ts): sprintshow's, less the keys only sprintshow uses and the variables that describe another terminal or would change the prompt. | sprintshow hangs up the terminal, and sends SIGKILL to what is left of its session two seconds later, as it ends a shell today. The command ends what it started outside the session. |
 
@@ -453,9 +456,14 @@ every program the shell runs. A command, which is a page's or an iOS app's `serv
 `--serve` included, or a `base-url-command`, runs in a process group of its own, which
 every process it starts joins. A terminal's shell leads a session of its own while it
 runs, with a process group for each of its jobs. A process that leaves its group or its
-session, as a daemon does, has left what sprintshow can find. A run signals no app it did
-not start: one at a `base-url`, the address a `base-url-command` printed, a server
-`--serve` found already answering, or one on a port a source's `serve` refused.
+session, as a daemon does, has left what sprintshow can find. An iOS app is never in its
+command's group, because the simulator starts it apart from the command, so the command
+ends it, and what it made for it, such as its device, once it gets SIGTERM, as
+`examples/sample-ios/serve.mjs` does. A run waits for that command's group, as for any
+command, and leaves the app and the device to the command, as under `--serve` today. A run
+signals no app it did not start: one at a `base-url`, the address a `base-url-command`
+printed, a server `--serve` found already answering, or one on a port a source's `serve`
+refused.
 
 A run ends a command's process group once it is done with it: at the run's end, after the
 capture has saved its outputs or failed, or once the command fails, before the run reports
@@ -709,7 +717,8 @@ in after either lands resolves each row to say what both changes say.
   script and where to save, brings the source up as the file says and saves its outputs:
   the walkthrough, the proof video, a run's screenshots with a video and without one, and
   `sprintshow screenshot`. The iOS source is captured the same way where the iOS tests
-  run.
+  run, and the device its command made is gone once the run ends, as under `--serve`
+  today.
 - **A file named from elsewhere.** In a subdirectory of sprintshow's checkout,
   `sprintshow sources --config ../sprintshow.toml` lists the samples' sources, and a run
   given `--config` and a script and output relative to the subdirectory captures its
