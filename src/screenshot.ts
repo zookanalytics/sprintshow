@@ -19,6 +19,11 @@
 // screenshot, its whole screen at the device's scale, which the surface takes (ios.ts),
 // so no option chooses its area or its scale.
 //
+// A terminal script's capture also writes the text its PNG shows, and its shell's
+// command, beside its output: beside the PNG, or beside the directory of a run's
+// screenshots (capture-text.ts). The text is read while the shell's output is held back
+// from the page, as the PNG is taken, so both show one state of the window.
+//
 // Chromium draws a capture in tiles and holds only so many of them, so every capture goes
 // through captureOf, which holds it to what Chromium draws whole (captureHeightLimit) and
 // gives it the time its tiles take. A full page and an element keep their top, and a
@@ -47,8 +52,14 @@ import type { Locator, Page, PageScreenshotOptions } from 'playwright';
 import { slugify, surfaceOf, type Demo, type DemoStep, type ViewportSize } from './demo-script.ts';
 import { loadDemo } from './script-file.ts';
 import { runStep, openSurface, contextOptions, lastViewport, ACTION_TIMEOUT, POINTER_CHROME, type Surface } from './browser.ts';
-import { expandToSession, TERMINAL_WINDOW, TERMINAL_STILL_CSS } from './terminal.ts';
+import { expandToSession, shownLines, TERMINAL_WINDOW, TERMINAL_STILL_CSS } from './terminal.ts';
 import { OVERLAY_CHROME } from './overlay.ts';
+import { dropTextRecord, pictureText, saveTextBeside, writeTextRecord } from './capture-text.ts';
+
+/** Run `act` with a terminal's output held back from its page (Surface.holdOutput), or as it is on another surface. */
+export function withOutputHeld<T>(surface: Surface, act: () => Promise<T>): Promise<T> {
+  return surface.holdOutput ? surface.holdOutput(act) : act();
+}
 
 /**
  * Chromium rasterizes a capture in square tiles, each laid two device pixels short of its
@@ -296,13 +307,15 @@ export const IOS_AREA = "screenshot: an iOS app script captures the device's who
 
 /**
  * Drive `demo` against `page`, checking each step's proof, then save the state the last
- * step leaves as a PNG at `outputPath`. Throws, saving nothing, when the script names a
+ * step leaves as a PNG at `outputPath`. For a terminal script, it writes the record of the
+ * text the PNG shows beside it, and for any other, it removes the record an earlier
+ * capture left there (capture-text.ts). Throws, saving nothing, when the script names a
  * device Playwright does not describe, the page cannot be driven, the selector never
  * becomes visible, one capture at the page's scale cannot hold the whole viewport or
  * terminal window it takes, or one row of the page or element, or one line of the
- * session, or the PNG cannot be written. A viewport or window it takes by default is
- * refused before the first step. An error raised once the steps have run counts the
- * steps whose proof failed.
+ * session, the PNG or its record cannot be written, or an earlier record cannot be
+ * removed. A viewport or window it takes by default is refused before the first step. An
+ * error raised once the steps have run counts the steps whose proof failed.
  */
 export async function captureScreenshot(opts: CaptureScreenshotOptions): Promise<ScreenshotResult> {
   if (opts.fullPage && opts.selector) throw new Error(AREA_CONFLICT);
@@ -349,24 +362,34 @@ async function saveArea(opts: CaptureScreenshotOptions, demo: Demo, surface: Sur
       : [whole, ''];
 
   const shot = { path: opts.outputPath, type: 'png' as const, omitBackground: Boolean(opts.transparent) };
+  if (!surface.shell) await attempt(`could not remove the text record an earlier capture left beside ${file}`, async () => dropTextRecord(opts.outputPath));
   if (surface.still) {
     log(`screenshot: capturing the device's screen → ${file}`);
     await attempt("could not capture the device's screen", () => (surface.still as (file: string) => Promise<void>)(opts.outputPath));
   } else if (demo.terminal) {
-    let area = 'the terminal window';
-    let note = '';
-    if (opts.fullPage) {
-      // A still's window sits at the page's top-left corner, and grows down from there. A
-      // full-screen program's screen is not grown, so its window is captured as it is.
-      const win = await attempt('could not measure the terminal window', () => windowExtent(page));
-      const held = await attempt('could not grow the window to the session', () => expandToSession(page, captureHeightLimit(win.width, win.scale, win)));
-      if (held.rows < 1) throw new Error(`screenshot: could not capture the terminal session${failed}: ${tooLarge('a window', win, false)}`);
-      area = held.rows < held.lines ? `the session's last ${held.rows} of its ${held.lines} lines` : 'the whole terminal session';
-      if (held.rows < held.lines) note = limited(win.scale);
+    const text = await withOutputHeld(surface, async () => {
+      let area = 'the terminal window';
+      let note = '';
+      if (opts.fullPage) {
+        // A still's window sits at the page's top-left corner, and grows down from there. A
+        // full-screen program's screen is not grown, so its window is captured as it is.
+        const win = await attempt('could not measure the terminal window', () => windowExtent(page));
+        const held = await attempt('could not grow the window to the session', () => expandToSession(page, captureHeightLimit(win.width, win.scale, win)));
+        if (held.rows < 1) throw new Error(`screenshot: could not capture the terminal session${failed}: ${tooLarge('a window', win, false)}`);
+        area = held.rows < held.lines ? `the session's last ${held.rows} of its ${held.lines} lines` : 'the whole terminal session';
+        if (held.rows < held.lines) note = limited(win.scale);
+      }
+      const capture = await attempt(`could not capture ${area}`, () => captureOf(page, page.locator(TERMINAL_WINDOW), 'a window'));
+      const lines = await attempt(`could not read the text of ${area}`, () => shownLines(page));
+      log(`screenshot: capturing ${area}${note} → ${file}`);
+      await attempt(`could not capture ${area}`, () => capture.save({ ...shot, omitBackground: true }));
+      return pictureText(lines);
+    });
+    const { shell } = surface;
+    if (shell) {
+      const record = await attempt(`could not write the text ${file} shows beside it`, async () => saveTextBeside(opts.outputPath, shell, text));
+      log(`screenshot: the text it shows and its shell's command → ${path.basename(record)}`);
     }
-    const capture = await attempt(`could not capture ${area}`, () => captureOf(page, page.locator(TERMINAL_WINDOW), 'a window'));
-    log(`screenshot: capturing ${area}${note} → ${file}`);
-    await attempt(`could not capture ${area}`, () => capture.save({ ...shot, omitBackground: true }));
   } else if (selector) {
     const el = page.locator(selector).first();
     await attempt(`no visible \`${selector}\` to capture`, () => el.waitFor({ state: 'visible', timeout: ACTION_TIMEOUT }));
@@ -533,15 +556,17 @@ export function checkScreenshotDir(dir: string, writes: string[] = []): void {
  * engine's too, which the still leaves out but a video can show on either side of it.
  * Given `quietMs`, it then waits for the browser to draw the state they end in, and for
  * `quietMs` more. Resolves with the wall-clock time in ms at which it began the capture:
- * until then, the page shows nothing the capture changes. Throws when one capture cannot
- * hold the whole viewport or window (captureOf). A surface that takes its own stills, an
- * iOS app, saves the still itself, and the page is left as it is.
+ * until then, the page shows nothing the capture changes. For a terminal script it also
+ * resolves with the text the still shows, read while the shell's output is held back.
+ * Throws when one capture cannot hold the whole viewport or window (captureOf). A surface
+ * that takes its own stills, an iOS app, saves the still itself, and the page is left as
+ * it is.
  */
-async function saveStill(page: Page, surface: Surface, demo: Demo, file: string, quietMs = 0): Promise<number> {
+async function saveStill(page: Page, surface: Surface, demo: Demo, file: string, quietMs = 0): Promise<{ began: number; text: string | null }> {
   if (surface.still) {
     const began = Date.now();
     await surface.still(file);
-    return began;
+    return { began, text: null };
   }
   await page
     .evaluate(
@@ -555,10 +580,13 @@ async function saveStill(page: Page, surface: Surface, demo: Demo, file: string,
     )
     .catch(() => {});
   if (quietMs > 0) await page.waitForTimeout(quietMs);
-  const capture = demo.terminal ? await captureOf(page, page.locator(TERMINAL_WINDOW), 'a window') : await captureOf(page, 'viewport', 'a viewport');
-  const began = Date.now();
-  await capture.save({ path: file, type: 'png', style: STILL_STYLE, omitBackground: Boolean(demo.terminal) });
-  return began;
+  return withOutputHeld(surface, async () => {
+    const capture = demo.terminal ? await captureOf(page, page.locator(TERMINAL_WINDOW), 'a window') : await captureOf(page, 'viewport', 'a viewport');
+    const text = demo.terminal ? pictureText(await shownLines(page)) : null;
+    const began = Date.now();
+    await capture.save({ path: file, type: 'png', style: STILL_STYLE, omitBackground: Boolean(demo.terminal) });
+    return { began, text };
+  });
 }
 
 /** What saves a capture's screenshots, and the ones it has saved. */
@@ -573,17 +601,33 @@ export interface StepScreenshots {
   take(page: Page, surface: Surface, step: DemoStep, quietMs?: number): Promise<number>;
   /** The screenshots saved, in step order. */
   readonly saved: string[];
-  /** Remove every screenshot saved, and the directory for them if the claim made it, for a capture that ends saving nothing. */
+  /**
+   * For a terminal script, write the record of the text each screenshot shows and of its
+   * shell's command beside the directory (capture-text.ts), once every step's screenshot
+   * is saved. Throws when it cannot be written.
+   */
+  saveText(): void;
+  /** Remove every screenshot saved, the record of their text, and the directory for them if the claim made it, for a capture that ends saving nothing. */
   discard(): void;
 }
 
 /**
  * Claim `dir` for the screenshots of a capture of `demo`, which writes `writes` besides
  * them (checkScreenshotDir), and return what saves them: a PNG of the state each step
- * leaves, named for the step (stepFileName), with nothing the engine draws on it.
+ * leaves, named for the step (stepFileName), with nothing the engine draws on it. For a
+ * script other than a terminal script, whose run writes no record of the screenshots'
+ * text, the claim removes the record an earlier run left beside `dir` (capture-text.ts),
+ * and throws when it cannot be removed.
  */
 export function stepScreenshots(demo: Demo, dir: string, log: (m: string) => void, writes: string[] = []): StepScreenshots {
   checkScreenshotDir(dir, writes);
+  if (!demo.terminal) {
+    try {
+      dropTextRecord(dir);
+    } catch (e) {
+      throw new Error(`screenshots: could not remove the text record an earlier run left beside ${dir}: ${(e as Error).message.split('\n')[0]}`);
+    }
+  }
   // The directories the claim makes, the screenshots' own first, which discard removes.
   const made: string[] = [];
   const first = mkdirSync(dir, { recursive: true });
@@ -594,21 +638,38 @@ export function stepScreenshots(demo: Demo, dir: string, log: (m: string) => voi
     }
   }
   const saved: string[] = [];
+  const texts: string[] = [];
+  let shell: readonly string[] | undefined;
+  let record: string | null = null;
   return {
     saved,
     async take(page, surface, step, quietMs) {
       const file = path.join(dir, stepFileName(step, demo.steps.length));
-      let began: number;
+      let still: { began: number; text: string | null };
       try {
-        began = await saveStill(page, surface, demo, file, quietMs);
+        still = await saveStill(page, surface, demo, file, quietMs);
       } catch (e) {
         throw new Error(`screenshot: could not capture step ${step.index}: ${(e as Error).message.split('\n')[0]}`);
       }
       saved.push(file);
+      if (still.text !== null) texts.push(still.text);
+      shell ??= surface.shell;
       log(`  · screenshot → ${path.basename(file)}`);
-      return began;
+      return still.began;
+    },
+    saveText() {
+      if (!shell) return;
+      try {
+        record = writeTextRecord(dir, shell, saved.map((file, i) => ({ path: file, text: texts[i] })));
+      } catch (e) {
+        throw new Error(`screenshots: could not write the text the screenshots show beside ${dir}: ${(e as Error).message.split('\n')[0]}`);
+      }
+      log(`screenshots: the text each shows and its shell's command → ${path.basename(record)}`);
     },
     discard() {
+      if (record) rmSync(record, { force: true });
+      record = null;
+      texts.splice(0);
       for (const file of saved.splice(0)) rmSync(file, { force: true });
       // A directory the claim made goes too, unless something else has been put in it since.
       for (const d of made.splice(0)) {
@@ -652,9 +713,12 @@ export interface ScreenshotsResult {
 
 /**
  * Drive `demo` against `page`, checking each step's proof, and save a PNG of the state
- * each step leaves into `screenshotDir`, with no video. Throws, keeping no screenshot,
- * when the script names a device Playwright does not describe, the directory is a file or
- * holds files, the page cannot be driven, or a screenshot cannot be taken or written.
+ * each step leaves into `screenshotDir`, with no video. For a terminal script, it writes
+ * the record of the text each PNG shows beside the directory, and for any other, it
+ * removes the record an earlier run left there (capture-text.ts). Throws, keeping no
+ * screenshot, when the script names a device Playwright does not describe, the directory
+ * is a file or holds files, the page cannot be driven, a screenshot or the record cannot
+ * be taken or written, or an earlier record cannot be removed.
  */
 export async function captureScreenshots(opts: CaptureScreenshotsOptions): Promise<ScreenshotsResult> {
   const log = opts.log ?? ((m: string) => console.log(m));
@@ -664,7 +728,9 @@ export async function captureScreenshots(opts: CaptureScreenshotsOptions): Promi
   const shots = stepScreenshots(demo, opts.screenshotDir, log);
   const { page } = opts;
   try {
-    return await driveSteps({ page, baseUrl: opts.baseUrl, cwd: opts.cwd, port: opts.port, demo, log }, start, (step, surface) => shots.take(page, surface, step), async (failures) => ({ screenshots: [...shots.saved], failures }));
+    const result = await driveSteps({ page, baseUrl: opts.baseUrl, cwd: opts.cwd, port: opts.port, demo, log }, start, (step, surface) => shots.take(page, surface, step), async (failures) => ({ screenshots: [...shots.saved], failures }));
+    shots.saveText();
+    return result;
   } catch (e) {
     shots.discard();
     throw e;

@@ -22,6 +22,10 @@
 // at once comes before the closing card, so a slot held longer than its step would show
 // as a late closing clip.
 //
+// A page walkthrough's video shows the failed caption of a step whose proof fails, drawn
+// in ACCENT_FAIL. The page is white, and nothing else the engine draws on it is red, so
+// the test looks for that red at the foot of the video's frames.
+//
 // A walkthrough that throws once its browser is up closes what it opened, and rejects:
 // when its recorded context or that context's page cannot be made, when its pointer cannot
 // be installed, and when its start page fails to load. One given no browser closes the one
@@ -45,7 +49,8 @@ import { parseDemoScript } from '../src/demo-script.ts';
 import { captureWalkthrough, narrationSlots, watchRecording } from '../src/walkthrough.ts';
 import { ffmpegBin, probeDuration } from '../src/ffmpeg.ts';
 import { VIEWPORT, chromiumLaunchArgs } from '../src/browser.ts';
-import { launchBrowser, scratchDir, patchLuma, firstFrame, runCli, stubFfmpeg, writeFiles } from './browser-fixture.ts';
+import { ACCENT_FAIL } from '../src/overlay.ts';
+import { launchBrowser, scratchDir, serveSite, patchLuma, firstFrame, runCli, stubFfmpeg, writeFiles } from './browser-fixture.ts';
 
 const { browser, skip } = await launchBrowser();
 after(() => browser?.close());
@@ -258,6 +263,48 @@ test('a narrated walkthrough voices each segment when it shows in the recording,
     else process.env.OPENAI_API_KEY = realKey;
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
+    cleanup();
+  }
+});
+
+const FAILED_PROOF = `# Demo: A failed proof
+
+**Start:** \`/\`
+
+## Steps
+
+1. **The page is up**
+   _Fail if:_ the page shows — \`visible body\`
+`;
+
+/** The red difference (Cr, full range, BT.601) of a `#rrggbb` colour: 128 for a grey, more for a red. */
+function redDifference(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+}
+
+/** The greatest red difference (Cr) of any pixel in the bottom `rows` rows of each frame of `file`. */
+function footRedDifference(file: string, rows: number): { t: number; cr: number }[] {
+  const res = spawnSync(ffmpegBin() as string, ['-hide_banner', '-i', file, '-an', '-vf', `crop=iw:${rows}:0:ih-${rows},signalstats,metadata=print:key=lavfi.signalstats.VMAX`, '-f', 'null', '-'], { encoding: 'utf8', maxBuffer: 1 << 26 });
+  return [...res.stderr.matchAll(/pts_time:([\d.]+)\s*\n[^\n]*lavfi\.signalstats\.VMAX=(\d+)/g)].map((m) => ({ t: Number(m[1]), cr: Number(m[2]) }));
+}
+
+test("a page walkthrough's video shows the failed caption of a step whose proof fails", { skip: skip || needsFfmpeg }, async () => {
+  const site = await serveSite({ 'index.html': '<!doctype html><body style="margin:0;background:#fff;font:14px sans-serif">A white page.</body>' });
+  const { dir, cleanup } = scratchDir();
+  try {
+    const outputPath = path.join(dir, 'walk.mp4');
+    const result = await captureWalkthrough({ browser: browser!, baseUrl: site.baseUrl, demo: parseDemoScript(FAILED_PROOF), outputPath, noNarrate: true, captureRoot: dir, log: () => {} });
+    assert.equal(result.failures, 1, 'the step failed its proof');
+    // The caption bar sits in the bottom 100 rows of a frame, which shows the failed caption
+    // once a pixel there is nearer the failure's red than grey.
+    const foot = footRedDifference(outputPath, 100);
+    assert.ok(foot.length > 0, "ffmpeg read the video's frames");
+    const red = (128 + redDifference(ACCENT_FAIL)) / 2;
+    const peak = Math.max(...foot.map((f) => f.cr));
+    assert.ok(peak > red, `no frame shows the failed caption: the foot's greatest red difference is ${peak}, and the failure's red reads above ${red}`);
+  } finally {
+    await site.close();
     cleanup();
   }
 });

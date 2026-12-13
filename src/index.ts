@@ -19,6 +19,10 @@ export { captureScreenshot, captureScreenshots, stepFileName, type CaptureScreen
 // The one-command orchestrators behind `sprintshow run` and `sprintshow screenshot`.
 export { runDemo, runScreenshot, type RunDemoOptions, type RunResult, type RunScreenshotOptions, type CaptureMode } from './run.ts';
 
+// The record a capture of a terminal script writes beside each output: where it is, and
+// what it holds, the text each picture or video shows and the command its shell ran under.
+export { textRecordPath, type TextRecord } from './capture-text.ts';
+
 // The linter core + CLI.
 export { lintDemo, lintCli, looksLikeDirective, looksLikeAssertion, outputPathFor, type Finding, type Severity, type LintEnv } from './lint.ts';
 
