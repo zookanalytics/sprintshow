@@ -1,7 +1,7 @@
 {
   "name": "@zookanalytics/sprintshow",
   "version": "0.3.0",
-  "description": "Show whoever receives work what changed, in a showcase anyone can follow. A demo-script DSL and linter, on-screen captions, TTS voiceover and ffmpeg assembly, over a browser page through Playwright, a terminal session, or an iOS app on a simulator through Appium.",
+  "description": "A CLI for creating narrated video showcases of software changes across browsers, terminals, and iOS simulators.",
   "keywords": [
     "demo",
     "demo-video",
