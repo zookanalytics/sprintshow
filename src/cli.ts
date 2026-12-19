@@ -19,7 +19,7 @@ import { copySamples } from './samples.ts';
 import { provisionRunnerApp } from './webdriveragent.ts';
 import type { ServeOptions } from './server.ts';
 
-const HELP = `sprintshow — auto-generate a quick, unpolished demo video of what your app (or agent) just did.
+const HELP = `sprintshow — show whoever receives work what changed, in a showcase anyone can follow.
 
 Usage:
   sprintshow run <demo.md> [options]           Drive a demo script and produce an mp4, a
