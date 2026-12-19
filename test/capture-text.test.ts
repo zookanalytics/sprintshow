@@ -4,19 +4,20 @@
 // text each picture or video shows.
 //
 // They pin where each record is written and what it holds, that a run's screenshot
-// directory still holds its PNGs alone, and that a page script's capture writes none and
-// removes the one a terminal script's capture left beside the same output. They
-// pin a picture's text against the rows xterm drew in the page when it was taken, for the
-// screen and for the whole session, and a run's screenshots against the screen each step
-// left. They pin that holding the shell's output keeps the window as it was read, that a
-// hold, and a screenshot, draw the update a program has not ended under synchronized
-// output, and that a terminal opened to be recorded notes every line xterm draws, as the
-// page's rows show them. A video's text holds its cover, captions and closing card, and
-// the lines its terminal showed: a proof video's, the window as each step left it, a
-// cleared line among them, and a walkthrough's, also lines that scrolled away, a clear
-// erased, or a full-screen program drew within a step. A screenshot whose record cannot be
-// written saves nothing, and neither does a run with a video whose screenshots' record
-// cannot be written, or a page script's capture that cannot remove an earlier record.
+// directory still holds its PNGs alone, and that a page script's capture and `assemble`
+// each write none and remove the one a terminal script's capture left beside the same
+// output. They pin a picture's text against the rows xterm drew in the page when it was
+// taken, for the screen and for the whole session, and a run's screenshots against the
+// screen each step left. They pin that holding the shell's output keeps the window as it
+// was read, that a hold, and a screenshot, draw the update a program has not ended under
+// synchronized output, and that a terminal opened to be recorded notes every line xterm
+// draws, as the page's rows show them. A video's text holds its cover, captions and
+// closing card, and the lines its terminal showed: a proof video's, the window as each
+// step left it, a cleared line among them, and a walkthrough's, also lines that scrolled
+// away, a clear erased, or a full-screen program drew within a step. A screenshot whose
+// record cannot be written saves nothing, and neither does a run with a video whose
+// screenshots' record cannot be written, or a page script's capture or an assemble that
+// cannot remove an earlier record.
 //
 // The tests that drive a page need a headless Chromium and skip without one (see
 // browser-fixture.ts).
@@ -32,7 +33,7 @@ import { openSurface, runStep, VIEWPORT, type Surface } from '../src/browser.ts'
 import { captureScreenshot } from '../src/screenshot.ts';
 import { drawnLines, shownLines } from '../src/terminal.ts';
 import { pictureText, textRecordPath, videoText, writeTextRecord, type TextRecord } from '../src/capture-text.ts';
-import { launchBrowser, scratchDir, writeFiles, runCli, stubFfmpeg, type CliRun } from './browser-fixture.ts';
+import { launchBrowser, scratchDir, writeFiles, runCli, runDirs, stubFfmpeg, type CliRun } from './browser-fixture.ts';
 
 const { browser, skip } = await launchBrowser();
 after(() => browser?.close());
@@ -504,6 +505,36 @@ describe('the record beside each output of a run', { concurrency: true, skip }, 
       cleanup();
     }
   });
+
+  test("assemble writes no record, and removes the one a terminal script's capture left beside the same output", async () => {
+    const { dir, cleanup } = scratchDir();
+    try {
+      const video = path.join(dir, 'demo.mp4');
+      const { frames, env } = await keptTerminalCapture(dir, video);
+      assert.deepEqual(recordOf(video).shell, SHELL, "the terminal capture's record");
+      const res = await runCli(['assemble', frames, '--no-narrate', '-o', video], { cwd: dir, env });
+      assert.equal(res.code, 0, `${res.stdout}${res.stderr}`);
+      assert.ok(existsSync(video), 'the video');
+      assert.equal(existsSync(textRecordPath(video)), false, 'no record beside it');
+    } finally {
+      cleanup();
+    }
+  });
+
+  test('an assemble that cannot remove the record an earlier capture left fails before it saves its video', async () => {
+    const { dir, cleanup } = scratchDir();
+    try {
+      const { frames, env } = await keptTerminalCapture(dir, path.join(dir, 'terminal.mp4'));
+      const video = path.join(dir, 'demo.mp4');
+      mkdirSync(textRecordPath(video));
+      const res = await runCli(['assemble', frames, '--no-narrate', '-o', video], { cwd: dir, env });
+      assert.equal(res.code, 1, `${res.stdout}${res.stderr}`);
+      assert.match(res.stderr, /assemble: could not remove the text record an earlier capture left beside demo\.mp4: /);
+      assert.equal(existsSync(video), false, 'no video');
+    } finally {
+      cleanup();
+    }
+  });
 });
 
 /**
@@ -534,4 +565,18 @@ function captureEach(dir: string, outputs: ReturnType<typeof pageAndTerminalScri
       ['run', script, ...args, '--no-narrate', '-o', outputs.walk],
     ].map((argv) => runCli(argv, { cwd: dir, env })),
   );
+}
+
+/**
+ * Capture a terminal script of one step into the proof video `video`, in `dir`, keeping
+ * the run's working directory, its frames and manifest, which `assemble` takes. Resolves
+ * with that directory, and the environment the run had, for an assemble to run in.
+ */
+async function keptTerminalCapture(dir: string, video: string): Promise<{ frames: string; env: NodeJS.ProcessEnv }> {
+  writeFiles(dir, { 'terminal.md': '# Demo: A terminal\n\n**Terminal:** 40x6\n\n## Steps\n\n1. **One step**\n   `run echo one`\n' });
+  const env = { ...process.env, FFMPEG_BIN: stubFfmpeg(dir), OPENAI_API_KEY: '' };
+  const res = await runCli(['run', path.join(dir, 'terminal.md'), '--cwd', dir, '--mode', 'proof', '--no-narrate', '--keep', '-o', video], { cwd: dir, env });
+  assert.equal(res.code, 0, `${res.stdout}${res.stderr}`);
+  const [frames] = runDirs(dir);
+  return { frames, env };
 }

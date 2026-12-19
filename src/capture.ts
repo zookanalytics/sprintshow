@@ -26,7 +26,7 @@ import type { Page } from 'playwright';
 
 import { outputSlug, type Demo, type DemoStep, type ViewportSize } from './demo-script.ts';
 import { loadDemo } from './script-file.ts';
-import { assembleVideo, type Frame, type Manifest } from './assemble.ts';
+import { encodeVideo, type Frame, type Manifest } from './assemble.ts';
 import { runStep, openSurface, contextOptions, videoFrame, type Surface } from './browser.ts';
 import { showCaption, removeCaption, coverInnerHtml, scrutinyInnerHtml, cardDocument, CAPTION_BAR } from './overlay.ts';
 import { captureOf, stepFileName, stepScreenshots, withOutputHeld, type StepScreenshots } from './screenshot.ts';
@@ -243,7 +243,7 @@ async function proofVideo(opts: CaptureProofOptions, demo: Demo, start: Viewport
       throw new Error(`proof: could not remove the text record an earlier capture left beside ${path.basename(opts.outputPath)}: ${(e as Error).message.split('\n')[0]}`);
     }
   }
-  const result = await assembleVideo({ capturesDir, outputPath: opts.outputPath, noNarrate: opts.noNarrate, musicPath: opts.musicPath, log });
+  const result = await encodeVideo({ capturesDir, outputPath: opts.outputPath, noNarrate: opts.noNarrate, musicPath: opts.musicPath, log });
   if (shell) {
     const text = videoText([...coverLines, ...stepLines, ...scrutinyLines]);
     let record: string;
