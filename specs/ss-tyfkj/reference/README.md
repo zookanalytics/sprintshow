@@ -12,9 +12,9 @@ review copy of the video is. To make one from other completed Attest runs, write
 in the shape of the design's [worked example](../design.md#the-request). A request's paths
 are relative to its own directory.
 
-The reference was made with a checkout of sprintshow at main 859df5c. Each `<checkout>`
-below is that checkout's path. A video needs ffmpeg and Chromium, as the README's Install
-section says.
+The reference was made with a checkout of sprintshow at main 859df5c, with its
+dependencies installed by `npm ci`. Each `<checkout>` below is that checkout's path. A
+video needs ffmpeg and Chromium, as the README's Install section says.
 
 1. Lay the scenes out from the request:
 

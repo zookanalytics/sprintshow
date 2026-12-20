@@ -125,8 +125,9 @@ and nothing contradicts its source.
 
 ### The request
 
-This is the request behind the reference showcase, with its identities replaced. Its
-paths are relative to the request's directory, and its revisions are placeholders.
+This is the request behind the reference showcase, abridged, with its identities replaced.
+It names one of the reference's five repeats and three of its six limits. Its paths are
+relative to the request's directory, and its revisions are placeholders.
 
 ```json
 {
@@ -213,8 +214,8 @@ never states an outcome.
 
 ### What comes back
 
-The account entry for one side of the reference's comparison scene, abridged, with its
-identities replaced:
+The account entry for one side of the reference's comparison scene, with its identities
+replaced:
 
 ```json
 {
@@ -431,7 +432,7 @@ Today's tooling could not express these, so the reference worked around each:
 | A proof capture shows each frame for 3.5 s, or for its narration and half a second when that is longer, and a script cannot give a dense scene more time | The reference set each frame's time in the kept manifest and encoded it again with `assemble` | the first slice |
 | The caption is the narration. Lint warns past 80 characters, so a scene cannot say aloud more than its caption shows | Captions kept short, with the detail on the scene's page | the first slice |
 | The cover says "sprintshow · proof" and "5 proof steps", which reads as a proof of the change | The cover's line under the title carries the honest label | the first slice |
-| Every scene needs a `_Prove:_`, or it is recorded as a manual proof | Each scene's proof checks that its pictures loaded, which is a check of the showcase, not of the change | the first slice |
+| Every scene needs a `_Prove:_` or a `_Fail if:_`, or it is recorded as a manual proof | Each scene's proof checks that its pictures loaded, which is a check of the showcase, not of the change | the first slice |
 
 ### What the reference cannot show
 

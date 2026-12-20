@@ -199,7 +199,8 @@ function checks(r: Resolved): string {
   const items = r.steps.map((s) => {
     const cs = (s.operations ?? []).flatMap((o) => o.checks ?? []);
     const lines = cs.map((c) => `<li>${statusTag(c.outcome)}<span>${esc(c.check)}</span></li>`).join('');
-    const none = s.status === 'skipped' ? `<li>${statusTag('skipped')}<span>not run: an earlier step of this scenario failed</span></li>` : '';
+    const failedBefore = r.scenario.report.steps.slice(0, r.scenario.report.steps.indexOf(s)).find((x) => x.status === 'failed');
+    const none = s.status === 'skipped' ? `<li>${statusTag('skipped')}<span>not run${failedBefore ? `: “${esc(failedBefore.stepText)}” failed before it` : ''}</span></li>` : '';
     return `<li class="stepline">${esc(s.phase)} · ${esc(s.stepText)} — step ${esc(s.status)}</li>${lines}${none}`;
   });
   return `<ul class="checks">${items.join('')}</ul>`;
@@ -337,11 +338,13 @@ function main(): void {
         });
         return `<tr><td>${esc(name)}</td>${cells.join('')}</tr>`;
       });
-      const repeats = (scene.results.repeats ?? []).map((id) => runs.get(id) as Run);
+      const repeats = (scene.results.repeats ?? []).map((id) => ({ id, ev: req.evidence[id] ?? fail(`no evidence "${id}"`), run: runs.get(id) as Run }));
       const notes: string[] = [];
-      if (repeats.length) {
-        const tallies = [...new Set(repeats.map((r) => `${r.outcome}, ${counts(r).passed ?? 0} of ${r.scenarios.length} scenarios passed`))];
-        notes.push(`Repeated at the proposed revision: ${repeats.length} more runs, ${tallies.length === 1 ? `each ${tallies[0]}` : tallies.join('; ')}.`);
+      for (const revision of new Set(repeats.map((r) => r.ev.revision))) {
+        const at = repeats.filter((r) => r.ev.revision === revision);
+        const tallies = [...new Set(at.map((r) => outcomeLine(r.run)))];
+        const each = tallies.length > 1 ? tallies.join('; ') : at.length > 1 ? `each ${tallies[0]}` : tallies[0];
+        notes.push(`Repeated ${revision ? `at the ${revision} revision` : 'with no stated revision'}: ${at.length} more run${at.length > 1 ? 's' : ''}, ${each}.`);
       }
       for (const id of scene.results.excluded ?? []) {
         const ev = req.evidence[id] ?? fail(`no evidence "${id}"`);
@@ -350,7 +353,7 @@ function main(): void {
       }
       html = page('The whole run, so the highlights keep their meaning', revisionsHeader(req), `<table>${head}${rows.join('')}</table><div class="notes">${notes.map((t) => `<div>${esc(t)}</div>`).join('')}</div>`);
       for (const c of cols) items.push({ evidence: c.id, run: c.run.id, runOutcome: c.run.outcome, runCounts: counts(c.run), scenarios: c.run.scenarios.map((s) => ({ scenario: s.report.scenario, outcome: s.report.outcome })), source: path.join(c.run.dir, 'report', 'index.html') });
-      for (const r of repeats) items.push({ evidence: 'repeat', run: r.id, runOutcome: r.outcome, runCounts: counts(r) });
+      for (const r of repeats) items.push({ evidence: r.id, run: r.run.id, runOutcome: r.run.outcome, runCounts: counts(r.run), source: path.join(r.run.dir, 'report', 'index.html') });
     }
     writeFileSync(path.join(site, file), html);
     files.push(file);
