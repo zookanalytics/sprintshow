@@ -23,7 +23,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 
-import { isVercelSignIn, mayReceiveKey, passVercelSignIn, VERCEL_BYPASS_VAR } from '../src/vercel.ts';
+import { isVercelSignIn, mayReceiveKey, passVercelSignIn, stopAtVercelSignIn, VERCEL_BYPASS_VAR } from '../src/vercel.ts';
 import { openSurface } from '../src/browser.ts';
 import { parseDemoScript } from '../src/demo-script.ts';
 import { launchBrowser, runCli, scratchDir, stubFfmpeg, writeFiles, stepLines } from './browser-fixture.ts';
@@ -89,6 +89,8 @@ interface DeploymentOptions {
   protect?: boolean;
   /** Drop the connection of a request that carries a key, unanswered. */
   onKey?: 'drop';
+  /** Drop the connection of the first request the engine makes outside the page, unanswered. */
+  dropFirstCheck?: boolean;
   /** Paths answered with a 308 to the URL each maps to, before the protection answers. */
   moved?: Record<string, string>;
   /** Answer a request that passes with a 302 to this URL, instead of the page. */
@@ -98,7 +100,12 @@ interface DeploymentOptions {
 /** A deployment behind Vercel's Deployment Protection whose bypass key is `key`, serving `page` to a request that passes. */
 function deployment(key: string, page: string, opts: DeploymentOptions = {}): (req: IncomingMessage, res: ServerResponse) => void {
   const token = randomUUID();
+  let checks = 0;
   return (req, res) => {
+    if (opts.dropFirstCheck && req.headers['sec-fetch-mode'] === undefined && checks++ === 0) {
+      req.socket.destroy();
+      return;
+    }
     const moved = opts.moved?.[req.url ?? ''];
     if (moved !== undefined) {
       res.writeHead(308, { location: moved });
@@ -306,6 +313,30 @@ describe("passing Vercel's sign-in", { concurrency: true, skip }, () => {
     });
   });
 
+  test("with the key, a capture whose check for the sign-in cannot make its request says why, stops at the sign-in the browser meets, and saves nothing", async () => {
+    const key = freshKey();
+    await withDeployment(key, { dropFirstCheck: true }, async (app, other) => {
+      const { dir, cleanup } = scratchDir();
+      try {
+        writeFiles(dir, { 'demo.md': DEMO });
+        const png = path.join(dir, 'out.png');
+        const res = await runCli(['screenshot', path.join(dir, 'demo.md'), '--base-url', app.origin, '-o', png], { cwd: dir, env: cliEnv(dir, key) });
+        assert.equal(res.code, 1, `${res.stdout}${res.stderr}`);
+        const checked = res.stdout.split('\n').find((l) => l.startsWith(`vercel: could not check the way to ${app.origin}${START} for Vercel's sign-in: apiRequestContext.get: `));
+        assert.ok(checked?.endsWith('. The browser opens the start path, and the capture stops if the browser meets the sign-in.'), res.stdout);
+        assert.ok(res.stderr.includes(`vercel: the browser reached Vercel's sign-in at ${app.origin} on its way to the start path, so the capture stops rather than film the sign-in page.`), res.stderr);
+        assert.equal(existsSync(png), false);
+
+        // The engine's request went unanswered, and the browser asked for the start path once and was answered with the sign-in.
+        assert.deepEqual(app.seen.map((s) => [s.path, s.key, s.browser]), [[START, null, false], [START, null, true]]);
+        assert.deepEqual(other.seen, []);
+        assert.ok(!`${res.stdout}${res.stderr}`.includes(key), 'the output holds the key');
+      } finally {
+        cleanup();
+      }
+    });
+  });
+
   test('an app that does not answer with the sign-in is never sent the key', async () => {
     const key = freshKey();
     await withDeployment(key, { protect: false }, async (app, other) => {
@@ -414,7 +445,7 @@ describe("passing Vercel's sign-in", { concurrency: true, skip }, () => {
     });
   });
 
-  test('an origin the engine cannot reach is left to the browser, so a page a route serves still opens', async () => {
+  test('an origin the engine cannot reach is left to the browser, so a page a route serves still opens, and the log says why the engine could not check it', async () => {
     const page = await browser!.newPage();
     try {
       await page.route('http://app.sprintshow.invalid/**', (r) => r.fulfill({ contentType: 'text/html', body: '<h1 id="app">routed</h1>' }));
@@ -422,9 +453,57 @@ describe("passing Vercel's sign-in", { concurrency: true, skip }, () => {
       const surface = await openSurface(page, parseDemoScript(DEMO), { baseUrl: 'http://app.sprintshow.invalid', log: (m) => lines.push(m) });
       await surface.close();
       assert.equal(await page.locator('#app').textContent(), 'routed');
-      assert.deepEqual(lines, []);
+      assert.equal(lines.length, 1, JSON.stringify(lines));
+      assert.ok(lines[0].startsWith(`vercel: could not check the way to http://app.sprintshow.invalid${START} for Vercel's sign-in: apiRequestContext.get: `), lines[0]);
+      assert.ok(lines[0].endsWith('. The browser opens the start path, and the capture stops if the browser meets the sign-in.'), lines[0]);
     } finally {
       await page.close();
+    }
+  });
+
+  test("the browser never follows a sign-in on its way to the start path, and without the key the capture stops with the check's message", async () => {
+    await withDeployment(freshKey(), {}, async (app, other) => {
+      const page = await browser!.newPage();
+      const asked: string[] = [];
+      page.on('request', (r) => asked.push(r.url()));
+      try {
+        const url = app.origin + START;
+        await assert.rejects(stopAtVercelSignIn(page, url, () => page.goto(url), {}), {
+          message: `vercel: the capture reached Vercel's sign-in at ${app.origin}, a redirect to vercel.com/sso-api, so it stops rather than film the sign-in page. Set ${VERCEL_BYPASS_VAR} to the project's Protection Bypass for Automation key to pass it.`,
+        });
+        // The browser asked for the start path, was answered with the sign-in, and asked nothing more.
+        assert.deepEqual(asked, [url]);
+        assert.deepEqual(app.seen.map((s) => [s.path, s.browser]), [[START, true]]);
+        assert.deepEqual(other.seen, []);
+        assert.equal(page.url(), 'about:blank');
+      } finally {
+        await page.close();
+      }
+    });
+  });
+
+  test("the browser never follows a sign-in on another host its way to the start path leads to, and the capture stops with the check's message for that host", async () => {
+    const key = freshKey();
+    const app = await stub('localhost', deployment(key, '<h1 id="app">The app</h1>'));
+    const front = await stub('127.0.0.1', (req, res) => {
+      res.writeHead(302, { location: app.origin + (req.url ?? '/') });
+      res.end();
+    });
+    const page = await browser!.newPage();
+    const asked: string[] = [];
+    page.on('request', (r) => asked.push(r.url()));
+    try {
+      const url = front.origin + START;
+      await assert.rejects(stopAtVercelSignIn(page, url, () => page.goto(url), { [VERCEL_BYPASS_VAR]: key }), {
+        message: `vercel: the capture's start path redirects to Vercel's sign-in at ${app.origin}, and ${VERCEL_BYPASS_VAR} goes only to the base URL's origin or to its host over https, so the capture stops rather than film the sign-in page. Give ${app.origin} as the base URL to pass it.`,
+      });
+      assert.deepEqual(asked, [url, app.origin + START]);
+      assert.ok([...front.seen, ...app.seen].every((s) => s.browser && s.key === null), JSON.stringify([...front.seen, ...app.seen]));
+      assert.equal(page.url(), 'about:blank');
+    } finally {
+      await page.close();
+      await front.close();
+      await app.close();
     }
   });
 });

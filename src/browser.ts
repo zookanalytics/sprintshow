@@ -25,7 +25,7 @@ import { compareCount, deviceName, matchText, surfaceOf, unknownDevice, type Ass
 import { pressKeys } from './keyboard.ts';
 import { openTerminal, hasTerminalSession, terminalRun, terminalPress, terminalWaitForScreen, checkTerminalAssertion } from './terminal.ts';
 import { connectIosApp, showIosApp, hasIosApp, runIosAction, checkIosAssertion } from './ios.ts';
-import { passVercelSignIn } from './vercel.ts';
+import { passVercelSignIn, stopAtVercelSignIn } from './vercel.ts';
 import { chromeLayer, raiseChrome } from './overlay.ts';
 
 /** The viewport a script that names no device is driven at, and every terminal or iOS app script's frame. */
@@ -540,17 +540,17 @@ async function showSurface(page: Page, demo: Demo, opts: OpenSurfaceOptions & { 
   if (!opts.baseUrl) throw new Error('a page script needs a base URL to join its **Start:** path onto');
   const start = joinUrl(opts.baseUrl, demo.start);
   await passVercelSignIn(page, start, log);
-  await page.goto(start, { waitUntil: 'load' });
+  await stopAtVercelSignIn(page, start, () => page.goto(start, { waitUntil: 'load' }));
   return { settle: async () => {}, close: async () => {} };
 }
 
 /**
  * Bring up what `demo` drives in `page`: for a page script, navigate to its start path on
- * `baseUrl`, once the page's context can pass Vercel's sign-in if the app answers with it
- * (vercel.ts); for a terminal script, write the engine's terminal page and start its
- * shell (terminal.ts); for an iOS app script, connect to the app `baseUrl` names and show
- * its screen (ios.ts). The caller closes the surface once the capture no longer shows it,
- * which also closes its connection.
+ * `baseUrl`, once the page's context can pass Vercel's sign-in if the app answers with it,
+ * and never onto the sign-in page (vercel.ts); for a terminal script, write the engine's
+ * terminal page and start its shell (terminal.ts); for an iOS app script, connect to the
+ * app `baseUrl` names and show its screen (ios.ts). The caller closes the surface once the
+ * capture no longer shows it, which also closes its connection.
  */
 export async function openSurface(page: Page, demo: Demo, opts: OpenSurfaceOptions): Promise<Surface> {
   const connection = await connectSurface(demo, opts);

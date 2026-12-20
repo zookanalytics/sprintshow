@@ -19,6 +19,15 @@
 // the browser sent would not stay on the app's origin: Playwright adds a route's header
 // overrides to every redirect the request follows, including one to another origin.
 //
+// The engine's requests and the browser's navigation can still disagree: the engine's
+// request can fail where the browser's does not, and a start URL the engine cannot ask at
+// all is left to the browser. So the browser's own way to the start path is watched too.
+// While the browser opens it, the page's DevTools session pauses each answer to the main
+// frame's navigation, and an answer that is Vercel's sign-in is never followed. The
+// navigation is aborted, so the page stays as it was and no request goes to vercel.com, and
+// the capture stops with an error that says it reached the sign-in. A Playwright route
+// cannot stop it there, since no route sees the request a redirect leads to.
+//
 // The key is written nowhere: not to the log, a caption, the narration, a URL or a file,
 // and not into an error. Playwright lists a failed request's headers in its error's call
 // log, so an error from a request made here keeps only its first line, which lists none.
@@ -100,35 +109,47 @@ async function signInOnTheWay(page: Page, url: string): Promise<string | null> {
 }
 
 /**
+ * The key in `env` that may pass Vercel's sign-in at `at`, a URL on the way from the start
+ * URL `url`. Throws the error the capture stops with when `at` may not receive the key, or
+ * when there is no key.
+ */
+function keyFor(url: string, at: string, env: NodeJS.ProcessEnv): string {
+  const origin = new URL(at).origin;
+  if (!mayReceiveKey(url, at)) {
+    throw new Error(`vercel: the capture's start path redirects to Vercel's sign-in at ${origin}, and ${VERCEL_BYPASS_VAR} goes only to the base URL's origin or to its host over https, so the capture stops rather than film the sign-in page. Give ${origin} as the base URL to pass it.`);
+  }
+  const key = env[VERCEL_BYPASS_VAR]?.trim();
+  if (!key) {
+    throw new Error(`vercel: the capture reached Vercel's sign-in at ${origin}, a redirect to vercel.com/sso-api, so it stops rather than film the sign-in page. Set ${VERCEL_BYPASS_VAR} to the project's Protection Bypass for Automation key to pass it.`);
+  }
+  return key;
+}
+
+/**
  * Let `page`'s browser context open `url` when the way to its page meets Vercel's sign-in,
  * before the page asks for it. When no answer on the way is the sign-in, this sends
  * nothing more. When one is, the key in `env` is sent once, in a request for the URL that
  * answered with it, which asks Vercel to set its bypass cookie, and the way is walked
  * again to check that the cookie passes the sign-in. Throws when the URL that answered
  * with the sign-in may not receive the key, when there is no key, when the way still
- * meets a sign-in once the key is sent, or when a request fails once the sign-in is met,
- * so a capture never films the sign-in page. A start URL the engine cannot ask at all is
- * left to the browser, whose navigation says why it cannot open it, and so is one whose
- * way the engine cannot follow to its end.
+ * meets a sign-in once the key is sent, or when a request fails once the sign-in is met.
+ * A start URL the engine cannot ask at all is left to the browser, whose way
+ * stopAtVercelSignIn watches, and so is one whose way the engine cannot follow to its end.
+ * A request that fails on the way says why in `log`.
  */
 export async function passVercelSignIn(page: Page, url: string, log: (m: string) => void, env: NodeJS.ProcessEnv = process.env): Promise<void> {
   let at: string | null;
   try {
     at = await signInOnTheWay(page, url);
-  } catch {
+  } catch (e) {
+    log(`vercel: could not check the way to ${url} for Vercel's sign-in: ${(e as Error).message}. The browser opens the start path, and the capture stops if the browser meets the sign-in.`);
     return;
   }
   if (!at) return;
 
   const origin = new URL(at).origin;
   const signIn = `Vercel's sign-in at ${origin}`;
-  if (!mayReceiveKey(url, at)) {
-    throw new Error(`vercel: the capture's start path redirects to ${signIn}, and ${VERCEL_BYPASS_VAR} goes only to the base URL's origin or to its host over https, so the capture stops rather than film the sign-in page. Give ${origin} as the base URL to pass it.`);
-  }
-  const key = env[VERCEL_BYPASS_VAR]?.trim();
-  if (!key) {
-    throw new Error(`vercel: the capture reached ${signIn}, a redirect to vercel.com/sso-api, so it stops rather than film the sign-in page. Set ${VERCEL_BYPASS_VAR} to the project's Protection Bypass for Automation key to pass it.`);
-  }
+  const key = keyFor(url, at, env);
   try {
     await answer(page, at, { 'x-vercel-protection-bypass': key, 'x-vercel-set-bypass-cookie': 'true' });
   } catch (e) {
@@ -147,4 +168,42 @@ export async function passVercelSignIn(page: Page, url: string, log: (m: string)
     throw new Error(`vercel: ${VERCEL_BYPASS_VAR} passed ${signIn}, and past it the start path redirects to Vercel's sign-in at ${new URL(still).origin}, so the capture stops rather than film the sign-in page.`);
   }
   log(`vercel: ${VERCEL_BYPASS_VAR} passed ${signIn}`);
+}
+
+/**
+ * Run `navigate`, the browser's navigation of `page` to the start URL `url`, and stop it at
+ * Vercel's sign-in. Each answer to the main frame's navigation waits in `page`'s DevTools
+ * session until it is checked, and one that is the sign-in is aborted unfollowed, which
+ * leaves the page as it was. This then throws the error the capture stops with: the one
+ * passVercelSignIn gives a sign-in the key cannot pass, or else one that says the browser
+ * reached the sign-in. `page` must be Chromium's, as every capture's is.
+ */
+export async function stopAtVercelSignIn(page: Page, url: string, navigate: () => Promise<unknown>, env: NodeJS.ProcessEnv = process.env): Promise<void> {
+  const session = await page.context().newCDPSession(page);
+  try {
+    const { frameTree } = await session.send('Page.getFrameTree');
+    const met: { at?: string } = {};
+    session.on('Fetch.requestPaused', (e) => {
+      const location = e.responseHeaders?.find((h) => h.name.toLowerCase() === 'location')?.value;
+      if (e.frameId === frameTree.frame.id && e.responseStatusCode !== undefined && isVercelSignIn(e.responseStatusCode, location, e.request.url)) {
+        met.at ??= e.request.url;
+        session.send('Fetch.failRequest', { requestId: e.requestId, errorReason: 'Aborted' }).catch(() => {});
+      } else {
+        session.send('Fetch.continueRequest', { requestId: e.requestId }).catch(() => {});
+      }
+    });
+    await session.send('Fetch.enable', { patterns: [{ urlPattern: '*', resourceType: 'Document', requestStage: 'Response' }] });
+    try {
+      await navigate();
+    } catch (e) {
+      if (met.at === undefined) throw e;
+    }
+    if (met.at !== undefined) {
+      // A sign-in the key cannot pass stops the capture with the error the check gives it.
+      keyFor(url, met.at, env);
+      throw new Error(`vercel: the browser reached Vercel's sign-in at ${new URL(met.at).origin} on its way to the start path, so the capture stops rather than film the sign-in page.`);
+    }
+  } finally {
+    await session.detach().catch(() => {});
+  }
 }
