@@ -13,13 +13,16 @@ in the shape of the design's [worked example](../design.md#the-request). A reque
 are relative to its own directory.
 
 The reference was made with a checkout of sprintshow at main 859df5c, with its
-dependencies installed by `npm ci`. Each `<checkout>` below is that checkout's path. A
-video needs ffmpeg and Chromium, as the README's Install section says.
+dependencies installed by `npm ci`. Each `<checkout>` below is that checkout's path. That
+revision does not hold this directory, so each `<compose.ts>` below is the path of the
+compose.ts beside this README, from any checkout that holds it. It imports only Node's
+own modules, so it needs no install. Step 2 changes directory, so give every path as an
+absolute one. A video needs ffmpeg and Chromium, as the README's Install section says.
 
 1. Lay the scenes out from the request:
 
    ```bash
-   node <checkout>/specs/ss-tyfkj/reference/compose.ts <request.json> <out>
+   node <compose.ts> <request.json> <out>
    ```
 
    This writes `site/`, with a page for each scene and a copy of each picture shown,
@@ -39,7 +42,7 @@ video needs ffmpeg and Chromium, as the README's Install section says.
 3. Give each frame the seconds the request's `hold` values ask for:
 
    ```bash
-   node <checkout>/specs/ss-tyfkj/reference/compose.ts --hold <request.json> .captures/<the kept directory>
+   node <compose.ts> --hold <request.json> .captures/<the kept directory>
    ```
 
 4. Encode the frames with narration:
