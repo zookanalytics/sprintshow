@@ -1,6 +1,6 @@
 ---
 name: Rebuilding the reference showcase of ss-tyfkj
-description: The commands that turn a showcase request and the completed runs it names into the narrated reference video that the design describes, using the one-off compose.ts and today's sprintshow commands. Read it to rebuild the reference, or to make one from other completed Attest runs.
+description: The commands that turn the reference's showcase request and the completed runs it names into the narrated reference video that the design describes, using the one-off compose.ts and today's sprintshow commands. Read it to rebuild the reference.
 ---
 
 # Rebuilding the reference showcase
@@ -8,9 +8,12 @@ description: The commands that turn a showcase request and the completed runs it
 The [reference showcase](../design.md#the-reference-showcase) was made from a request and
 the completed runs it names. Both are kept outside the repository, because the runs'
 pictures show a private app's data. The task's notes say where they are, and where the
-review copy of the video is. To make one from other completed Attest runs, write a request
-in the shape of the design's [worked example](../design.md#the-request). A request's paths
-are relative to its own directory.
+review copy of the video is. The design's [worked example](../design.md#the-request) shows
+the request's shape. A request's paths are relative to its own directory.
+
+These steps rebuild the reference from its own request. compose.ts is a one-off made for
+that request, not a reader of other runs, and its opening comment names what it leaves
+unchecked in a request that differs from the reference's.
 
 The reference was made with a checkout of sprintshow at main 859df5c, with its
 dependencies installed by `npm ci`. Each `<checkout>` below is that checkout's path. That

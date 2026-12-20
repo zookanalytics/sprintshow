@@ -13,6 +13,15 @@
 // the run does not hold is refused, as is a compare whose two sides name different
 // scenarios or steps.
 //
+// Past the reference's request, it checks less than a reader of runs would:
+//   - The whole run's table lists only its first run's scenarios, so a scenario that only
+//     a later run holds has no row, though that run's count in the table's heading
+//     includes it.
+//   - A run's recorded commit is held against the revision the request states only when a
+//     compare or an evidence scene shows that run.
+//   - A compare side is checked only by the revision the request states for it, so a
+//     broken copy that the request states at that side's revision is not refused.
+//
 // A proof capture shows each frame for 3.5 s, or as long as its narration. With --hold, it
 // sets the seconds each frame of a kept capture's manifest.json shows from the request's
 // `hold` values, so that `sprintshow assemble` gives a dense scene time to be read.
