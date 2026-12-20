@@ -489,5 +489,5 @@ first. Phases 3 and 4 also wait on the setup file's work.
 This pull request records the target in [docs/architecture.md](../../docs/architecture.md),
 whose Debt names each part not built and the epic that carries it, and in
 [docs/product-goals.md](../../docs/product-goals.md). The README's account of what is not
-built yet names it too. The request's fields, the account's entries, the evidence rules in
-full and the phases stay in this record.
+built yet names it too. The request's fields, the account's entries, the exit codes, the
+evidence rules in full and the phases stay in this record.

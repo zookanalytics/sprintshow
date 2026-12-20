@@ -230,8 +230,6 @@ What a user runs, and the domains each draws on:
 - sprintshow never builds or installs the app it demonstrates.
 - A showcase's story, its scenes and what each says, is the request its caller writes.
   sprintshow composes it and adds no interpretation or verdict of its own.
-- `sprintshow showcase` exits on whether the showcase was saved, not on what it shows, so
-  a showcase of work in progress is saved as any other is.
 
 ## Debt
 
