@@ -2,26 +2,33 @@
 //
 // test/screenshot.test.ts's transparent-corners test takes a transparent capture of a
 // rounded card and then an opaque one on the same page. On CI the opaque one sometimes
-// reads alpha 0 at its corner. This file repeats that sequence beside two controls, and
-// reads every PNG both outside the browser and through the page:
+// comes out with a transparent background. This file's first run found the PNG itself
+// transparent (an RGBA PNG, its card opaque), in about a quarter of the test's sequences,
+// and never in two opaque captures on one page or in an opaque capture on a fresh page.
+// This run tells whether the page draws its restored background too late, and whether
+// waiting for that frame prevents it:
 //
 // - test: a transparent capture, then an opaque one on the same page, as the test takes them.
-// - opaque-twice: two opaque captures on one page.
-// - fresh-page: a transparent capture on one page, then an opaque one on a fresh page.
+// - test+settle: the same, with a capture of one pixel between them, which makes the page
+//   draw a frame and returns once the frame is drawn.
+// - test+raf: the same, with two animation frames of the page awaited between them.
 //
-// It runs in rounds. Each round launches a browser as the test file does and starts a mix
-// of the three sequences at once, as the test file's describe block starts its tests. Every
-// other three rounds also start a full-page capture of a tall page at scale 2 on the same
-// browser, like the captures the test runs beside. A capture whose reading is not what it
-// should be prints both readings and its PNG as base64, and the counts print each minute
-// and at the end. Every line starts with DIAG.
+// After a wrong capture of the test sequence, it sets the DevTools background override to
+// white and captures the card again, to tell a transparent flag the page's view was given
+// from a DevTools override that outlived its clearing.
+//
+// It runs in rounds. Each round launches a browser as the test file does and starts the
+// sequences at once, in turn three of them alone and eighteen beside a full-page capture of
+// a tall page at scale 2, the two conditions where the first run failed most. A capture
+// whose reading is not what it should be prints both readings and its PNG as base64, and
+// the counts print each minute and at the end. Every line starts with DIAG.
 
 import { test } from 'node:test';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { cpus, loadavg } from 'node:os';
 import path from 'node:path';
-import type { Browser, Page } from 'playwright';
+import type { Browser } from 'playwright';
 
 import { parseDemoScript } from '../src/demo-script.ts';
 import { captureScreenshot } from '../src/screenshot.ts';
@@ -29,8 +36,8 @@ import { launchBrowser, serveSite, pngPixels, alphaAt } from './browser-fixture.
 
 /** How long the file starts rounds for. Node 22 ends a test file at the test script's --test-timeout of 10 minutes. */
 const BUDGET_MS = Number(process.env.DIAG_BUDGET_MS ?? 7 * 60_000);
-/** How many sequences each round starts at once, in turn. */
-const SIZES = [3, 9, 18];
+/** How many sequences each round starts at once, in turn; the larger round runs beside a tall capture. */
+const SIZES = [3, 18];
 /** The longest one sequence may take before it counts as an error. */
 const SEQUENCE_LIMIT_MS = 90_000;
 
@@ -64,8 +71,8 @@ const TALL = `# Demo: Tall page
    _Prove:_ the page shows — \`visible div\`
 `;
 
-type Kind = 'test' | 'opaque-twice' | 'fresh-page';
-const KINDS: Kind[] = ['test', 'opaque-twice', 'fresh-page'];
+type Kind = 'test' | 'test+settle' | 'test+raf';
+const KINDS: Kind[] = ['test', 'test+settle', 'test+raf'];
 type Which = 'first' | 'second';
 type Point = 'corner' | 'centre';
 const POINTS: Record<Point, { x: number; y: number }> = { corner: { x: 0, y: 0 }, centre: { x: 80, y: 40 } };
@@ -73,8 +80,8 @@ const POINTS: Record<Point, { x: number; y: number }> = { corner: { x: 0, y: 0 }
 /** The alpha each capture of a sequence should hold at each point. */
 const EXPECTED: Record<Kind, Record<Which, Record<Point, number>>> = {
   test: { first: { corner: 0, centre: 255 }, second: { corner: 255, centre: 255 } },
-  'opaque-twice': { first: { corner: 255, centre: 255 }, second: { corner: 255, centre: 255 } },
-  'fresh-page': { first: { corner: 0, centre: 255 }, second: { corner: 255, centre: 255 } },
+  'test+settle': { first: { corner: 0, centre: 255 }, second: { corner: 255, centre: 255 } },
+  'test+raf': { first: { corner: 0, centre: 255 }, second: { corner: 255, centre: 255 } },
 };
 
 /** One capture read outside the browser (its PNG's color type, and the RGBA pngPixels decodes) and through the page (alphaAt). */
@@ -144,15 +151,15 @@ async function tallCapture(browser: Browser): Promise<void> {
 async function sequence(browser: Browser, kind: Kind, round: number, size: number, beside: boolean): Promise<void> {
   const site = await serveSite({ 'card.html': CARD_HTML });
   const page = await browser.newPage();
-  let fresh: Page | null = null;
   try {
     const first = path.join(site.dir, 'first.png');
     const second = path.join(site.dir, 'second.png');
     const t0 = performance.now();
-    await captureScreenshot({ page, baseUrl: site.baseUrl, demo: parseDemoScript(CARD), outputPath: first, selector: '.card', transparent: kind !== 'opaque-twice', log: quiet });
+    await captureScreenshot({ page, baseUrl: site.baseUrl, demo: parseDemoScript(CARD), outputPath: first, selector: '.card', transparent: true, log: quiet });
+    if (kind === 'test+settle') await page.screenshot({ clip: { x: 0, y: 0, width: 1, height: 1 }, caret: 'initial' });
+    if (kind === 'test+raf') await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(null)))));
     const t1 = performance.now();
-    if (kind === 'fresh-page') fresh = await browser.newPage();
-    const reader = fresh ?? page;
+    const reader = page;
     await captureScreenshot({ page: reader, baseUrl: site.baseUrl, demo: parseDemoScript(CARD), outputPath: second, selector: '.card', log: quiet });
     const t2 = performance.now();
     // Through the page that took the second capture, in the order the test reads.
@@ -188,6 +195,16 @@ async function sequence(browser: Browser, kind: Kind, round: number, size: numbe
       const still = path.join(site.dir, 'still.png');
       await reader.locator('.card').screenshot({ path: still, type: 'png' });
       followUp.stillWithoutNavigating = (await pngPixels(still, [POINTS.corner]))[0];
+      const cdp = await reader.context().newCDPSession(reader);
+      try {
+        await cdp.send('Emulation.setDefaultBackgroundColorOverride', { color: { r: 255, g: 255, b: 255, a: 1 } });
+        const white = path.join(site.dir, 'white.png');
+        await reader.locator('.card').screenshot({ path: white, type: 'png' });
+        followUp.stillWithWhiteOverride = (await pngPixels(white, [POINTS.corner]))[0];
+        await cdp.send('Emulation.setDefaultBackgroundColorOverride', {});
+      } finally {
+        await cdp.detach();
+      }
       const again = path.join(site.dir, 'again.png');
       await captureScreenshot({ page: reader, baseUrl: site.baseUrl, demo: parseDemoScript(CARD), outputPath: again, selector: '.card', log: quiet });
       followUp.captureAgain = (await pngPixels(again, [POINTS.corner]))[0];
@@ -206,13 +223,12 @@ async function sequence(browser: Browser, kind: Kind, round: number, size: numbe
       }
     }
   } finally {
-    await fresh?.close();
     await page.close();
     await site.close();
   }
 }
 
-test('diagnostic: an opaque capture after a transparent one on the same page, beside two controls', { skip, timeout: 9.5 * 60_000 }, async () => {
+test('diagnostic: an opaque capture after a transparent one on the same page, and after waiting for a frame between them', { skip, timeout: 9.5 * 60_000 }, async () => {
   const head = await launchBrowser();
   log(`node ${process.version}, chromium ${head.browser?.version()}, ${cpus().length} cpus, budget ${BUDGET_MS / 1000}s`);
   await head.browser?.close();
@@ -220,7 +236,7 @@ test('diagnostic: an opaque capture after a transparent one on the same page, be
   let nextReport = started + 60_000;
   while (performance.now() - started < BUDGET_MS) {
     const size = SIZES[round % SIZES.length];
-    const beside = Math.floor(round / SIZES.length) % 2 === 1;
+    const beside = size === 18;
     const { browser } = await launchBrowser();
     try {
       const tall = beside ? tallCapture(browser as Browser).catch((e: Error) => log(`error tall capture round=${round} at=${at()}: ${e.message.split('\n')[0]}`)) : null;
