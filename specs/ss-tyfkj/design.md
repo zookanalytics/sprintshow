@@ -17,8 +17,8 @@ made from the recorded artifacts of a real trial, shows the experience
 ([The reference showcase](#the-reference-showcase)).
 
 Approving this pull request accepts the design as the target and the calls below. It builds
-nothing and starts no work. The architecture document records the target, with Debt naming
-each part not built ([Where the target is recorded](#where-the-target-is-recorded)). The
+nothing and starts no work. It also records the target in the architecture document and
+the product goals ([Where the target is recorded](#where-the-target-is-recorded)). The
 phases are the operator's to settle after this review ([Proposed phases](#proposed-phases)).
 
 | Call | This design, and what it costs | The other course, and what it costs |
@@ -487,8 +487,7 @@ first. Phases 3 and 4 also wait on the setup file's work.
 ## Where the target is recorded
 
 This pull request records the target in [docs/architecture.md](../../docs/architecture.md),
-whose Debt names each part not built and the epic that carries it. The request's fields,
-the account's entries, the evidence rules in full and the phases stay in this record. The
-definition of a showcase in the product goals widens from what a demo script produces to
-what sprintshow makes from a demo script or a showcase request when the operator
-commissions the first slice.
+whose Debt names each part not built and the epic that carries it, and in
+[docs/product-goals.md](../../docs/product-goals.md). The README's account of what is not
+built yet names it too. The request's fields, the account's entries, the evidence rules in
+full and the phases stay in this record.
