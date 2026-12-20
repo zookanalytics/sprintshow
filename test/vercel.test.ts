@@ -31,7 +31,8 @@ import { launchBrowser, runCli, scratchDir, stubFfmpeg, writeFiles, stepLines } 
 const { browser, skip } = await launchBrowser();
 after(() => browser?.close());
 
-const quiet = (): void => {};
+/** The engine's log in a test that expects no line, printed, so a check whose request fails there says why in the run's output. */
+const printed = (m: string): void => console.log(m);
 
 /** A request a stub was sent: its path, the bypass headers and the cookies it carried, and whether the browser made it. */
 interface Seen {
@@ -360,7 +361,7 @@ describe("passing Vercel's sign-in", { concurrency: true, skip }, () => {
     await withDeployment(freshKey(), {}, async (app) => {
       const page = await browser!.newPage();
       try {
-        await assert.rejects(passVercelSignIn(page, app.origin + START, quiet, { [VERCEL_BYPASS_VAR]: wrong }), {
+        await assert.rejects(passVercelSignIn(page, app.origin + START, printed, { [VERCEL_BYPASS_VAR]: wrong }), {
           message: `vercel: the capture reached Vercel's sign-in at ${app.origin}, and it still answers with the sign-in once ${VERCEL_BYPASS_VAR} is sent, so the key does not pass this deployment's protection.`,
         });
         // Asked without the key, sent it once, asked again; each answered with the sign-in.
@@ -377,7 +378,7 @@ describe("passing Vercel's sign-in", { concurrency: true, skip }, () => {
     await withDeployment(key, { onKey: 'drop' }, async (app) => {
       const page = await browser!.newPage();
       try {
-        await assert.rejects(passVercelSignIn(page, app.origin + START, quiet, { [VERCEL_BYPASS_VAR]: key }), (e: Error) => {
+        await assert.rejects(passVercelSignIn(page, app.origin + START, printed, { [VERCEL_BYPASS_VAR]: key }), (e: Error) => {
           assert.match(e.message, new RegExp(`^vercel: the capture reached Vercel's sign-in at ${app.origin.replace(/\./g, '\\.')}, and the request carrying ${VERCEL_BYPASS_VAR} failed: apiRequestContext\\.get: [^\\n]+$`));
           assert.ok(!e.message.includes(key), e.message);
           return true;
@@ -398,7 +399,7 @@ describe("passing Vercel's sign-in", { concurrency: true, skip }, () => {
     });
     const page = await browser!.newPage();
     try {
-      await assert.rejects(passVercelSignIn(page, front.origin + START, quiet, { [VERCEL_BYPASS_VAR]: key }), {
+      await assert.rejects(passVercelSignIn(page, front.origin + START, printed, { [VERCEL_BYPASS_VAR]: key }), {
         message: `vercel: the capture's start path redirects to Vercel's sign-in at ${app.origin}, and ${VERCEL_BYPASS_VAR} goes only to the base URL's origin or to its host over https, so the capture stops rather than film the sign-in page. Give ${app.origin} as the base URL to pass it.`,
       });
       assert.deepEqual(front.seen.map((s) => [s.path, s.key]), [[START, null]]);
@@ -417,7 +418,7 @@ describe("passing Vercel's sign-in", { concurrency: true, skip }, () => {
     const app = await stub('127.0.0.1', deployment(key, '', { onward: `${next.origin}/elsewhere` }));
     const page = await browser!.newPage();
     try {
-      await assert.rejects(passVercelSignIn(page, app.origin + START, quiet, { [VERCEL_BYPASS_VAR]: key }), {
+      await assert.rejects(passVercelSignIn(page, app.origin + START, printed, { [VERCEL_BYPASS_VAR]: key }), {
         message: `vercel: ${VERCEL_BYPASS_VAR} passed Vercel's sign-in at ${app.origin}, and past it the start path redirects to Vercel's sign-in at ${next.origin}, so the capture stops rather than film the sign-in page.`,
       });
       assert.deepEqual(app.seen.map((s) => [s.path, s.key]), [[START, null], [START, key], [START, null]]);
@@ -435,7 +436,7 @@ describe("passing Vercel's sign-in", { concurrency: true, skip }, () => {
     await withDeployment(key, { moved: { [START]: START } }, async (app) => {
       const page = await browser!.newPage();
       try {
-        await passVercelSignIn(page, app.origin + START, quiet, { [VERCEL_BYPASS_VAR]: key });
+        await passVercelSignIn(page, app.origin + START, printed, { [VERCEL_BYPASS_VAR]: key });
         assert.equal(app.seen.length, 20);
         assert.ok(app.seen.every((s) => s.path === START && s.key === null && !s.browser), JSON.stringify(app.seen));
         assert.equal(page.url(), 'about:blank');
