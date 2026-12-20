@@ -10,7 +10,8 @@
 //
 // Outcomes, check sentences and recorded values come from each run's own report. The
 // request names what to show, and a request that names a scenario, step, check or picture
-// the run does not hold is refused.
+// the run does not hold is refused, as is a compare whose two sides name different
+// scenarios or steps.
 //
 // A proof capture shows each frame for 3.5 s, or as long as its narration. With --hold, it
 // sets the seconds each frame of a kept capture's manifest.json shows from the request's
@@ -302,6 +303,8 @@ function main(): void {
       const absent = (req.absent ?? []).map((a) => `<div class="row"><span class="tag absent">Absent</span><span>${esc(a.note)}</span></div>`);
       html = page('What changed', revisionsHeader(req), `<h1>${esc(req.change.title)}</h1><ul class="summary">${req.change.summary.map((s) => `<li>${esc(s)}</li>`).join('')}</ul><p class="why"><b>Why it matters.</b> ${esc(req.change.why)}</p><div class="sides"><div class="side"><b>BEFORE · BASE <span class="mono">${esc(short(req.change.base.revision))}</span></b>${esc(req.change.base.label)}</div><div class="side"><b>AFTER · PROPOSED <span class="mono">${esc(short(req.change.proposed.revision))}</span></b>${esc(req.change.proposed.label)}</div></div><div class="sources"><b style="color:#9aa3b2;font-size:13px;letter-spacing:.08em">SHOWN FROM</b>${sources.join('')}${absent.join('')}</div>`);
     } else if ('compare' in scene) {
+      const { base: before, proposed: after } = scene.compare;
+      if (before.scenario !== after.scenario || JSON.stringify(before.steps) !== JSON.stringify(after.steps)) fail(`scene ${n}: the two sides name different scenarios or steps, so they do not show the same check`);
       const resolved = (['base', 'proposed'] as const).map((side) => {
         const r = resolve(req, runs, scene.compare[side], site);
         if (r.ev.revision !== side) fail(`scene ${n}: the ${side} side shows evidence of ${r.ev.revision ?? 'no revision'}`);

@@ -252,7 +252,7 @@ showcase keeps the cases `run` has for it.
 | An item's location holds no results or no picture | Exits 1, naming the item and the location. |
 | A scene names a scenario, step or picture its run does not hold | Exits 1, naming it, with what the run holds. |
 | A compare side is evidence of the other revision, of no revision, or of a broken copy | Exits 1, naming the scene and the side. |
-| The two sides of a compare ran different scenario definitions | Exits 1, since the sides do not show the same check. |
+| The two sides of a compare name different scenarios or steps, or ran different scenario definitions | Exits 1, since the sides do not show the same check. |
 | A run's recorded commit is not the revision the request states | Exits 1, since the request contradicts its source. |
 | A run recorded no commit | Shows the revision as stated by the request, and the account says so. |
 | A step the source skipped | Shows it as skipped, never as passed or absent. |
@@ -321,16 +321,16 @@ run means.
    its source. A results source in the repository's configuration would let the account
    list every run at each revision ([Proposed phases](#proposed-phases)).
 7. **A contradiction is refused.** A stated revision that differs from the run's recorded
-   commit, a compare side of the wrong revision, two sides that ran different scenario
-   definitions, and a picture that is not the evidence of the named step each stop the
-   showcase.
+   commit, a compare side of the wrong revision, two sides that name different scenarios
+   or steps or ran different scenario definitions, and a picture that is not the evidence
+   of the named step each stop the showcase.
 
 ## Before and after
 
 The pair is the base and proposed revisions the request names. Its sides can come from:
 
 - two runs of the same validation, one at each revision, which ran the same scenario
-  definitions;
+  definitions, paired by scenario and step;
 - one demo script run at each revision as a fresh capture, paired by step, which is
   ss-7tg2w.2's delivery;
 - one kept picture at each revision, such as a golden image the change updated;
@@ -415,9 +415,9 @@ request and its evidence.
 The composition used today's engine: static scene pages served with `--serve-dir`, a page
 script that visits each one, the proof capture for captions and the cover and closing
 cards, and `assemble` with narration. compose.ts reads Attest's results only as far as the
-reference needs. Its checks refused three wrong requests: one with the broken copy as the
-base side, one naming a step the run does not hold, and one naming a picture that is not
-that step's evidence.
+reference needs. Its checks refused four wrong requests: one with the broken copy as the
+base side, one naming a step the run does not hold, one naming a picture that is not that
+step's evidence, and one whose compare sides name different scenarios.
 
 ### Gaps the reference found
 
