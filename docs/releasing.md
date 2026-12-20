@@ -61,6 +61,12 @@ stage a publish. A new connection expires unless a publish uses it within 2 days
 
 ## When a publish run fails
 
+gc-toolkit's actions-track order reports a publish run on main that fails. Within minutes of the
+run's end, it files a bug in sprintshow's bead store, and the bug is sent to be fixed.
+`gctk actions track --help` states which run decides whether it files one, and
+[orders/actions-track.toml](https://github.com/zookanalytics/gc-toolkit/blob/main/orders/actions-track.toml)
+in gc-toolkit sets how often it runs.
+
 Re-run a failed run once its cause is fixed, with all of its jobs, as `gh run rerun` does
 without `--failed`. The re-run asks npm and GitHub again and finishes only what is missing: it
 skips the publish when npm has the version, and the release when it exists. A re-run of only the
