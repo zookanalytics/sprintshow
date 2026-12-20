@@ -17,8 +17,9 @@ made from the recorded artifacts of a real trial, shows the experience
 ([The reference showcase](#the-reference-showcase)).
 
 Approving this pull request accepts the design as the target and the calls below. It builds
-nothing and starts no work. The phases are the operator's to settle after this review
-([Proposed phases](#proposed-phases)).
+nothing and starts no work. The architecture document records the target, with Debt naming
+each part not built ([Where the target is recorded](#where-the-target-is-recorded)). The
+phases are the operator's to settle after this review ([Proposed phases](#proposed-phases)).
 
 | Call | This design, and what it costs | The other course, and what it costs |
 |---|---|---|
@@ -26,7 +27,6 @@ nothing and starts no work. The phases are the operator's to settle after this r
 | Who states an outcome | sprintshow reads every outcome, check sentence and recorded value from the source's own results, and refuses a request whose references do not resolve. Each results format needs a reader, built and kept current. | The request states outcomes. No reader is needed, and a showcase can misstate a result with nothing to notice it. |
 | What the showcase command's exit says | 0 when the showcase is saved, whatever it shows, failures included, and 1 when it is not. A caller that wants a gate reads the outcomes from the account. | 3 when anything shown failed, as `run` exits for a failed proof. The exit becomes a verdict on the change, and a showcase of work in progress always fails. |
 | The first slice | Completed validation runs. It needs no app and no configuration file, and does not wait on the setup-file design. A repository with no supported validation tool gets nothing from it until fresh captures land. | Fresh captures at two revisions (ss-7tg2w.2). It reaches any repository that runs an app, and it waits on the setup-file design (PR #48) and on bringing an app up at a revision. |
-| The architecture document | Unchanged by this pull request. This design names what the document gains, and the change lands when the operator commissions the first slice. Until then the document does not show the direction. | The target goes into the document now, with Debt entries that name the epics. Every review then weighs changes against a target that no work is commissioned to build. |
 
 ## The direction this design follows
 
@@ -484,25 +484,11 @@ the checks, the recorded request and the outcomes at both revisions. It needs no
 it exercises the evidence rules that every later kind reuses. Phase 2 depends only on the
 first. Phases 3 and 4 also wait on the setup file's work.
 
-## What the architecture document gains on adoption
+## Where the target is recorded
 
-When the operator commissions the first slice, [docs/architecture.md](../../docs/architecture.md)
-changes by these statements. The definition of a showcase, in the document's purpose and
-in the product goals, widens from what a demo script produces to what sprintshow makes
-from a demo script or a showcase request.
-
-- **Context:** an agent writes a showcase request as well as a script. A validation
-  tool's completed runs, and the pictures a repository keeps at a revision, are systems
-  sprintshow reads.
-- **Domains:** a Showcase request domain owns a request's parsed change, revisions,
-  evidence references and scenes, and must not run anything. An Evidence domain reads a
-  source's completed results and a kept picture at a revision. It keeps each outcome, word
-  and identity as recorded, and must not restate or judge an outcome. Capture also
-  composes a showcase's scenes, and must not compute a difference between pictures.
-- **Verticals:** `sprintshow showcase`, which gives a showcase of a change from a request.
-- **Cross-cutting rules:** an outcome comes from its source, and a before and after is
-  the two revisions the caller names.
-- **Decisions:** a showcase's story is a request its caller writes, which sprintshow
-  composes without judging the change. The showcase command's exit says whether the
-  showcase was saved, not what it shows.
-- **Debt:** each part the first slice does not build, named with the epic that carries it.
+This pull request records the target in [docs/architecture.md](../../docs/architecture.md),
+whose Debt names each part not built and the epic that carries it. The request's fields,
+the account's entries, the evidence rules in full and the phases stay in this record. The
+definition of a showcase in the product goals widens from what a demo script produces to
+what sprintshow makes from a demo script or a showcase request when the operator
+commissions the first slice.
