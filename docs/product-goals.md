@@ -6,10 +6,12 @@ description: What sprintshow is for, whom it serves, and the goals a change to i
 # sprintshow product goals
 
 sprintshow shows whoever receives work what changed, in a showcase anyone can follow,
-without their loading the app or reading through the changes. A showcase is what a demo
-script produces. The [README](../README.md) opens with sprintshow's press release, which
-its owner approved, and this document says the same in detail. It states goals, so some of
-what it describes is not built, and the README says which.
+without their loading the app or reading through the changes. A showcase is what sprintshow
+makes from a demo script it runs, or from a showcase request in which an agent arranges the
+evidence of a change, such as what other tools recorded. The [README](../README.md) opens
+with sprintshow's press release, which its owner approved, and this document says the same
+in detail. It states goals, so some of what it describes is not built, and the README says
+which.
 
 ## Scope
 
@@ -43,15 +45,19 @@ A change is judged against these goals.
   reader who did not do the work can say from the showcase alone what was done. A change
   to sprintshow that leaves a showcase less able to show what changed fails this goal.
 - **The know-how ships with sprintshow.** Everything an agent needs to turn what should be
-  shown into a demo script and a showcase comes with the package, for whichever agent a
-  team uses. A recorder that only takes a script is not the product.
-- **Checks, and no verdict.** A step can carry a check of what the work was meant to do.
-  sprintshow calls out where what was built parts from what was intended, and sets apart
-  anything that turned up unplanned. It gives no verdict. It passes or fails no change, and
-  the call is a person's. The checks are there so that what is shown is real.
+  shown into a demo script or a showcase request, and into a showcase, comes with the
+  package, for whichever agent a team uses. A recorder that only takes a script is not the
+  product.
+- **Checks, and no verdict.** A step can carry a check of what the work was meant to do,
+  and a check another tool ran shows with the outcome that tool recorded and where it came
+  from. sprintshow calls out where what was built parts from what was intended, and sets
+  apart anything that turned up unplanned. It gives no verdict. It passes or fails no
+  change, and the call is a person's. The checks are there so that what is shown is real.
 - **sprintshow works with what the repository already runs.** Nothing is retooled for
   sprintshow. It shows an app in a browser, a terminal or an iOS simulator, running locally
-  or at a preview URL.
+  or at a preview URL. It can also show what the repository's validation tools already
+  recorded, such as a completed run's checks, outcomes and pictures, without running them
+  again.
 - **sprintshow is told where to go.** A file in the repository says what sprintshow starts
   and where it looks, the same way on every run, and a run works none of that out for
   itself. Setting that file up is easy, and is a step of its own. The file is not a
