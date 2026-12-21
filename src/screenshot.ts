@@ -240,8 +240,24 @@ export async function captureOf(page: Page, area: CaptureArea, what: string, { k
       // as Playwright captures an element larger than the viewport as a clip of its box.
       else if (height === extent.height) await area.screenshot({ ...shot, timeout });
       else await page.screenshot({ ...shot, timeout, fullPage: true, clip: { x, y, width, height } });
+      if (shot.omitBackground) await redrawBackground(page);
     },
   };
+}
+
+/**
+ * Have `page` draw a frame on its background, after a capture that left the background
+ * out. Playwright gives the page its background back once it has the PNG, but Chromium on
+ * Linux keeps the background of the last frame the page drew, here a transparent one, until
+ * the page draws another. A navigation in that time, such as the next capture's load of its
+ * start page, can give the new document a transparent background
+ * (RenderWidgetHostViewBase::CopyBackgroundColorIfPresentFrom). No DevTools override of the
+ * background outranks it, and a later navigation of the same kind hands it on again. A
+ * capture makes the page draw a frame and returns once the frame is drawn, so a capture of
+ * one pixel closes that gap.
+ */
+async function redrawBackground(page: Page): Promise<void> {
+  await page.screenshot({ clip: { x: 0, y: 0, width: 1, height: 1 }, caret: 'initial', timeout: ACTION_TIMEOUT });
 }
 
 /**
