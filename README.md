@@ -246,10 +246,13 @@ narration, a URL or the `.captures/` working dir.
 Without the key, a capture of an app behind the sign-in fails and says it reached Vercel's
 sign-in, instead of filming the sign-in page. A key the deployment refuses fails it the
 same way, and so does a sign-in on an origin the key does not go to, whose message names
-the origin to give as `--base-url`. Each of these captures saves nothing and exits 1. A
-start path the engine cannot request at all, such as one whose connection is refused, is
-left to the browser. `specs/ss-azul/vercel-bypass.md` records how Vercel and Playwright
-were measured to behave, and why the key is sent this way.
+the origin to give as `--base-url`. On the way to the start path the browser never follows
+the sign-in either: a capture whose browser meets it there fails the same way, whatever
+the engine's own requests found. Each of these captures saves nothing and exits 1. A start
+path the engine cannot request at all, such as one whose connection is refused, is left to
+the browser, and the log says why the engine could not request it.
+`specs/ss-azul/vercel-bypass.md` records how Vercel and Playwright were measured to
+behave, and why the key is sent this way.
 
 ### Lint before you capture
 
@@ -702,7 +705,8 @@ const result = await captureProof({
 
 A driver takes a demo script as the path of its file, resolved against the working
 directory, or as the `Demo` that `parseDemoScript` makes of its markdown, as `runDemo` and
-`runScreenshot` do.
+`runScreenshot` do. A page script's driver needs a Chromium page, since it watches the
+browser's way to the start path for [Vercel's sign-in](#an-app-behind-vercels-sign-in).
 
 `captureScreenshot` takes the same kind of page and saves one PNG in place of the MP4.
 `runDemo` and `runScreenshot` bring up the server and the browser themselves, as the CLI
