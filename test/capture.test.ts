@@ -149,7 +149,7 @@ describe('a capture in a working directory of its own', { concurrency: true, ski
     }
   });
 
-  test('--capture-root makes .captures in the directory it names, the run names the working directory it keeps, and assemble names its video for that run', async () => {
+  test('--capture-root makes .captures in the directory it names, the run names the working directory it keeps, and assemble names its video for that run, in a demos/ it makes', async () => {
     const { dir, cleanup } = scratchDir();
     try {
       const app = path.join(dir, 'app');
@@ -166,8 +166,6 @@ describe('a capture in a working directory of its own', { concurrency: true, ski
       // The run names it by a path from the directory it ran in, as it names the video.
       assert.equal(realpathSync(path.resolve(realpathSync(app), named)), realpathSync(kept));
 
-      // assemble makes no folder for the video it writes, so demos/ is made for it.
-      mkdirSync(path.join(app, 'demos'));
       const assembled = await runCli(['assemble', kept, '--no-narrate'], { cwd: app, env });
       assert.equal(assembled.code, 0, `${assembled.stdout}${assembled.stderr}`);
       assert.deepEqual(readdirSync(path.join(app, 'demos')), ['card.mp4'], `assemble names the video for the run's: ${assembled.stdout}`);
