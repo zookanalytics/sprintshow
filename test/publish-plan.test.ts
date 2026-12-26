@@ -164,6 +164,13 @@ test('a version whose release exists is neither published nor released again', (
   assert.deepEqual(run.outputs, { version: '0.2.0', publish: 'false', release: 'false', previous: '', latest: '' });
 });
 
+test('a push that follows a release publishes nothing, even while npm still answers that it lacks the version', () => {
+  const h = history({ newerRelease: false });
+  const run = plan(h, h.later, { npm: npmLacks, releases: ['v0.1.0', 'v0.2.0'] });
+  assert.equal(run.status, 0, run.log);
+  assert.deepEqual(run.outputs, { version: '0.2.0', publish: 'false', release: 'false', previous: '', latest: '' });
+});
+
 test('a later push that leaves the version unchanged tags nothing, even while its release is missing', () => {
   const h = history({ newerRelease: false });
   const run = plan(h, h.later, { npm: npmHasFrom(h.released), releases: ['v0.1.0'] });
