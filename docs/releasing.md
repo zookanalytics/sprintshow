@@ -42,8 +42,7 @@ On every push to main, [publish.yml](../.github/workflows/publish.yml) publishes
 installed-package check that CI runs on every PR, in a job of its own. Once the check passes,
 the workflow's publish job publishes the version through npm's trusted publishing, which attests
 its provenance. It then tags that commit `v<version>` and creates its GitHub release, with notes
-generated from the PRs merged since the previous release. A check that fails publishes nothing,
-and a merge whose version npm already has publishes and tags nothing.
+generated from the PRs merged since the previous release. A check that fails publishes nothing.
 [publish-plan.sh](../.github/scripts/publish-plan.sh) decides what each run publishes and
 releases.
 
@@ -78,12 +77,14 @@ gh run rerun <run-id>
 
 A re-run runs the workflow and the package as they were at its commit, so a cause in either is
 fixed by a merge, and that merge's run takes over. When npm still lacks the version, the merge
-publishes it, and its commit gets the tag. When npm has it, no run creates the release: a run
-tags only the commit npm records the version was published from, and its token cannot tag a
-commit whose workflow files differ from main's. Tag that commit with git, then create the
-release on the tag, with notes from the last release tag in that commit's history. GitHub marks
-a new release Latest unless told not to, so pass `--latest=false` when the `git tag` line below
-lists a tag, a newer release on a later commit, and `--latest=true` when it lists none:
+publishes it, and its commit gets the tag. When npm has the version and its release is missing,
+the release needs a person only when GitHub refuses the run's token its tag, as it does on a
+commit whose workflow files differ from main's. Each run on main then fails at its release step
+until the release exists. Tag the commit npm records the version was published from with git,
+then create the release on the tag, with notes from the last release tag in that commit's
+history. GitHub marks a new release Latest unless told not to, so pass `--latest=false` when the
+`git tag` line below lists a tag, a newer release on a later commit, and `--latest=true` when it
+lists none:
 
 ```bash
 git fetch origin --tags

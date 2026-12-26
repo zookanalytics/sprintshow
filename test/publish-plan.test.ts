@@ -1,16 +1,17 @@
 // Tests for what a run of the publish workflow decides (.github/scripts/publish-plan.sh):
 // whether it publishes package.json's version, whether it creates the version's GitHub
-// release, the tag that release's notes start from, and whether the release is marked
-// Latest.
+// release, the commit that release goes on, the tag its notes start from, and whether the
+// release is marked Latest.
 //
 // Each case runs the script in a git repository of its own, checked out at one commit, as
 // the workflow's checkout is. The history is 0.1.0 tagged v0.1.0, a commit that sets
 // 0.2.0, and a later commit that leaves it, then, where a case asks for a newer release,
 // a commit that sets 0.3.0 tagged v0.3.0. Stand-ins for npm and gh answer as npm 12 and gh
 // answer, so no case reaches the network. `npm view <spec> version gitHead --json` prints
-// an array holding the version and its gitHead for a version npm has, and for one it lacks
-// prints {"error":{"code":"E404",...}} and exits 1. `gh release view <tag>` exits 0 for a
-// release that exists and 1 for one that does not. Any other call fails the stand-in.
+// an array holding the version and its gitHead for a version npm has, an array holding
+// the version alone for one npm records no gitHead for, and for one it lacks prints
+// {"error":{"code":"E404",...}} and exits 1. `gh release view <tag>` exits 0 for a release
+// that exists and 1 for one that does not. Any other call fails the stand-in.
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -97,6 +98,7 @@ interface Answers {
 
 const npmLacks = { stdout: JSON.stringify({ error: { code: 'E404', summary: 'No match found for version 0.2.0' } }), exit: 1 };
 const npmHasFrom = (gitHead: string) => ({ stdout: JSON.stringify([{ version: '0.2.0', gitHead }]), exit: 0 });
+const npmHasNoCommit = { stdout: JSON.stringify(['0.2.0']), exit: 0 };
 
 /** Run the plan in `h`'s repository checked out at `at`, with GITHUB_SHA set to it. */
 function plan(h: History, at: string, answers: Answers): { status: number | null; outputs: Record<string, string>; log: string } {
@@ -132,21 +134,21 @@ test('a version npm lacks is published, then released with notes from the releas
   const h = history({ newerRelease: false });
   const run = plan(h, h.released, { npm: npmLacks, releases: ['v0.1.0'] });
   assert.equal(run.status, 0, run.log);
-  assert.deepEqual(run.outputs, { version: '0.2.0', publish: 'true', release: 'true', previous: 'v0.1.0', latest: 'true' });
+  assert.deepEqual(run.outputs, { version: '0.2.0', publish: 'true', release: 'true', target: h.released, previous: 'v0.1.0', latest: 'true' });
 });
 
 test('a re-run of the run that published creates only the missing release', () => {
   const h = history({ newerRelease: false });
   const run = plan(h, h.released, { npm: npmHasFrom(h.released), releases: ['v0.1.0'] });
   assert.equal(run.status, 0, run.log);
-  assert.deepEqual(run.outputs, { version: '0.2.0', publish: 'false', release: 'true', previous: 'v0.1.0', latest: 'true' });
+  assert.deepEqual(run.outputs, { version: '0.2.0', publish: 'false', release: 'true', target: h.released, previous: 'v0.1.0', latest: 'true' });
 });
 
 test('a re-run made after a newer release takes its notes from the release before its own commit, and leaves the newer release Latest', () => {
   const h = history({ newerRelease: true });
   const run = plan(h, h.released, { npm: npmHasFrom(h.released), releases: ['v0.1.0', 'v0.3.0'] });
   assert.equal(run.status, 0, run.log);
-  assert.deepEqual(run.outputs, { version: '0.2.0', publish: 'false', release: 'true', previous: 'v0.1.0', latest: 'false' });
+  assert.deepEqual(run.outputs, { version: '0.2.0', publish: 'false', release: 'true', target: h.released, previous: 'v0.1.0', latest: 'false' });
 });
 
 test("a release on a commit that already has its version's tag is still marked Latest", () => {
@@ -154,28 +156,44 @@ test("a release on a commit that already has its version's tag is still marked L
   execFileSync('git', ['tag', 'v0.2.0', h.released], { cwd: h.repo, env: GIT_ENV });
   const run = plan(h, h.released, { npm: npmHasFrom(h.released), releases: ['v0.1.0'] });
   assert.equal(run.status, 0, run.log);
-  assert.deepEqual(run.outputs, { version: '0.2.0', publish: 'false', release: 'true', previous: 'v0.1.0', latest: 'true' });
+  assert.deepEqual(run.outputs, { version: '0.2.0', publish: 'false', release: 'true', target: h.released, previous: 'v0.1.0', latest: 'true' });
 });
 
 test('a version whose release exists is neither published nor released again', () => {
   const h = history({ newerRelease: false });
   const run = plan(h, h.released, { npm: npmHasFrom(h.released), releases: ['v0.1.0', 'v0.2.0'] });
   assert.equal(run.status, 0, run.log);
-  assert.deepEqual(run.outputs, { version: '0.2.0', publish: 'false', release: 'false', previous: '', latest: '' });
+  assert.deepEqual(run.outputs, { version: '0.2.0', publish: 'false', release: 'false', target: '', previous: '', latest: '' });
 });
 
 test('a push that follows a release publishes nothing, even while npm still answers that it lacks the version', () => {
   const h = history({ newerRelease: false });
   const run = plan(h, h.later, { npm: npmLacks, releases: ['v0.1.0', 'v0.2.0'] });
   assert.equal(run.status, 0, run.log);
-  assert.deepEqual(run.outputs, { version: '0.2.0', publish: 'false', release: 'false', previous: '', latest: '' });
+  assert.deepEqual(run.outputs, { version: '0.2.0', publish: 'false', release: 'false', target: '', previous: '', latest: '' });
 });
 
-test('a later push that leaves the version unchanged tags nothing, even while its release is missing', () => {
+test('a later push creates a missing release on the commit npm published the version from', () => {
   const h = history({ newerRelease: false });
   const run = plan(h, h.later, { npm: npmHasFrom(h.released), releases: ['v0.1.0'] });
   assert.equal(run.status, 0, run.log);
-  assert.deepEqual(run.outputs, { version: '0.2.0', publish: 'false', release: 'false', previous: '', latest: '' });
+  assert.deepEqual(run.outputs, { version: '0.2.0', publish: 'false', release: 'true', target: h.released, previous: 'v0.1.0', latest: 'true' });
+});
+
+test("a later push takes the release's notes from the release before the published commit, even once that commit has the version's tag", () => {
+  const h = history({ newerRelease: false });
+  execFileSync('git', ['tag', 'v0.2.0', h.released], { cwd: h.repo, env: GIT_ENV });
+  const run = plan(h, h.later, { npm: npmHasFrom(h.released), releases: ['v0.1.0'] });
+  assert.equal(run.status, 0, run.log);
+  assert.deepEqual(run.outputs, { version: '0.2.0', publish: 'false', release: 'true', target: h.released, previous: 'v0.1.0', latest: 'true' });
+});
+
+test('a version npm records no commit for fails the run while its release is missing', () => {
+  const h = history({ newerRelease: false });
+  const run = plan(h, h.later, { npm: npmHasNoCommit, releases: ['v0.1.0'] });
+  assert.notEqual(run.status, 0);
+  assert.deepEqual(run.outputs, {});
+  assert.match(run.log, /records no commit/);
 });
 
 test('a registry error other than E404 fails the run before it decides anything', () => {
