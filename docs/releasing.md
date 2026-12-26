@@ -80,11 +80,11 @@ fixed by a merge, and that merge's run takes over. When npm still lacks the vers
 publishes it, and its commit gets the tag. When npm has the version and its release is missing,
 the release needs a person only when GitHub refuses the run's token its tag, as it does on a
 commit whose workflow files differ from main's. Each run on main then fails at its release step
-until the release exists. Tag the commit npm records the version was published from with git,
-then create the release on the tag, with notes from the last release tag in that commit's
-history. GitHub marks a new release Latest unless told not to, so pass `--latest=false` when the
-`git tag` line below lists a tag, a newer release on a later commit, and `--latest=true` when it
-lists none:
+until the release exists or a merge changes the version. Tag the commit npm records the version
+was published from with git, then create the release on the tag, with notes from the last
+release tag in that commit's history. GitHub marks a new release Latest unless told not to, so
+pass `--latest=false` when the `git tag` line below lists a tag, a newer release on a later
+commit, and `--latest=true` when it lists none:
 
 ```bash
 git fetch origin --tags
