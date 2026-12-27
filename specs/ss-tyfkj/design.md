@@ -257,8 +257,12 @@ The checklist, each item a judgment:
    the captures one after the other, and start the second once nothing answers on that
    port. The engine refuses, as either side, a capture whose run found an app already
    answering. `--serve-dir` already takes a free port, and an iOS app's start command and a
-   terminal script's shell are always the run's own. A running copy of a revision, such as
-   a deployment of the base, is named with `--base-url` in place of a checkout.
+   terminal script's shell are always the run's own. Once the repository's file lands and
+   the script names a source, each run gets its app from the source's `serve`, which starts
+   its own. A base checkout with no file, or whose file lacks that source, refuses the run
+   at once, so pass the app's options there, which win over the file. A running copy of a
+   revision, such as a deployment of the base, is named with `--base-url` in place of a
+   checkout.
 4. Write the request.
 5. Run `sprintshow lint <request>` until it reports no error, and read its list of
    outcomes that no scene shows.
@@ -615,9 +619,17 @@ repository's file, as the setup-file design proposes to call what the file lists
 
 - **To make captures:** how each live source is brought up. The setup-file design (PR #48)
   covers it. The first slice needs nothing more, because the agent brings the base up in a
-  checkout of its own, with the same options or with that checkout's own file. A key that
-  says a source can be brought up at a named revision, which that design's growth path
-  allows, comes with ss-7tg2w.2, for a caller that wants one command for both sides.
+  checkout of its own, and each checkout's run starts an app of its own. With today's
+  options it does so on a port of its own. Once the file lands, it does so from a source's
+  `serve`, which in that design always starts its own app on a free port and refuses a
+  port that already answers. `--serve` keeps using an app already answering on its port,
+  as the setup-file work's Story, ss-fou6i.1.2, requires of every option a run takes
+  today, and the step record and lint keep such a capture off either side instead. A base
+  checkout with no file, or whose file lacks the source a script names, refuses that run
+  at once, and the options that name the app, which win over the file, bring it up there.
+  A key that says a source can be brought up at a named revision, which that design's
+  growth path allows, comes with ss-7tg2w.2, for a caller that wants one command for both
+  sides.
 - **To show kept pictures:** where the repository keeps pictures and how a picture is
   named, so that a request names a picture without guessing a path. Making, approving and
   updating the pictures stays the repository's.
@@ -670,14 +682,15 @@ surface.
 
 | Part of PR #48 | How it fits the target | Recommendation, and its consequence |
 |---|---|---|
-| Sources for live apps, `sprintshow sources`, `--config`, a script's `**Source:**`, and ending what a run started | Unchanged. A capture for a showcase is a `run`, which reads the file as any run does | Keep them. The target needs no further key for them |
+| Sources for live apps, `sprintshow sources`, `--config`, a script's `**Source:**`, and ending what a run started | Unchanged. A capture for a showcase is a `run`, which reads the file as any run does. A source's `serve` always starts its own app and refuses a port that already answers, so a run of a script that names a source never captures another checkout's app | Keep them. The target needs no further key for them |
 | `**Source:**` as a list, parsed and refused past one source | A showcase of several sources is one request over several captures, each of one source | Drop the list form, so a script names one source and the parser and `surface` stay simpler. This departs from a ruling that PR #48's design follows, which ss-fou6i's notes record: a demo can name more than one source. A request still shows several sources in one showcase, one after another, but no single take moves between two of them |
 | Its growth path: a class of entry, such as kept pictures, that a script names | Pictures and validation runs are evidence a request names, and nothing a script drives | When pictures and runs join the file, a request names them by the entry's name and an id, and `sprintshow sources` lists them. No script names one |
 | A key for bringing a source up at another commit | The first slice does not need it, since its agent brings the base up in a checkout of its own | It comes with ss-7tg2w.2, for a caller that wants one command for both sides |
 | What a run hands back that a caller can depend on, which ss-fou6i holds | The first slice adds one such output, the record of each step's outcome | Settle the record's shape once, in the first slice, so the file's work adds nothing of its own about it |
 
 None of this blocks the first slice, and the first slice does not wait on PR #48: an agent
-passes the options a run takes today, or names a source once the file lands.
+passes the options a run takes today, with a port of its own for each checkout's run, or
+names a source once the file lands, whose `serve` starts its own app.
 
 ## The reference showcase
 
