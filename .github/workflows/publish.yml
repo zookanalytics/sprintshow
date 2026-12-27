@@ -31,6 +31,7 @@ jobs:
       version: ${{ steps.plan.outputs.version }}
       publish: ${{ steps.plan.outputs.publish }}
       release: ${{ steps.plan.outputs.release }}
+      target: ${{ steps.plan.outputs.target }}
       previous: ${{ steps.plan.outputs.previous }}
       latest: ${{ steps.plan.outputs.latest }}
     steps:
@@ -104,12 +105,17 @@ jobs:
       - if: needs.plan.outputs.publish == 'true'
         run: npm publish --access public
 
+      # The release goes on the commit npm published the version from, which is an earlier
+      # one when a later push's run finds the release missing. GitHub refuses this job's
+      # token a new tag on a commit whose workflow files differ from main's, and
+      # docs/releasing.md says how such a release is made by hand.
       - name: Create the GitHub release
         if: needs.plan.outputs.release == 'true'
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           TAG: v${{ needs.plan.outputs.version }}
+          TARGET: ${{ needs.plan.outputs.target }}
           PREVIOUS: ${{ needs.plan.outputs.previous }}
           LATEST: ${{ needs.plan.outputs.latest }}
-        run: gh release create "$TAG" --target "$GITHUB_SHA" --generate-notes --notes-start-tag "$PREVIOUS" --latest="$LATEST"
+        run: gh release create "$TAG" --target "$TARGET" --generate-notes --notes-start-tag "$PREVIOUS" --latest="$LATEST"
