@@ -46,13 +46,19 @@ A change is judged against these goals.
   to sprintshow that leaves a showcase less able to show what changed fails this goal.
 - **The know-how ships with sprintshow.** Everything an agent needs to turn what should be
   shown into a demo script or a showcase request, and into a showcase, comes with the
-  package, for whichever agent a team uses. A recorder that only takes a script is not the
-  product.
+  package, for whichever agent a team uses. Guidance covers the judgment: what the change
+  is for and whom the showcase serves, which evidence and which before and after show it,
+  what the narration says, what is missing or tells against it, and whether the result is
+  true and readable. The agent makes those calls. Commands do the mechanical work, such as
+  listing what a source holds and reading its outcomes, the same way every time, and decide
+  nothing that takes judgment. A recorder that only takes a script is not the product.
 - **Checks, and no verdict.** A step can carry a check of what the work was meant to do,
   and a check another tool ran shows with the outcome that tool recorded and where it came
   from. sprintshow calls out where what was built parts from what was intended, and sets
   apart anything that turned up unplanned. It gives no verdict. It passes or fails no
-  change, and the call is a person's. The checks are there so that what is shown is real.
+  change, and the call is a person's. Giving no verdict is not saying nothing: a showcase
+  says plainly what its evidence shows and what it cannot, a failure or a contradiction
+  included. The checks are there so that what is shown is real.
 - **sprintshow works with what the repository already runs.** Nothing is retooled for
   sprintshow. It shows an app in a browser, a terminal or an iOS simulator, running locally
   or at a preview URL. It can also show what the repository's validation tools already
