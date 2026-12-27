@@ -11,7 +11,7 @@
 // The silent video is the contract; narration and music are add-ons layered over it,
 // and any failure in either keeps the silent cut.
 
-import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, openSync, readSync, closeSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, openSync, readSync, closeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -113,6 +113,7 @@ function framesOfOneSize(files: string[], tmp: string): string[] {
  */
 export async function assembleVideo(opts: AssembleOptions): Promise<AssembleResult> {
   const manifest = checkedManifest(opts.capturesDir);
+  mkdirSync(path.dirname(path.resolve(opts.outputPath)), { recursive: true });
   try {
     dropTextRecord(opts.outputPath);
   } catch (e) {

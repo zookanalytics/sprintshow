@@ -13,7 +13,8 @@
 // capture stops where the page ends. One of a page too wide at its scale for one capture
 // to hold a row of it saves nothing, and says the scale is too large. So does a viewport
 // one capture cannot hold whole, before the page is driven, while an element at that
-// scale is captured whole.
+// scale is captured whole. A capture that leaves out the page's white background gives it
+// back, so the next capture of the same page has it.
 //
 // The tests that drive a page need a headless Chromium and skip without one (see
 // browser-fixture.ts).
@@ -462,6 +463,36 @@ describe('the screenshot capture', { concurrency: true, skip }, () => {
       cleanup();
     }
   });
+});
+
+// On Linux a capture after a transparent one on the same page comes out transparent when
+// the page has not drawn its background again before the next capture loads it
+// (redrawBackground in src/screenshot.ts). That shows most with a few pages capturing at
+// once in a browser just launched, so each round launches one. On macOS the browser takes
+// no background from a page's frames, so there this test cannot fail.
+test('a capture after a transparent one on the same page has the default white background', { skip }, async () => {
+  const site = await serveSite({ 'card.html': CARD_HTML });
+  try {
+    for (let round = 1; round <= 4; round++) {
+      const { browser: own } = await launchBrowser();
+      try {
+        const corners = await Promise.all(
+          [1, 2, 3].map(async (n) => {
+            const page = await own!.newPage();
+            const opaque = path.join(site.dir, `opaque-${round}-${n}.png`);
+            await captureScreenshot({ page, baseUrl: site.baseUrl, demo: parseDemoScript(CARD), outputPath: path.join(site.dir, `clear-${round}-${n}.png`), selector: '.card', transparent: true, log: quiet });
+            await captureScreenshot({ page, baseUrl: site.baseUrl, demo: parseDemoScript(CARD), outputPath: opaque, selector: '.card', log: quiet });
+            return (await pngPixels(opaque, [{ x: 0, y: 0 }]))[0][3];
+          }),
+        );
+        assert.deepEqual(corners, [255, 255, 255], `round ${round}: the alpha at each opaque capture's corner`);
+      } finally {
+        await own?.close();
+      }
+    }
+  } finally {
+    await site.close();
+  }
 });
 
 // On a busy host a capture near the most Chromium draws in one takes tens of seconds, and
