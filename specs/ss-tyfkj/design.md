@@ -22,11 +22,17 @@ person's. A narrated reference, made from the recorded artifacts of a real trial
 the experience ([The reference showcase](#the-reference-showcase)).
 
 Approving this pull request accepts the design as the target and the calls below. It builds
-nothing and starts no work. It also records the target in the architecture document and
-the product goals ([Where the target is recorded](#where-the-target-is-recorded)). The
-slices are the operator's to settle after this review ([Proposed slices](#proposed-slices)).
-The recommendations on capture scripts and the setup-file design are for the same
-discussion ([Capture scripts and the setup-file design](#capture-scripts-and-the-setup-file-design)).
+nothing itself. It also records the target in the architecture document and the product
+goals ([Where the target is recorded](#where-the-target-is-recorded)). The operator's
+direction for the first work, given in conversation ss-9447m, is completed Attest runs
+first, with the capture work started beside them. That conversation split it into four
+pieces of work, which wait on this design. Once it merges, the first slice's engine work
+(ss-yzhom.1) and saved capture records (ss-7tg2w.2.2) start, and the skill (ss-1pd7m) and
+captures in a showcase (ss-7tg2w.2.3) follow them. The slices past those four stay
+proposals ([Proposed slices](#proposed-slices)). The recommendation on Markdown capture
+scripts is for the discussion that follows this review, and the operator has accepted the
+change this design asks of the setup-file design
+([Capture scripts and the setup-file design](#capture-scripts-and-the-setup-file-design)).
 
 | Call | This design, and what it costs | The other course, and what it costs |
 |---|---|---|
@@ -35,12 +41,12 @@ discussion ([Capture scripts and the setup-file design](#capture-scripts-and-the
 | Who states an outcome | The engine reads every outcome, check sentence and recorded value from the evidence's own results, and refuses a request whose references do not resolve against them. Each results format needs a reader, built and kept current. | The request states outcomes. No reader is needed, and a showcase can misstate a result with nothing to notice it. |
 | How a fresh capture joins a showcase | The agent makes it with `sprintshow run` at each revision, and the request names what the run saved. `run` gains an output, a record of each step's outcome beside its pictures, which callers come to depend on. Composing again after an edit runs nothing. | `showcase` runs each script itself. Each edit to a caption runs both captures again, and `showcase` takes on starting and stopping an app at two revisions. |
 | What the showcase command's exit says | 0 when the showcase is saved, whatever it shows, failures included, and 1 when it is not. A caller that wants a gate reads the outcomes from the account. | 3 when anything shown failed, as `run` exits for a failed proof. The exit becomes a verdict on the change, and a showcase of work in progress always fails. |
-| The first slice | Captures at the change's two revisions, with the skill. It reaches every repository whose app sprintshow drives today, needs no configuration file and reads only sprintshow's own records. The agent brings the base up in a checkout of its own, which costs a second checkout and its install, and gives each checkout's run a port of its own, so that each run starts its own app. The engine refuses, as either side, a capture whose run found an app already answering. A validation tool's checks show from the second slice. It departs from the order and the ranking the operator ruled, so the epics are ranked again ([Proposed slices](#proposed-slices)). | Completed Attest runs, with the skill. It shows the richest checks, as the reference does, and needs no app. It serves only a repository that already keeps such runs. |
+| The first slice | Completed Attest runs, with the skill, as the operator prefers (conversation ss-9447m), so that the first workflow learns early whether completed Attest runs serve a showcase. It needs no app and no configuration file, and it shows the richest checks. Until captures join, it serves only a repository that keeps such runs, and whether Attest's recorded formats carry what a showcase needs is for the slice's own research to find. Saved capture records are built beside it, and captures join the same request, composition and account once both have landed ([Proposed slices](#proposed-slices)). | Captures at the change's two revisions first, with the skill. It reaches every repository whose app sprintshow drives today and needs no validation tool. Each showcase costs a second checkout and its install, with a port of its own for each checkout's run, and a validation tool's checks show only from a later slice. |
 
 ## The direction this design follows
 
 The commissioning conversation (ss-9447m) records the direction. This task's brief and its
-rework brief restate it. In this design's words:
+rework briefs restate it. In this design's words:
 
 - A showcase demonstrates what is being committed: a pull request at the state requested,
   shown visually, so that it carries more than the pull request's description can.
@@ -59,6 +65,9 @@ rework brief restate it. In this design's words:
   whether to accept the change.
 - Golden images stay the repository's, made and judged by its tests. Showing one is not a
   visual-test verdict.
+- The first workflow learns from completed Attest runs, and the capture work starts beside
+  it. That order is for learning. It does not claim that Attest's formats, or a reader for
+  them, are proven.
 
 ## The model
 
@@ -286,7 +295,8 @@ frontmatter, with `skills-ref validate`.
 alike. The README says how to point an agent at it: link or copy it into the directory the
 agent loads skills from, or name it in the agent's instructions. Shipped with the engine,
 the skill names only the commands and options of that version, and a test passes each
-command line it names through the command-line parser.
+command line it names through the command-line parser. So it ships first with what the
+first slice's commands do, and its capture step joins it when captures join a showcase.
 
 Weighed beside it:
 
@@ -299,7 +309,8 @@ Weighed beside it:
   whichever agent a team uses.
 
 Until the skill ships, an agent makes a showcase from the README alone, and nothing guides
-the judgment this target leaves to the agent. ss-1pd7m holds that work for placement.
+the judgment this target leaves to the agent. ss-1pd7m holds that work, under ss-yzhom,
+after the first slice's engine work (ss-yzhom.1).
 
 ## The engine's operations
 
@@ -618,18 +629,18 @@ Each need follows from the model. None of it is the story. A source is an entry 
 repository's file, as the setup-file design proposes to call what the file lists.
 
 - **To make captures:** how each live source is brought up. The setup-file design (PR #48)
-  covers it. The first slice needs nothing more, because the agent brings the base up in a
-  checkout of its own, and each checkout's run starts an app of its own. With today's
-  options it does so on a port of its own. Once the file lands, it does so from a source's
-  `serve`, which in that design always starts its own app on a free port and refuses a
-  port that already answers. `--serve` keeps using an app already answering on its port,
-  as the setup-file work's Story, ss-fou6i.1.2, requires of every option a run takes
-  today, and the step record and lint keep such a capture off either side instead. A base
-  checkout with no file, or whose file lacks the source a script names, refuses that run
-  at once, and the options that name the app, which win over the file, bring it up there.
-  A key that says a source can be brought up at a named revision, which that design's
-  growth path allows, comes with ss-7tg2w.2, for a caller that wants one command for both
-  sides.
+  covers it. Captures at two revisions need nothing more, because the agent brings the base
+  up in a checkout of its own, and each checkout's run starts an app of its own. With
+  today's options it does so on a port of its own. Once the file lands, it does so from a
+  source's `serve`, which in that design always starts its own app on a free port and
+  refuses a port that already answers. `--serve` keeps using an app already answering on
+  its port, as the setup-file work's Story, ss-fou6i.1.2, requires of every option a run
+  takes today, and the step record and lint keep such a capture off either side instead. A
+  base checkout with no file, or whose file lacks the source a script names, refuses that
+  run at once, and the options that name the app, which win over the file, bring it up
+  there. A key that says a source can be brought up at a named revision, which that
+  design's growth path allows, comes with ss-7tg2w.2, for a caller that wants one command
+  for both sides.
 - **To show kept pictures:** where the repository keeps pictures and how a picture is
   named, so that a request names a picture without guessing a path. Making, approving and
   updating the pictures stays the repository's.
@@ -644,8 +655,11 @@ showcase shows.
 
 ## Capture scripts and the setup-file design
 
-These are recommendations for the discussion that follows this review. None of them
-changes PR #48 or retires any work.
+The recommendation on Markdown capture scripts is for the discussion that follows this
+review. The operator accepted the change the setup-file recommendations ask of PR #48 in
+conversation ss-gimy2: a script names one source, and a showcase request names kept
+pictures, validation runs and any further source. PR #48 is reworked to it once this design
+merges (ss-1yoi8). Nothing here changes PR #48 or retires any work.
 
 ### Markdown capture scripts
 
@@ -659,7 +673,7 @@ That narrows the question of whether demos stay executable Markdown to capture s
 alone. The target also suggests an answer to whether a demo is a structured sequence that
 sprintshow runs or a program its author controls: both, in different places. sprintshow
 runs structured scripts, and a program its author controls, such as a test suite, is a
-validation tool whose completed runs a reader brings into a showcase, as the second slice
+validation tool whose completed runs a reader brings into a showcase, as the first slice
 does for Attest's. Neither needs a new runner.
 
 The recommendation is to keep capture scripts in Markdown, and to make the boundary between
@@ -685,12 +699,13 @@ surface.
 | Sources for live apps, `sprintshow sources`, `--config`, a script's `**Source:**`, and ending what a run started | Unchanged. A capture for a showcase is a `run`, which reads the file as any run does. A source's `serve` always starts its own app and refuses a port that already answers, so a run of a script that names a source never captures another checkout's app | Keep them. The target needs no further key for them |
 | `**Source:**` as a list, parsed and refused past one source | A showcase of several sources is one request over several captures, each of one source | Drop the list form, so a script names one source and the parser and `surface` stay simpler. This departs from a ruling that PR #48's design follows, which ss-fou6i's notes record: a demo can name more than one source. A request still shows several sources in one showcase, one after another, but no single take moves between two of them |
 | Its growth path: a class of entry, such as kept pictures, that a script names | Pictures and validation runs are evidence a request names, and nothing a script drives | When pictures and runs join the file, a request names them by the entry's name and an id, and `sprintshow sources` lists them. No script names one |
-| A key for bringing a source up at another commit | The first slice does not need it, since its agent brings the base up in a checkout of its own | It comes with ss-7tg2w.2, for a caller that wants one command for both sides |
-| What a run hands back that a caller can depend on, which ss-fou6i holds | The first slice adds one such output, the record of each step's outcome | Settle the record's shape once, in the first slice, so the file's work adds nothing of its own about it |
+| A key for bringing a source up at another commit | No routed work needs it. The first slice needs no app, and for captures the agent brings the base up in a checkout of its own | It comes with ss-7tg2w.2, whose design waits on PR #48, for a caller that wants one command for both sides |
+| What a run hands back that a caller can depend on, which ss-fou6i holds | Saved capture records add one such output, the record of each step's outcome | Settle the record's shape once, in that work (ss-7tg2w.2.2), so the file's work adds nothing of its own about it |
 
-None of this blocks the first slice, and the first slice does not wait on PR #48: an agent
-passes the options a run takes today, with a port of its own for each checkout's run, or
-names a source once the file lands, whose `serve` starts its own app.
+None of this blocks the routed work, and none of it waits on PR #48. The first slice needs
+no app. For captures, an agent passes the options a run takes today, with a port of its own
+for each checkout's run, or names a source once the file lands, whose `serve` starts its
+own app.
 
 ## The reference showcase
 
@@ -736,9 +751,9 @@ Today's tooling could not express these, so the reference worked around each:
 
 | Gap | The reference's way round it | Where it belongs |
 |---|---|---|
-| A demo shows a picture sprintshow did not capture only through a page that displays it | Scene pages served with `--serve-dir` | The first slice lays a capture's pictures out, and ss-jsk5q's slice the pictures a repository keeps |
+| A demo shows a picture sprintshow did not capture only through a page that displays it | Scene pages served with `--serve-dir` | The first slice lays a validation run's pictures out, captures in a showcase a capture's, and ss-jsk5q's slice the pictures a repository keeps |
 | No layout for a before and after, a side's label or a callout | Hand-written pages | The first slice |
-| No reader for a validation tool's results | compose.ts read each outcome, check sentence and recorded value | ss-yzhom, the second slice |
+| No reader for a validation tool's results | compose.ts read each outcome, check sentence and recorded value | The first slice, ss-yzhom.1 |
 | Nothing writes which scene shows which item, from where | compose.ts wrote the account | The first slice |
 | A proof capture shows each frame for 3.5 s, or for its narration and half a second when that is longer, and a script cannot give a dense scene more time | The reference set each frame's time in the kept manifest and encoded it again with `assemble` | The first slice |
 | The caption is the narration. Lint warns past 80 characters, so a scene cannot say aloud more than its caption shows | Captions kept short, with the detail on the scene's page | The first slice |
@@ -754,43 +769,78 @@ Today's tooling could not express these, so the reference worked around each:
   are designed here and not demonstrated.
 - It does not show the skill or the engine's listing of evidence. Its request was written
   by hand from the trial's records, before any skill existed, and compose.ts read the runs'
-  files itself.
+  files itself. So it is no proof of the workflow the first slice builds, which is done
+  only when a real change is shown through the shipped commands and the installed skill.
 - Its layout is the one-off script's, made to carry the content. It is not a proposed
   visual design.
 
 ## How the existing work lines up
 
-These are proposals. No epic's contract, dispatch or pull request changes with this
-design.
+Conversation ss-9447m filed or placed the four pieces of routed work this table names, under
+ss-yzhom and ss-7tg2w.2, and each waits on this design, directly or through another. The
+rest are proposals. No epic's contract, dispatch or pull request changes with this design.
 
-| Work | Reused as it stands | Proposed revision |
+| Work | Reused as it stands | Revision |
 |---|---|---|
-| The know-how an agent follows, which no epic holds (ss-1pd7m, held for placement) | The product goal that the know-how ships with sprintshow, and the README's account that none ships yet | The skill this design describes, built in the first slice. |
-| ss-7tg2w, before and after, and its Delivery ss-7tg2w.2 | ss-7tg2w.2's aim: a person who did not make a change can say what it did from a showcase of the app before and after it, made the way an outside agent would make it, with only what the package ships. The caller names the base and sprintshow never works it out, one script runs at both revisions, and each side gets a picture. | The first slice meets that aim with captures the agent makes at each revision. This departs from ss-7tg2w.2's done-when, in which "sprintshow brings the app up at that commit and as checked out", and from the order ruled in conversation ss-77scc, which ss-7tg2w's notes record, in which this Delivery's build follows the setup file's. sprintshow's own bring-up becomes the fourth slice, for a source whose file says it can. A before and after also comes from completed runs and kept pictures. A step the base cannot reach shows its base side as recorded, or as having no counterpart. Its "one demo or several" becomes scenes from separate captures in one request. |
-| ss-yzhom, completed Attest evidence | Its contract: a recipient tells what was checked and tells passed, failed, skipped and missing results apart, recorded evidence stands in for re-enacting a step, the complete recorded results stay in reach, highlights keep the run's meaning, and Attest evidence sits beside repository pictures and fresh captures with each item's maker clear. This design's evidence rules generalize it. | It becomes the second slice: the first reader of another tool's runs, behind the request, the composition and the account the first slice builds. The portfolio ranks it ahead of ss-7tg2w on the earlier order, in which completed runs came first. |
-| ss-jsk5q, images sprintshow did not capture | Kept pictures, golden images included, as another way sprintshow gets what it shows, beside driving the live app. The repository keeps them, and sprintshow keeps none. | It becomes the third slice. A picture is read at a named revision. Its open question of how a repository lists its pictures becomes a pictures source in the configuration. |
-| ss-fou6i and the setup-file design, PR #48 | The file says where to go. Its sources for live apps, `sprintshow sources`, `--config` and ending what a run started all stand. | As [the recommendation](#the-setup-file-design-pr-48) says: a script names one source, pictures and runs are entries a request names, a key for a revision comes with ss-7tg2w.2, and the first slice settles the step record's shape. None of this blocks the first slice. |
+| The know-how an agent follows (ss-1pd7m, placed under ss-yzhom) | The product goal that the know-how ships with sprintshow, and the README's account that none ships yet | The skill this design describes. It ships in the first slice once the engine work (ss-yzhom.1) lands, as the first showcase an agent makes from the installed package, and its capture step comes with captures in a showcase (ss-7tg2w.2.3). |
+| ss-7tg2w, before and after, and its Delivery ss-7tg2w.2 | ss-7tg2w.2's aim: a person who did not make a change can say what it did from a showcase of the app before and after it, made the way an outside agent would make it, with only what the package ships. The caller names the base and sprintshow never works it out, one script runs at both revisions, and each side gets a picture. | The second slice works toward that aim under this Delivery: saved capture records (ss-7tg2w.2.2) beside the first slice, then captures in a showcase (ss-7tg2w.2.3), with checkouts the agent prepares. That does not meet ss-7tg2w.2's done-when, in which "sprintshow brings the app up at that commit and as checked out". That bring-up keeps the order ruled in conversation ss-77scc, which ss-7tg2w's notes record: its design, ss-7tg2w.2.1, waits on the setup file's design (PR #48), and its build follows the setup file's. It becomes the fourth slice, for a source whose file says it can. A before and after also comes from completed runs and kept pictures. A step the base cannot reach shows its base side as recorded, or as having no counterpart. Its "one demo or several" becomes scenes from separate captures in one request. |
+| ss-yzhom, completed Attest evidence | Its contract: a recipient tells what was checked and tells passed, failed, skipped and missing results apart, recorded evidence stands in for re-enacting a step, the complete recorded results stay in reach, highlights keep the run's meaning, and Attest evidence sits beside repository pictures and fresh captures with each item's maker clear. This design's evidence rules generalize it. | It holds the first slice, in ss-yzhom.1 and ss-1pd7m: the first reader of another tool's runs, with the request, the composition and the account every later kind reuses. This keeps the portfolio's ranks of 2026-12-21, which put it ahead of ss-7tg2w and which the portfolio sync of 2026-12-27 kept, as ss-yzhom's notes record. |
+| ss-jsk5q, images sprintshow did not capture | Kept pictures, golden images included, as another way sprintshow gets what it shows, beside driving the live app. The repository keeps them, and sprintshow keeps none. | It stays parked until the first slice lands, as the portfolio sync of 2026-12-21 ruled, which ss-jsk5q's notes record, and then becomes the third slice. A picture is read at a named revision. Its open question of how a repository lists its pictures becomes a pictures source in the configuration. |
+| ss-fou6i and the setup-file design, PR #48 | The file says where to go. Its sources for live apps, `sprintshow sources`, `--config` and ending what a run started all stand. | As [the recommendation](#the-setup-file-design-pr-48) says: a script names one source and pictures and runs are entries a request names, which the operator accepted in conversation ss-gimy2 (ss-1yoi8), a key for a revision comes with ss-7tg2w.2, and saved capture records settle the step record's shape. None of this blocks the routed work. |
 
 ## Proposed slices
 
-The order follows the work an agent does at the end of a change. It has the change and its
-diff. Every repository that uses sprintshow today brings its app up to capture it, since
-sprintshow today makes a showcase only from a capture. Repositories that keep completed
-Attest runs are fewer: ss-yzhom's notes, from the last portfolio sync, count one trial.
-So the first slice makes a showcase from what such a change can have wherever
-sprintshow already runs, captures at its two revisions. It builds with them the parts every
-later kind reuses, and the skill that ties them together.
+The order follows what the operator chose to learn first. The operator prefers completed
+Attest runs first, to learn early whether they serve a showcase, and agreed to start the
+capture work beside them (conversation ss-9447m). The portfolio sync of 2026-12-27 kept the
+ranks that put completed Attest evidence ahead of the before and after, as ss-yzhom's and
+ss-7tg2w's notes record. Conversation ss-9447m split that direction into four pieces of
+work, which wait on this design: the first slice's engine work and skill, and the second
+slice's record work and join. The slices past those four stay proposals.
 
-1. **A showcase of a change from captures at its two revisions, with the skill.**
-   - It builds the skill and `sprintshow skill`, the record of each step's outcome that
-     `run --screenshots` saves, with how its run reached its app, `evidence` for a capture,
-     the request with captures, the four scene kinds, `absent`, narration, holds and
-     limits, `lint` of a request, with its refusal of a capture whose run found its app
-     already answering, `showcase` with `--stills`, and the account.
-   - It needs no configuration file and nothing from PR #48. It runs against the options a
-     run takes today, with a port of its own for each checkout's run, and against sources
-     once the file lands.
+1. **A showcase of a change from completed Attest runs, with the skill (ss-yzhom.1, then
+   ss-1pd7m).**
+   - It builds `evidence` for a validation run, with a reader for Attest's runs, the roles
+     of repeat, deliberately broken copy and superseded attempt, and the recorded values.
+     It builds the request, the four scene kinds with the whole-run scene among them,
+     `absent`, narration, holds and limits, `lint` of a request, `showcase` with
+     `--stills`, and the account, which every later kind of evidence reuses. Then it ships
+     the skill and `sprintshow skill`.
+   - It needs no app, no configuration file and nothing from PR #48. Which of Attest's
+     formats and versions the reader takes, and what their records leave uncertain, is for
+     the slice's research to find. The reader names what it cannot read instead of
+     guessing.
    - It is done when:
+     - an agent given only the installed package and a real change whose repository keeps
+       completed Attest runs follows the skill and hands back a showcase of it. Each check
+       shows its outcome as its run recorded it, each highlight shows its run's overall
+       result, and each declared absence shows. Each revision shows as recorded or as the
+       request states it, and the account says which;
+     - `lint` refuses each case of the failure table that a validation run can meet, in
+       tests whose runs are real Attest output: the real change's runs, and publishable
+       runs recorded from Attest for each case those do not meet;
+     - `showcase --stills`, run twice on one request, gives the same stills and account,
+       byte for byte;
+     - each command line the skill names parses in a test against the command-line
+       interface it ships with, and `skills-ref validate` passes on the skill;
+     - a person who did not make the change says what it did from the showcase alone;
+     - what the slice learned of Attest's records, the cases its reader does not take and
+       the effort a request takes is written down in the slice's spec.
+2. **Captures at the change's two revisions (ss-7tg2w.2.2, then ss-7tg2w.2.3).**
+   - Its record work builds the record of each step's outcome that `run --screenshots`
+     saves, with how its run reached its app. It needs nothing from the first slice and
+     starts beside it, and every output a run gives today stays.
+   - Its join builds `evidence` for a capture, captures as a compare scene's sides,
+     `lint`'s capture cases, with its refusal of a capture whose run found its app already
+     answering, and the skill's capture step. It waits on the first slice and on the record
+     work, and adds no second request, composition, account or skill.
+   - It runs against the options a run takes today, with a port of its own for each
+     checkout's run, and against sources once the file lands.
+   - Its record work is done on its own when real `run` outputs of the sample app, at two
+     commits of a scratch repository, hold each step's outcome and how each run reached
+     its app, a run that found an app already answering among them, and every output a run
+     gave before stays as it was.
+   - The slice is done when:
      - an agent given only the installed package and a real change in a repository whose
        app sprintshow drives follows the skill and hands back a showcase whose compare
        scene shows a changed step at both revisions, each side with its outcome as its run
@@ -800,39 +850,37 @@ later kind reuses, and the skill that ties them together.
        repository. Among them is a capture whose run found the other commit's app
        answering on its port, while a capture of that app named with `--base-url` shows
        with the revision its request states;
-     - `showcase --stills`, run twice on one request, gives the same stills and account,
-       byte for byte;
-     - each command line the skill names parses in a test against the command-line
-       interface it ships with, and `skills-ref validate` passes on the skill;
      - a person who did not make the change says what it did from the showcase alone, as
        ss-7tg2w.2's aim asks.
-2. **Completed validation runs (ss-yzhom).** `evidence` reads Attest's runs, with the roles
-   of repeat, deliberately broken copy and superseded attempt, the recorded values, and the
-   whole-run scene. It is done when `showcase` makes the reference again from its own
-   request, with no page written by hand, and its account matches compose.ts's.
+   - The agent prepares both checkouts, so the slice works toward ss-7tg2w.2 and does not
+     meet that Delivery's done-when, in which sprintshow brings the app up at the named
+     commit.
 3. **Kept pictures (ss-jsk5q).** `evidence --revision` reads a picture at a revision,
    labeled as the repository's, with the repository's own check result when the request
-   names one.
+   names one. The epic stays parked until the first slice lands.
 4. **Evidence sources in the configuration, and a source brought up at a commit (ss-fou6i,
    ss-7tg2w.2).** `sprintshow sources` lists results and pictures sources, a request names
    a run or a picture by source and id, the account can list every run at each revision,
    and a source the file says can run at another commit is brought up there for the
    caller.
 
-Slices 2 and 3 depend only on the first. Slice 4 also waits on the setup file's work.
+The first slice and the second slice's record work run alongside, since neither needs the
+other. The second slice's join waits on both. The third slice depends only on the first,
+and the fourth also waits on the setup file's work. No work is routed for the third and
+fourth slices.
 
-This order departs from two rulings of the operator's. In the order ruled in conversation
-ss-77scc, which ss-7tg2w's notes record, the before and after is built once the setup file
-is, and sprintshow brings the app up at the named commit. The portfolio sync of 2026-12-21,
-which ss-yzhom's and ss-7tg2w's notes record, ranks the setup file first, completed Attest
-evidence second and the before and after third, on this design's earlier order, in which
-completed runs came first. Taking this order asks the operator to rank the epics again. It
-does not stop the setup file's work, which goes on beside the first slice.
+The second slice is built under ss-7tg2w.2 before the setup file lands, as conversation
+ss-9447m routed it on the operator's agreement to start the capture work alongside. That
+Delivery's own bring-up keeps the order ruled in conversation ss-77scc, which ss-7tg2w's
+notes record: its design, ss-7tg2w.2.1, starts once the setup file's design merges, and
+its build follows the setup file's. The setup file's work goes on beside the first slice.
 
-The other order puts completed Attest runs first, with the skill. That slice's done-when is
-the second slice's, making the reference again with `showcase` alone, and it reaches only a
-repository that keeps such runs. Captures at two revisions then come second. The skill
-comes in whichever slice is first.
+Until captures join, the new workflow serves only a repository that keeps completed Attest
+runs, which ss-yzhom's notes, from the portfolio sync of 2026-12-21, count as one trial.
+Whether Attest's records carry what a showcase needs stays unproven until the first slice's
+research. The other order puts captures first, with the skill. It reaches every repository
+whose app sprintshow drives today, but each showcase costs a second checkout and its
+install, and a validation tool's checks show only from its second slice.
 
 ## Where the target is recorded
 
