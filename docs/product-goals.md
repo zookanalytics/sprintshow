@@ -50,8 +50,9 @@ A change is judged against these goals.
   is for and whom the showcase serves, which evidence and which before and after show it,
   what the narration says, what is missing or tells against it, and whether the result is
   true and readable. The agent makes those calls. Commands do the mechanical work, such as
-  listing what a source holds and reading its outcomes, the same way every time, and decide
-  nothing that takes judgment. A recorder that only takes a script is not the product.
+  listing the evidence at a location and reading its recorded outcomes, the same way every
+  time, and decide nothing that takes judgment. A recorder that only takes a script is not
+  the product.
 - **Checks, and no verdict.** A step can carry a check of what the work was meant to do,
   and a check another tool ran shows with the outcome that tool recorded and where it came
   from. sprintshow calls out where what was built parts from what was intended, and sets

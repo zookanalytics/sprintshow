@@ -11,15 +11,15 @@ The evidence of what a pull request changes is usually spread across places: cap
 the app, an acceptance tool's report, pictures the repository keeps. This design makes
 sprintshow the way an agent turns that evidence into one showcase a reviewer can follow.
 The showcase says what changed and why it matters, shows the app before and after, and
-shows the checks behind it, each as its source recorded it.
+shows the checks behind it, each as it was recorded.
 
 sprintshow does this in two parts. A skill that ships in the package holds the judgment a
 showcase needs, and an outside agent carries it out. The engine's commands do the
-mechanical work, such as listing what a source holds, reading its outcomes, checking a
-request against them and composing the video, and they decide nothing that takes
-judgment. Neither part gives a verdict on the change, which stays a person's. A narrated
-reference, made from the recorded artifacts of a real trial, shows the experience
-([The reference showcase](#the-reference-showcase)).
+mechanical work, such as listing the evidence at a location, reading its recorded
+outcomes, checking a request against them and composing the video, and they decide
+nothing that takes judgment. Neither part gives a verdict on the change, which stays a
+person's. A narrated reference, made from the recorded artifacts of a real trial, shows
+the experience ([The reference showcase](#the-reference-showcase)).
 
 Approving this pull request accepts the design as the target and the calls below. It builds
 nothing and starts no work. It also records the target in the architecture document and
@@ -32,7 +32,7 @@ discussion ([Capture scripts and the setup-file design](#capture-scripts-and-the
 |---|---|---|
 | How sprintshow guides the agent | A skill in the package, in the open Agent Skills format, which `sprintshow skill` locates. A user points their agent at it once, and an agent that loads no skills reads it as a document. An agent can follow prose badly, and the engine catches only what is mechanical. | An MCP server whose tools are the commands. Its calls are typed, but it is a second interface to keep in step with the command line, and a process each agent runs. It can come later, over the same commands. |
 | Where a showcase's story lives | A showcase request: data the agent writes, naming the change, its two revisions, the evidence to show and the scenes. Agents learn one more input beside demo scripts, which stay for captures. | Demo scripts grow evidence and comparisons, and another tool's evidence is restated as steps. In the trial, restating it lost the scenario names and let four captions drift from the scenarios' wording. |
-| Who states an outcome | The engine reads every outcome, check sentence and recorded value from the source, and refuses a request whose references do not resolve against it. Each results format needs a reader, built and kept current. | The request states outcomes. No reader is needed, and a showcase can misstate a result with nothing to notice it. |
+| Who states an outcome | The engine reads every outcome, check sentence and recorded value from the evidence's own results, and refuses a request whose references do not resolve against them. Each results format needs a reader, built and kept current. | The request states outcomes. No reader is needed, and a showcase can misstate a result with nothing to notice it. |
 | How a fresh capture joins a showcase | The agent makes it with `sprintshow run` at each revision, and the request names what the run saved. `run` gains an output, a record of each step's outcome beside its pictures, which callers come to depend on. Composing again after an edit runs nothing. | `showcase` runs each script itself. Each edit to a caption runs both captures again, and `showcase` takes on starting and stopping an app at two revisions. |
 | What the showcase command's exit says | 0 when the showcase is saved, whatever it shows, failures included, and 1 when it is not. A caller that wants a gate reads the outcomes from the account. | 3 when anything shown failed, as `run` exits for a failed proof. The exit becomes a verdict on the change, and a showcase of work in progress always fails. |
 | The first slice | Captures at the change's two revisions, with the skill. It reaches every repository whose app sprintshow drives today, needs no configuration file and reads only sprintshow's own records. The agent brings the base up in a checkout of its own, which costs a second checkout and its install. A validation tool's checks show from the second slice. It departs from the order and the ranking the operator ruled, so the epics are ranked again ([Proposed slices](#proposed-slices)). | Completed Attest runs, with the skill. It shows the richest checks, as the reference does, and needs no app. It serves only a repository that already keeps such runs. |
@@ -52,8 +52,8 @@ rework brief restate it. In this design's words:
 - The product is know-how and an engine. The know-how is a skill that guides an outside
   agent, and the agent does the reasoning: the story, the interpretation and any further
   evidence to ask for. No reasoning agent is built into sprintshow.
-- The engine's tools, such as listing what a source holds and reading its outcomes, are
-  deterministic, and none of them hides an editorial heuristic.
+- The engine's tools, such as listing the evidence at a location and reading its recorded
+  outcomes, are deterministic, and none of them hides an editorial heuristic.
 - Giving no verdict is not editorial indifference. The skill guides the interpretation,
   the validation tools supply the recorded checks, and a person keeps the judgment of
   whether to accept the change.
@@ -84,11 +84,15 @@ A showcase draws on three kinds of evidence, in any mix. It needs no particular 
 | A completed validation run | A run of a validation tool the repository uses, such as an Attest run: its scenarios, steps, checks, outcomes, recorded values and pictures | The tool, when the repository ran it | Reads the run's own results, and changes nothing in them |
 | A kept picture | A picture the repository keeps at a revision, such as a golden image or a screenshot its tests commit | The repository | Reads the file at that revision, and changes nothing in it |
 
+An item's results are what was recorded when the item was made: a capture's record of each
+step, or what a validation run wrote of its scenarios, steps, checks, outcomes, recorded
+values and pictures. A kept picture is read as the file itself.
+
 Each item carries its kind, its origin, its revision and how that revision is known, its
-role, and the outcome of each check its source recorded. Its origin is the tool and its
-version and the location of the full results. Its revision is known either because the
-source recorded it or because the request states it. A capture's record holds the commit
-of the checkout its app came from. A capture of an app reached at an address, such as a
+role, and the outcome of each check as its results hold it. Its origin is the tool and its
+version and the location of its full results. Its revision is known either because its
+results hold it or because the request states it. A capture's record holds the commit of
+the checkout its app came from. A capture of an app reached at an address, such as a
 deployment, leaves the revision to the request.
 
 An item's role is one of these. Only base and proposed items form a before and after.
@@ -115,7 +119,7 @@ An item's role is one of these. Only base and proposed items form a before and a
   baselines and golden images, and iterate as development goes. Their completed runs are
   evidence, and a showcase changes none of it.
 - **The recipient**, a reviewer or the next agent, watches the video and reaches each
-  shown item's full source through the account. A person decides whether to accept the
+  shown item's full results through the account. A person decides whether to accept the
   change.
 
 Demo scripts stay as they are, and a capture still runs one. The request is data an agent
@@ -139,12 +143,12 @@ engine command does each piece of mechanical work, the same way every time.
 | Work | Judgment or mechanical | Who does it |
 |---|---|---|
 | Saying what the change is for, and whom the showcase serves | Judgment | The agent, by the skill |
-| Naming the base and proposed revisions | Judgment, from the change's own record | The agent. The engine checks each against what a source recorded, and never works one out |
-| Listing what a source holds | Mechanical | `sprintshow evidence` |
+| Naming the base and proposed revisions | Judgment, from the change's own record | The agent. The engine checks each against the commit an item's results hold, and never works one out |
+| Listing the evidence at a location | Mechanical | `sprintshow evidence` |
 | Reading an outcome, a check sentence or a recorded value | Mechanical | `sprintshow evidence`, and `showcase` as it lays a scene out |
 | Choosing the evidence that tells the story, and the before and after that shows the change | Judgment | The agent, by the skill |
 | Getting evidence that does not exist yet | Judgment to ask for it, mechanical to make it | The agent decides, and `sprintshow run` makes the capture |
-| Checking that each reference resolves, each side is of the right revision, and nothing contradicts its source | Mechanical | `sprintshow lint`, and `showcase` before it draws anything |
+| Checking that each reference resolves, each side is of the right revision, and nothing contradicts what was recorded | Mechanical | `sprintshow lint`, and `showcase` before it draws anything |
 | Finding the outcomes a request's evidence holds that no scene shows | Mechanical | `sprintshow lint` |
 | Deciding what a failure, a gap or a contradiction means for the story | Judgment | The agent, by the skill |
 | Writing the captions and the narration | Judgment | The agent |
@@ -153,7 +157,7 @@ engine command does each piece of mechanical work, the same way every time.
 | Accepting or rejecting the change | Judgment | A person |
 
 Giving no verdict does not leave a showcase neutral about its evidence. It says in the
-agent's words what the change does, shows each check as its source recorded it, and says
+agent's words what the change does, shows each check as it was recorded, and says
 plainly where the evidence fails, falls short or contradicts the claim. Whether the change
 should merge is the one call it leaves to a person.
 
@@ -187,14 +191,14 @@ one change. A showcase of a release or of many changes is outside this design.
    needs where the work stands and what it leaves. The request's `change` carries the
    result.
 2. **Evidence, and the before and after.** The agent lists each claim its statement makes,
-   and finds for each the evidence that shows it, with `sprintshow evidence` on each source
-   in reach. The before and after is the change's two revisions, at the behavior the change
-   alters. It is never two attempts of the validation, and never a copy broken on purpose
-   to test a check. Where a claim has no evidence and the app can be driven, the agent
-   writes a capture script that reaches the behavior and runs it at both revisions. Where
-   evidence cannot be had, the agent declares it absent.
+   and finds for each the evidence that shows it, with `sprintshow evidence` on each
+   location in reach. The before and after is the change's two revisions, at the behavior
+   the change alters. It is never two attempts of the validation, and never a copy broken
+   on purpose to test a check. Where a claim has no evidence and the app can be driven,
+   the agent writes a capture script that reaches the behavior and runs it at both
+   revisions. Where evidence cannot be had, the agent declares it absent.
 3. **Narration.** Each scene makes one point a viewer can check on screen, and its caption
-   says where to look. The caption is the agent's, and an outcome stays its source's: the
+   says where to look. The caption is the agent's, and an outcome stays as recorded: the
    scene shows a check passing, and the caption does not claim that it passed. No caption
    claims more than its scene's evidence shows, and narration that says more than the
    caption stays within the same evidence.
@@ -202,12 +206,12 @@ one change. A showcase of a release or of many changes is outside this design.
    - What the agent looked for and did not find goes in `absent`, with where it looked, so
      the viewer knows it was looked for.
    - Evidence that tells against a claim is shown, never dropped: a check that failed at the
-     proposed revision, a picture that does not show what a caption says, or two sources
-     that disagree. The agent narrows the claim to what the evidence supports, and shows the
-     contradiction in a scene or names it in the limits. Lint's list of outcomes that no
-     scene shows is where this starts.
-   - What the evidence cannot show goes in `limits`, such as fixture data, a platform no
-     source ran on, or a revision no source recorded.
+     proposed revision, a picture that does not show what a caption says, or two items of
+     evidence that disagree. The agent narrows the claim to what the evidence supports,
+     and shows the contradiction in a scene or names it in the limits. Lint's list of
+     outcomes that no scene shows is where this starts.
+   - What the evidence cannot show goes in `limits`, such as fixture data, a platform none
+     of the evidence was made on, or a revision none of it recorded.
 5. **Inspecting and refining the result.** The agent renders the stills and the account
    with `sprintshow showcase --stills`, looks at each still as the viewer will, and holds
    the showcase to the checklist below. It edits the request and renders again until the
@@ -287,7 +291,7 @@ way.
 | Operation | Input | Output | Fails when | Today |
 |---|---|---|---|---|
 | `sprintshow run <script> … --screenshots <dir> --no-video` | A capture script, and the app or shell it drives at one revision, named by the options a run takes, or by a source once the setup file lands | A PNG of each step, as today. Beside the directory, as its text record sits, a record of each step, such as `shots.steps.json` beside `shots/`: each step's number, caption, outcome and reason and its PNG, the script's digest, and, for an app or shell the run started, the commit of the checkout it started in, with whether tracked files differed from it | As today: 1 when no output is saved, and 3, with every output saved, when a proof failed | Exists. The record is new |
-| `sprintshow evidence <location> [--revision <commit>]` | A capture's screenshots directory, a validation run's directory, or, with `--revision`, a path in the repository at that commit | One JSON object, the only thing on stdout: the location's kind, origin and recorded revision, and each run, scenario, step, check and picture it holds, in the source's own order, with each outcome as its source recorded it | 1, with nothing on stdout, when the location holds nothing it reads, naming the kinds it reads, or when the commit does not exist | New |
+| `sprintshow evidence <location> [--revision <commit>]` | A capture's screenshots directory, a validation run's directory, or, with `--revision`, a path in the repository at that commit | One JSON object, the only thing on stdout: the location's kind, origin and recorded revision, and each run, scenario, step, check and picture it holds, in the order its results give, with each outcome as recorded | 1, with nothing on stdout, when the location holds nothing it reads, naming the kinds it reads, or when the commit does not exist | New |
 | `sprintshow lint <request>` | A request, and the evidence it names | An error for each reference that does not resolve, each side of the wrong revision or role, each pair that is not exact, each stated revision that differs from a recorded one, and each declared absence that a location it names contradicts. A warning for each failure, skip or missing result in the named evidence that no scene shows, and for each caption past 80 characters | 1 on an error, and on a warning with `--strict`, as lint of a script exits | Lint exists for scripts. Reading a request is new |
 | `sprintshow showcase <request> -o <dir> [--stills]` | A request, and the evidence it names | A still of each scene as `scenes/NN-<slug>.png`, `account.json`, and `showcase.mp4` unless `--stills` | 1, before drawing anything, on an error lint would report, and 1 when an output cannot be saved. 0 once the showcase is saved, whatever outcomes it shows | New. It writes each scene as a page and captures it, as the engine writes its terminal's page and draws its cards today, and the frames go to the encoder `assemble` uses |
 | `sprintshow assemble <dir>` | Frames and their `manifest.json` | An MP4, narrated when a speech key is set | As today | Exists, unchanged |
@@ -404,13 +408,13 @@ relative to the request's directory, and its revisions are placeholders.
   - `compare`: the same scenario and step, the same step of one capture script, or the
     same picture, at the base and proposed revisions. `crop` frames a part of a picture,
     and `callout` marks a part of it for the viewer. Neither changes the picture.
-  - `evidence`: one or more items, each with the checks its source recorded and the values
+  - `evidence`: one or more items, each with the checks its results hold and the values
     those checks read (`recorded`).
   - `results`: every scenario of the named runs, or every step of the named captures, with
     any repeats and set-aside runs, so a highlight keeps its meaning.
 - `limits` is what the viewer should check critically. The closing card shows it.
 
-A scene picks an item's scenario, steps and picture by the names its source uses, or a
+A scene picks an item's scenario, steps and picture by the names its results use, or a
 capture's step by its number, and never states an outcome.
 
 ### What comes back
@@ -434,7 +438,7 @@ replaced:
     "checks": [ { "check": "the question's row offers Accept", "outcome": "failed" } ] } ],
   "picture": "web/006-inspect.png",
   "pictureLabel": "after: Read what the question's row and Details offer",
-  "source": "runs/base/report/index.html"
+  "fullResults": "runs/base/report/index.html"
 }
 ```
 
@@ -449,16 +453,16 @@ A narration that fails leaves the silent video, as today.
 | Case | What the engine does |
 |---|---|
 | The request does not parse, or a field breaks a rule | Exits 1 before reading any evidence, and names the field. |
-| An item's location holds no results, no record or no picture | Exits 1, naming the item and the location. |
-| A scene names a scenario, step or picture its source does not hold | Exits 1, naming it, with what the source holds. |
+| An item's location holds no results, or no picture | Exits 1, naming the item and the location. |
+| A scene names a scenario, step or picture the item's results do not hold | Exits 1, naming it, with what the results hold. |
 | A compare side is evidence of the other revision, of no revision, or of a broken copy | Exits 1, naming the scene and the side. |
 | The two sides of a compare of one kind name different scenarios, steps or pictures, ran different scenario definitions, or are captures of different scripts | Exits 1, since the sides do not show the same check. |
-| A source's recorded commit is not the revision the request states | Exits 1, since the request contradicts its source. |
-| A source recorded no commit, such as a run that records none or a capture of an app at an address | Shows the revision as stated by the request, and the account says so. |
+| An item's recorded commit is not the revision the request states | Exits 1, since the request contradicts the item's results. |
+| An item's results hold no commit, such as a run that records none or a capture of an app at an address | Shows the revision as stated by the request, and the account says so. |
 | A capture's checkout had changes to tracked files | Shows the capture as of its commit with changes, lint warns, and the account says so. |
-| A step the source skipped | Shows it as skipped, never as passed or absent. |
-| A check the source holds no outcome for | Shows "no result". |
-| A check that failed, at either revision | Shows the failure as its source recorded it, and saves the showcase with exit 0. |
+| A step its results show as skipped | Shows it as skipped, never as passed or absent. |
+| A check its results hold no outcome for | Shows "no result". |
+| A check that failed, at either revision | Shows the failure as recorded, and saves the showcase with exit 0. |
 | A side with no evidence, such as a screen new in the proposed revision | Shows that side as having no counterpart when the request declares it absent, and exits 1 when the request does not. |
 | A declared absence whose location holds that kind of evidence | Exits 1, naming what the location holds. |
 
@@ -496,24 +500,24 @@ the evidence of the comparison, and the showcase shows its result with its origi
 A highlight is a small part of a run. These rules keep a selection from changing what the
 run means.
 
-1. **An outcome comes from its source.** The request names items. The engine reads each
-   outcome, check sentence and recorded value from the source's results. A request never
-   states an outcome.
+1. **An outcome comes from the recorded results.** The request names items. The engine
+   reads each outcome, check sentence and recorded value from the item's results. A request
+   never states an outcome.
 2. **A highlight carries its run.** Every item shows its run's identity and overall result
    beside it. A passing step of a failed run says that the run failed.
-3. **The source's words stay the source's.** Scenario names, step text and check sentences
-   show verbatim, set apart from the caption, which is the agent's. Where a source's word
-   collides with the showcase's own, the account keeps the source's word and the screen
+3. **Recorded words stay as recorded.** Scenario names, step text and check sentences show
+   verbatim, set apart from the caption, which is the agent's. Where a recorded word
+   collides with the showcase's own, the account keeps the recorded word and the screen
    uses the showcase's. Attest labels each picture "after: <action>", meaning that the
    picture was taken after that action, so on a base revision's picture that label would
    read as the wrong side.
 4. **Four outcomes, each in a word that cannot be read as the claim.** The words are
-   passed, failed, skipped (the source says it did not run it) and no result. "No result"
-   is the screen's word for absent: the source holds nothing for it, or the evidence does
-   not exist. In the reference, the base run recorded only the check that failed in one
-   step, so it holds no outcome for that step's second check, "the question's Details offer
-   Discuss". The word "absent" there would read as Discuss being absent, though the run's
-   recorded values say it was offered.
+   passed, failed, skipped (its results say the step did not run) and no result. "No
+   result" is the screen's word for absent: the results hold nothing for it, or the
+   evidence does not exist. In the reference, the base run recorded only the check that
+   failed in one step, so it holds no outcome for that step's second check, "the question's
+   Details offer Discuss". The word "absent" there would read as Discuss being absent,
+   though the run's recorded values say it was offered.
 5. **The whole run stays in reach.** The account lists every scenario of each run, and
    every step of each capture, that a highlight comes from, with the location of its full
    results. A `results` scene puts the same in the video.
@@ -521,8 +525,8 @@ run means.
    superseded attempt, is listed in the account with the request's reason. The engine
    shows only what the request names and does not search for other runs, so it cannot know
    about a run the request leaves out. What it holds to is that nothing it shows misstates
-   its source. A results source in the repository's configuration would let the account
-   list every run at each revision ([Proposed slices](#proposed-slices)).
+   what was recorded. A results source in the repository's configuration would let the
+   account list every run at each revision ([Proposed slices](#proposed-slices)).
 7. **A contradiction is refused.** A stated revision that differs from a recorded commit, a
    compare side of the wrong revision, two sides of one kind that name different scenarios
    or steps, ran different scenario definitions or are captures of different scripts, and a
@@ -588,7 +592,8 @@ pictures, as the architecture document's decisions already say.
 
 ## What a repository's configuration needs to say
 
-Each need follows from the model. None of it is the story.
+Each need follows from the model. None of it is the story. A source is an entry of the
+repository's file, as the setup-file design proposes to call what the file lists.
 
 - **To make captures:** how each live source is brought up. The setup-file design (PR #48)
   covers it. The first slice needs nothing more, because the agent brings the base up in a
@@ -668,9 +673,8 @@ to make it.
 
 It has five scenes between sprintshow's cover and closing card:
 
-1. **What changed**, and why it matters, with the two revisions and every source the
-   showcase draws on, including the two kinds of evidence that do not exist for this
-   change.
+1. **What changed**, and why it matters, with the two revisions, each item of evidence the
+   showcase draws on, and the two kinds of evidence that do not exist for this change.
 2. **Before and after**: the question's row in the same scenario and step, one acceptance
    run at each revision, with each side's step outcome and the checks the run made there.
 3. **What the run recorded** when the operator chose Accept: the answer the page showed,
@@ -732,7 +736,7 @@ design.
 |---|---|---|
 | The know-how an agent follows, which no epic holds (ss-1pd7m, held for placement) | The product goal that the know-how ships with sprintshow, and the README's account that none ships yet | The skill this design describes, built in the first slice. |
 | ss-7tg2w, before and after, and its Delivery ss-7tg2w.2 | ss-7tg2w.2's aim: a person who did not make a change can say what it did from a showcase of the app before and after it, made the way an outside agent would make it, with only what the package ships. The caller names the base and sprintshow never works it out, one script runs at both revisions, and each side gets a picture. | The first slice meets that aim with captures the agent makes at each revision. This departs from ss-7tg2w.2's done-when, in which "sprintshow brings the app up at that commit and as checked out", and from the order ruled in conversation ss-77scc, which ss-7tg2w's notes record, in which this Delivery's build follows the setup file's. sprintshow's own bring-up becomes the fourth slice, for a source whose file says it can. A before and after also comes from completed runs and kept pictures. A step the base cannot reach shows its base side as recorded, or as having no counterpart. Its "one demo or several" becomes scenes from separate captures in one request. |
-| ss-yzhom, completed Attest evidence | Its contract: a recipient tells what was checked and tells passed, failed, skipped and missing results apart, source evidence stands in for re-enacting a step, the complete source results stay in reach, highlights keep the run's meaning, and Attest evidence sits beside repository pictures and fresh captures with origins clear. This design's evidence rules generalize it. | It becomes the second slice: the first reader of another tool's runs, behind the request, the composition and the account the first slice builds. The portfolio ranks it ahead of ss-7tg2w on the earlier order, in which completed runs came first. |
+| ss-yzhom, completed Attest evidence | Its contract: a recipient tells what was checked and tells passed, failed, skipped and missing results apart, recorded evidence stands in for re-enacting a step, the complete recorded results stay in reach, highlights keep the run's meaning, and Attest evidence sits beside repository pictures and fresh captures with origins clear. This design's evidence rules generalize it. | It becomes the second slice: the first reader of another tool's runs, behind the request, the composition and the account the first slice builds. The portfolio ranks it ahead of ss-7tg2w on the earlier order, in which completed runs came first. |
 | ss-jsk5q, images sprintshow did not capture | Kept pictures, golden images included, as another way sprintshow gets what it shows, beside driving the live app. The repository keeps them, and sprintshow keeps none. | It becomes the third slice. A picture is read at a named revision. Its open question of how a repository lists its pictures becomes a pictures source in the configuration. |
 | ss-fou6i and the setup-file design, PR #48 | The file says where to go. Its sources for live apps, `sprintshow sources`, `--config` and ending what a run started all stand. | As [the recommendation](#the-setup-file-design-pr-48) says: a script names one source, pictures and runs are entries a request names, a key for a revision comes with ss-7tg2w.2, and the first slice settles the step record's shape. None of this blocks the first slice. |
 

@@ -166,8 +166,8 @@ function sideTag(req: Request, ev: RunEvidence): string {
   return `<span class="tag ${ev.revision}">${ev.revision === 'base' ? 'Before' : 'After'} · ${ev.revision} <span class="mono">${esc(short(rev.revision))}</span></span>`;
 }
 
-// On screen, a result the source does not hold reads "no result", since "absent" beside a
-// claim reads as the claim's content.
+// On screen, a result the run's results do not hold reads "no result", since "absent"
+// beside a claim reads as the claim's content.
 function statusTag(status: string): string {
   return `<span class="tag ${esc(status)}">${status === 'absent' ? 'no result' : esc(status)}</span>`;
 }
@@ -299,7 +299,7 @@ function main(): void {
         steps: r.steps.map((s) => ({ text: s.stepText, status: s.status, checks: (s.operations ?? []).flatMap((o) => o.checks ?? []).map((c) => ({ check: c.check, outcome: c.outcome })) })),
         picture: r.pick.picture ?? null,
         pictureLabel: r.pick.picture ? r.steps.flatMap((s) => (s.operations ?? []).flatMap((o) => o.evidence ?? [])).find((e) => e.path === r.pick.picture)?.label ?? null : null,
-        source: path.join(r.run.dir, 'report', 'index.html'),
+        fullResults: path.join(r.run.dir, 'report', 'index.html'),
       });
     };
 
@@ -364,8 +364,8 @@ function main(): void {
         notes.push(`Not shown as a before: run ${run.id}, at the ${ev.revision ?? 'no'} revision, ${runSummary(run)}. ${ev.note ?? ''}`);
       }
       html = page('The whole run, so the highlights keep their meaning', revisionsHeader(req), `<table>${head}${rows.join('')}</table><div class="notes">${notes.map((t) => `<div>${esc(t)}</div>`).join('')}</div>`);
-      for (const c of cols) items.push({ evidence: c.id, run: c.run.id, runOutcome: c.run.outcome, runCounts: counts(c.run), scenarios: c.run.scenarios.map((s) => ({ scenario: s.report.scenario, outcome: s.report.outcome })), source: path.join(c.run.dir, 'report', 'index.html') });
-      for (const r of repeats) items.push({ evidence: r.id, run: r.run.id, runOutcome: r.run.outcome, runCounts: counts(r.run), source: path.join(r.run.dir, 'report', 'index.html') });
+      for (const c of cols) items.push({ evidence: c.id, run: c.run.id, runOutcome: c.run.outcome, runCounts: counts(c.run), scenarios: c.run.scenarios.map((s) => ({ scenario: s.report.scenario, outcome: s.report.outcome })), fullResults: path.join(c.run.dir, 'report', 'index.html') });
+      for (const r of repeats) items.push({ evidence: r.id, run: r.run.id, runOutcome: r.run.outcome, runCounts: counts(r.run), fullResults: path.join(r.run.dir, 'report', 'index.html') });
     }
     writeFileSync(path.join(site, file), html);
     files.push(file);

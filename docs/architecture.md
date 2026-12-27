@@ -95,7 +95,7 @@ package once the version reaches main.
 |---|---|---|---|
 | Demo script ([demo-script.ts](../src/demo-script.ts), [script-file.ts](../src/script-file.ts)) | Read a markdown demo script, or the file a path names, into a parsed demo. | The grammar, and a script's parsed header, steps, actions, proofs and scrutiny items. | Run anything: other parts run what it parses. |
 | Showcase request | Read a showcase request into the change, its base and proposed revisions, the evidence it names and its scenes. | A request's parsed change, revisions, evidence references, declared absences, scenes and limits. | Read or run what it names: other parts do. |
-| Evidence | List and read the evidence at a location the caller names: a capture's record and pictures, a validation tool's completed run, or the pictures a repository keeps at a revision. | Each item's outcomes, check sentences, recorded values and pictures as its source recorded them, with its origin, revision and run. | Judge, rank or change an outcome, look beyond the location it is given, or run the validation that recorded it. |
+| Evidence | List and read the evidence at a location the caller names: a capture's record and pictures, a validation tool's completed run, or the pictures a repository keeps at a revision. | Each item's outcomes, check sentences, recorded values and pictures as they were recorded, with its origin, revision and run. | Judge, rank or change an outcome, look beyond the location it is given, or run the validation that recorded it. |
 | [Lint findings](../src/lint.ts) | Report what a capture would ignore or get wrong in a script or a showcase request, before one runs, and the outcomes a request's evidence holds that no scene shows. | The lint rules, and their findings on one script or request. | Start a browser, a server or a shell. |
 | [App origin](../src/server.ts) | Give a page script an origin: a server already running, a dev server it starts and stops, or a static directory it serves. Give an iOS app script its app's simulator URL: an app already running, or one a start command it starts and stops brings up. | The origin or the simulator URL, and any server process or start command a run started. | Start anything for a terminal script, which runs with no server. |
 | Page ([browser.ts](../src/browser.ts), [vercel.ts](../src/vercel.ts)) | Open a page script's app in Chromium as the script's device, past Vercel's sign-in when the app is behind it. | The browser context: its device, its viewport, and the cookie that passes Vercel's sign-in. | Send the bypass key beyond the app's origin. |
@@ -146,7 +146,7 @@ What a user runs, and the domains each draws on:
 | `sprintshow screenshot` | One PNG of the state the last step leaves, with nothing of the engine's drawn on it. | Demo script, App origin and Page, Terminal session or iOS app, Step proof, Capture |
 | `sprintshow assemble` | An MP4 from the frames and manifest of an agent's own capture. | Video, and Capture for an earlier capture's text record |
 | `sprintshow showcase` | A showcase of a change from a request: a video, a still of each scene, and an account of each item shown and where it came from. | Showcase request, Evidence, Capture, Video |
-| `sprintshow evidence` | What a location holds, as its source recorded it, as JSON, for an agent choosing what a showcase shows. | Evidence |
+| `sprintshow evidence` | What a location holds, as it was recorded, as JSON, for an agent choosing what a showcase shows. | Evidence |
 | `sprintshow lint` | A script's or a showcase request's findings, before a capture. | Demo script or Showcase request, Lint findings, and Evidence for a request |
 | `sprintshow surface` | The surface a script drives, as JSON, for a caller that decides what to start and pass before a capture. | Demo script |
 | `sprintshow samples` | The samples, copied out of the package into the working directory, where the README's commands run on them. | Samples |
@@ -168,9 +168,9 @@ What a user runs, and the domains each draws on:
   draws it on the step's caption, and the output is still saved. The exit code of `run`
   and `screenshot` says whether the output was saved and whether every proof held
   ([exit codes](../README.md#exit-codes)).
-- **An outcome comes from its source.** Each outcome, check sentence and recorded value
-  that a showcase shows from another tool's evidence is that tool's own, shown beside its
-  origin, revision and run. A showcase request names evidence and states no outcome.
+- **An outcome comes from the recorded results.** Each outcome, check sentence and recorded
+  value that a showcase shows from another tool's evidence is that tool's own, shown beside
+  its origin, revision and run. A showcase request names evidence and states no outcome.
 - **A before and after is the change's two revisions.** Its sides are the base and
   proposed revisions the caller names, and sprintshow works neither out. Two attempts at
   one revision, and a deliberately broken copy, are never its sides.
