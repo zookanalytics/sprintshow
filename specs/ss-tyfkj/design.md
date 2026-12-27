@@ -35,7 +35,7 @@ discussion ([Capture scripts and the setup-file design](#capture-scripts-and-the
 | Who states an outcome | The engine reads every outcome, check sentence and recorded value from the evidence's own results, and refuses a request whose references do not resolve against them. Each results format needs a reader, built and kept current. | The request states outcomes. No reader is needed, and a showcase can misstate a result with nothing to notice it. |
 | How a fresh capture joins a showcase | The agent makes it with `sprintshow run` at each revision, and the request names what the run saved. `run` gains an output, a record of each step's outcome beside its pictures, which callers come to depend on. Composing again after an edit runs nothing. | `showcase` runs each script itself. Each edit to a caption runs both captures again, and `showcase` takes on starting and stopping an app at two revisions. |
 | What the showcase command's exit says | 0 when the showcase is saved, whatever it shows, failures included, and 1 when it is not. A caller that wants a gate reads the outcomes from the account. | 3 when anything shown failed, as `run` exits for a failed proof. The exit becomes a verdict on the change, and a showcase of work in progress always fails. |
-| The first slice | Captures at the change's two revisions, with the skill. It reaches every repository whose app sprintshow drives today, needs no configuration file and reads only sprintshow's own records. The agent brings the base up in a checkout of its own, which costs a second checkout and its install. A validation tool's checks show from the second slice. It departs from the order and the ranking the operator ruled, so the epics are ranked again ([Proposed slices](#proposed-slices)). | Completed Attest runs, with the skill. It shows the richest checks, as the reference does, and needs no app. It serves only a repository that already keeps such runs. |
+| The first slice | Captures at the change's two revisions, with the skill. It reaches every repository whose app sprintshow drives today, needs no configuration file and reads only sprintshow's own records. The agent brings the base up in a checkout of its own, which costs a second checkout and its install, and gives each checkout's run a port of its own, so that each run starts its own app. The engine refuses, as either side, a capture whose run found an app already answering. A validation tool's checks show from the second slice. It departs from the order and the ranking the operator ruled, so the epics are ranked again ([Proposed slices](#proposed-slices)). | Completed Attest runs, with the skill. It shows the richest checks, as the reference does, and needs no app. It serves only a repository that already keeps such runs. |
 
 ## The direction this design follows
 
@@ -92,9 +92,13 @@ Each item carries its kind, its maker, its revision and how that revision is kno
 role, the outcome of each check as its results hold it, and the location of its full
 results. Its maker is who made it, as the table names: sprintshow or a validation tool,
 with its version, or the repository. Its revision is known either because its results
-hold it or because the request states it. A capture's record holds the commit of the
-checkout its app came from. A capture of an app reached at an address, such as a
-deployment, leaves the revision to the request.
+hold it or because the request states it. A capture's record says how its run reached its
+app or shell. For one the run started, it holds the commit of the checkout it started in.
+A capture of an app the caller named at an address with `--base-url`, such as a
+deployment, leaves the revision to the request. A capture whose run found an app already
+answering on `--serve`'s port, and started nothing, is evidence of no revision. Its run
+cannot tell which checkout's app it captured, and the caller did not name that app, so the
+request cannot state its revision either.
 
 An item's role is one of these. Only base and proposed items form a before and after.
 
@@ -242,11 +246,19 @@ The checklist, each item a judgment:
    showcase may draw on.
 3. Capture what is missing. Check the base revision out in a worktree of its own,
    `git worktree add <dir> <base>`, and prepare it as the repository prepares a checkout,
-   such as by installing its dependencies. Run one capture script at each revision, with
-   the same options, in each checkout:
-   `sprintshow run <script> <the app's options> --screenshots <dir> --no-video`. A running
-   copy of a revision, such as a deployment of the base, is named with `--base-url` in
-   place of a checkout.
+   such as by installing its dependencies. Run one capture script at each revision, in
+   each checkout, with the same options apart from a page script's port:
+   `sprintshow run <script> <the app's options> --screenshots <dir> --no-video`. Each run
+   must capture an app it started in its checkout. A run's `--serve` uses whatever already
+   answers on its port, such as the app left running after testing the change, and starts
+   nothing. So give each checkout's run a port of its own that nothing answers on, with
+   `--port <N>`, and a start command that binds that port, since `--port` names where the
+   run waits and tells the command nothing. When the start command binds a fixed port, run
+   the captures one after the other, and start the second once nothing answers on that
+   port. The engine refuses, as either side, a capture whose run found an app already
+   answering. `--serve-dir` already takes a free port, and an iOS app's start command and a
+   terminal script's shell are always the run's own. A running copy of a revision, such as
+   a deployment of the base, is named with `--base-url` in place of a checkout.
 4. Write the request.
 5. Run `sprintshow lint <request>` until it reports no error, and read its list of
    outcomes that no scene shows.
@@ -292,9 +304,9 @@ way.
 
 | Operation | Input | Output | Fails when | Today |
 |---|---|---|---|---|
-| `sprintshow run <script> … --screenshots <dir> --no-video` | A capture script, and the app or shell it drives at one revision, named by the options a run takes, or by a source once the setup file lands | A PNG of each step, as today. Beside the directory, as its text record sits, a record of each step, such as `shots.steps.json` beside `shots/`: each step's number, caption, outcome and reason and its PNG, the script's digest, and, for an app or shell the run started, the commit of the checkout it started in, with whether tracked files differed from it | As today: 1 when no output is saved, and 3, with every output saved, when a proof failed | Exists. The record is new |
+| `sprintshow run <script> … --screenshots <dir> --no-video` | A capture script, and the app or shell it drives at one revision, named by the options a run takes, or by a source once the setup file lands | A PNG of each step, as today. Beside the directory, as its text record sits, a record of each step, such as `shots.steps.json` beside `shots/`: each step's number, caption, outcome and reason and its PNG, the script's digest, and how the run reached its app or shell: one it started, with the commit of the checkout it started in and whether tracked files differed from it, an address the caller named with `--base-url`, or a server `--serve` found already answering on its port, which it did not start | As today: 1 when no output is saved, and 3, with every output saved, when a proof failed | Exists. The record is new |
 | `sprintshow evidence <location> [--revision <commit>]` | A capture's screenshots directory, a validation run's directory, or, with `--revision`, a path in the repository at that commit | One JSON object, the only thing on stdout: the location's kind, maker and recorded revision, and each run, scenario, step, check and picture it holds, in the order its results give, with each outcome as recorded | 1, with nothing on stdout, when the location holds nothing it reads, naming the kinds it reads, or when the commit does not exist | New |
-| `sprintshow lint <request>` | A request, and the evidence it names | An error for each reference that does not resolve, each side of the wrong revision or role, each pair that is not exact, each stated revision that differs from a recorded one, and each declared absence that a location it names contradicts. A warning for each failure, skip or missing result in the named evidence that no scene shows, and for each caption past 80 characters | 1 on an error, and on a warning with `--strict`, as lint of a script exits | Lint exists for scripts. Reading a request is new |
+| `sprintshow lint <request>` | A request, and the evidence it names | An error for each reference that does not resolve, each side of the wrong revision or role, each pair that is not exact, each stated revision that differs from a recorded one, each revision stated for a capture whose run found its app already answering, and each declared absence that a location it names contradicts. A warning for each failure, skip or missing result in the named evidence that no scene shows, and for each caption past 80 characters | 1 on an error, and on a warning with `--strict`, as lint of a script exits | Lint exists for scripts. Reading a request is new |
 | `sprintshow showcase <request> -o <dir> [--stills]` | A request, and the evidence it names | A still of each scene as `scenes/NN-<slug>.png`, `account.json`, and `showcase.mp4` unless `--stills` | 1, before drawing anything, on an error lint would report, and 1 when an output cannot be saved. 0 once the showcase is saved, whatever outcomes it shows | New. It writes each scene as a page and captures it, as the engine writes its terminal's page and draws its cards today, and the frames go to the encoder `assemble` uses |
 | `sprintshow assemble <dir>` | Frames and their `manifest.json` | An MP4, narrated when a speech key is set | As today | Exists, unchanged |
 | `sprintshow skill` | Nothing | The path of the skill's directory in the installed package | 1 when the package holds no skill | New |
@@ -460,7 +472,8 @@ A narration that fails leaves the silent video, as today.
 | A compare side is evidence of the other revision, of no revision, or of a broken copy | Exits 1, naming the scene and the side. |
 | The two sides of a compare of one kind name different scenarios, steps or pictures, ran different scenario definitions, or are captures of different scripts | Exits 1, since the sides do not show the same check. |
 | An item's recorded commit is not the revision the request states | Exits 1, since the request contradicts the item's results. |
-| An item's results hold no commit, such as a validation run that records none or a capture of an app at an address | Shows the revision as stated by the request, and the account says so. |
+| An item's results hold no commit, such as a validation run that records none or a capture of an app the caller named with `--base-url` | Shows the revision as stated by the request, and the account says so. |
+| The request states a revision for a capture whose run found an app already answering on `--serve`'s port and started nothing | Exits 1, naming the item and saying that its run captured an app it did not start, which can be another checkout's. The message says to capture again on a port nothing answers on, or to name an app already running with `--base-url`. |
 | A capture's checkout had changes to tracked files | Shows the capture as of its commit with changes, lint warns, and the account says so. |
 | A step its results show as skipped | Shows it as skipped, never as passed or absent. |
 | A check its results hold no outcome for | Shows "no result". |
@@ -489,11 +502,12 @@ both:
 ]
 ```
 
-The two captures are one script, `demos/list.md`, run with the same options at each
-revision: in the change's checkout into `shots/proposed`, and in a checkout of the base
-into `shots/base`. At the base, step 3 finds no filter to click, so its proof fails and its
-picture shows the list as the base leaves it, which is the base's side of the pair. The
-kept pictures show as the repository's, each at its revision, and as shown, not compared.
+The two captures are one script, `demos/list.md`, run at each revision with the same
+options apart from the port, so that each run starts its own checkout's app: in the
+change's checkout into `shots/proposed`, and in a checkout of the base into `shots/base`.
+At the base, step 3 finds no filter to click, so its proof fails and its picture shows the
+list as the base leaves it, which is the base's side of the pair. The kept pictures show
+as the repository's, each at its revision, and as shown, not compared.
 When the repository's own test compared a capture with the golden image, that test's run is
 the evidence of the comparison, and the showcase shows its result with its maker.
 
@@ -540,8 +554,9 @@ run means.
 The pair is the base and proposed revisions the request names. Its sides can come from:
 
 - one capture script run at each revision with `sprintshow run`, paired by step. The base
-  side runs in a checkout of the base revision, or against a running copy of it, such as a
-  deployment;
+  side runs in a checkout of the base revision, or against a running copy of it named with
+  `--base-url`, such as a deployment. A run in a checkout starts that checkout's app, and a
+  capture whose run found an app already answering is neither side;
 - two runs of the same validation, one at each revision, which ran the same scenario
   definitions, paired by scenario and step;
 - one kept picture at each revision, such as a golden image the change updated;
@@ -755,11 +770,13 @@ later kind reuses, and the skill that ties them together.
 
 1. **A showcase of a change from captures at its two revisions, with the skill.**
    - It builds the skill and `sprintshow skill`, the record of each step's outcome that
-     `run --screenshots` saves, `evidence` for a capture, the request with captures, the
-     four scene kinds, `absent`, narration, holds and limits, `lint` of a request,
-     `showcase` with `--stills`, and the account.
+     `run --screenshots` saves, with how its run reached its app, `evidence` for a capture,
+     the request with captures, the four scene kinds, `absent`, narration, holds and
+     limits, `lint` of a request, with its refusal of a capture whose run found its app
+     already answering, `showcase` with `--stills`, and the account.
    - It needs no configuration file and nothing from PR #48. It runs against the options a
-     run takes today, and against sources once the file lands.
+     run takes today, with a port of its own for each checkout's run, and against sources
+     once the file lands.
    - It is done when:
      - an agent given only the installed package and a real change in a repository whose
        app sprintshow drives follows the skill and hands back a showcase whose compare
@@ -767,7 +784,9 @@ later kind reuses, and the skill that ties them together.
        recorded it, and whose account names each item's maker and revision;
      - `lint` refuses each case of the failure table that a capture can meet, in tests whose
        captures are real `run` outputs of the sample app at two commits of a scratch
-       repository;
+       repository. Among them is a capture whose run found the other commit's app
+       answering on its port, while a capture of that app named with `--base-url` shows
+       with the revision its request states;
      - `showcase --stills`, run twice on one request, gives the same stills and account,
        byte for byte;
      - each command line the skill names parses in a test against the command-line
