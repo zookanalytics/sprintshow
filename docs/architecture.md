@@ -76,7 +76,7 @@ package once the version reaches main.
 | A person watching, such as a pull request's reviewer | Watches the MP4 or looks at the PNGs wherever the caller puts them. |
 | The operator | Approves the pull request that sets each new version. That approval is the release, and the publish workflow carries it out. |
 | The app under demo | Answers over HTTP at an origin: a server already running, a dev-server command sprintshow starts and stops, or a static directory sprintshow serves. An iOS app runs on a booted iOS Simulator device instead, named by its simulator URL: an app already running, or one the repo's start command brings up, which sprintshow starts and stops. |
-| A validation tool the repository runs, such as Attest | Leaves completed runs, with their checks, outcomes and pictures, for a showcase request to name. sprintshow reads them and runs none. |
+| A validation tool the repository runs, such as Attest | Leaves completed runs, with their checks, outcomes and pictures, for a showcase request to name. sprintshow reads them and never runs the tool. |
 | The pictures a repository keeps, such as golden images | Read, unchanged, at the revision a showcase request names. |
 | bash, and the programs a terminal script runs | Run on the host in a pseudo-terminal, in the directory the caller names. |
 | Chromium, through Playwright | Shows every page, the engine's terminal and device pages included, records the walkthrough, and takes every screenshot but an iOS app's. |
@@ -95,7 +95,7 @@ package once the version reaches main.
 |---|---|---|---|
 | Demo script ([demo-script.ts](../src/demo-script.ts), [script-file.ts](../src/script-file.ts)) | Read a markdown demo script, or the file a path names, into a parsed demo. | The grammar, and a script's parsed header, steps, actions, proofs and scrutiny items. | Run anything: other parts run what it parses. |
 | Showcase request | Read a showcase request into the change, its base and proposed revisions, the evidence it names and its scenes. | A request's parsed change, revisions, evidence references, declared absences, scenes and limits. | Read or run what it names: other parts do. |
-| Evidence | List and read the evidence at a location the caller names: a capture's record and pictures, a validation tool's completed run, or the pictures a repository keeps at a revision. | Each item's outcomes, check sentences, recorded values and pictures as they were recorded, with its origin, revision and run. | Judge, rank or change an outcome, look beyond the location it is given, or run the validation that recorded it. |
+| Evidence | List and read the evidence at a location the caller names: a capture's record and pictures, a validation tool's completed run, or the pictures a repository keeps at a revision. | Each item's outcomes, check sentences, recorded values and pictures as they were recorded, with its maker, revision and run. | Judge, rank or change an outcome, look beyond the location it is given, or run the validation that recorded it. |
 | [Lint findings](../src/lint.ts) | Report what a capture would ignore or get wrong in a script or a showcase request, before one runs, and the outcomes a request's evidence holds that no scene shows. | The lint rules, and their findings on one script or request. | Start a browser, a server or a shell. |
 | [App origin](../src/server.ts) | Give a page script an origin: a server already running, a dev server it starts and stops, or a static directory it serves. Give an iOS app script its app's simulator URL: an app already running, or one a start command it starts and stops brings up. | The origin or the simulator URL, and any server process or start command a run started. | Start anything for a terminal script, which runs with no server. |
 | Page ([browser.ts](../src/browser.ts), [vercel.ts](../src/vercel.ts)) | Open a page script's app in Chromium as the script's device, past Vercel's sign-in when the app is behind it. | The browser context: its device, its viewport, and the cookie that passes Vercel's sign-in. | Send the bypass key beyond the app's origin. |
@@ -170,7 +170,8 @@ What a user runs, and the domains each draws on:
   ([exit codes](../README.md#exit-codes)).
 - **An outcome comes from the recorded results.** Each outcome, check sentence and recorded
   value that a showcase shows from another tool's evidence is that tool's own, shown beside
-  its origin, revision and run. A showcase request names evidence and states no outcome.
+  its maker, its revision and the tool's run that recorded it. A showcase request names
+  evidence and states no outcome.
 - **A before and after is the change's two revisions.** Its sides are the base and
   proposed revisions the caller names, and sprintshow works neither out. Two attempts at
   one revision, and a deliberately broken copy, are never its sides.

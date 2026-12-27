@@ -88,17 +88,18 @@ An item's results are what was recorded when the item was made: a capture's reco
 step, or what a validation run wrote of its scenarios, steps, checks, outcomes, recorded
 values and pictures. A kept picture is read as the file itself.
 
-Each item carries its kind, its origin, its revision and how that revision is known, its
-role, and the outcome of each check as its results hold it. Its origin is the tool and its
-version and the location of its full results. Its revision is known either because its
-results hold it or because the request states it. A capture's record holds the commit of
-the checkout its app came from. A capture of an app reached at an address, such as a
+Each item carries its kind, its maker, its revision and how that revision is known, its
+role, the outcome of each check as its results hold it, and the location of its full
+results. Its maker is who made it, as the table names: sprintshow or a validation tool,
+with its version, or the repository. Its revision is known either because its results
+hold it or because the request states it. A capture's record holds the commit of the
+checkout its app came from. A capture of an app reached at an address, such as a
 deployment, leaves the revision to the request.
 
 An item's role is one of these. Only base and proposed items form a before and after.
 
 - **base** or **proposed**: evidence of that revision.
-- **repeat**: another run at a stated revision.
+- **repeat**: another run of the same validation or capture script at a stated revision.
 - **deliberately broken copy**: a copy made to test a check, which is never a revision of
   the change.
 - **superseded attempt**: an attempt of the validation or of a capture itself, such as a
@@ -130,7 +131,7 @@ recommends how demo scripts and the setup file fit the target.
 
 - A narrated video with captions, at a pace a person can read.
 - A still of each scene.
-- The account. For each scene it lists every item shown, with its origin, revision and
+- The account. For each scene it lists every item shown, with its maker, revision and
   outcomes and the location of its full results. It also lists the items the request set
   aside and why, the evidence the request declared absent, and the limits.
 
@@ -236,8 +237,9 @@ The checklist, each item a judgment:
 ### The steps, with their commands
 
 1. Read the change, and name its two revisions.
-2. List the evidence in reach: `sprintshow evidence <location>` on each capture, run
-   directory or picture path the showcase may draw on.
+2. List the evidence in reach: `sprintshow evidence <location>` on each capture's
+   screenshots directory, each validation run's directory and each picture path the
+   showcase may draw on.
 3. Capture what is missing. Check the base revision out in a worktree of its own,
    `git worktree add <dir> <base>`, and prepare it as the repository prepares a checkout,
    such as by installing its dependencies. Run one capture script at each revision, with
@@ -291,7 +293,7 @@ way.
 | Operation | Input | Output | Fails when | Today |
 |---|---|---|---|---|
 | `sprintshow run <script> … --screenshots <dir> --no-video` | A capture script, and the app or shell it drives at one revision, named by the options a run takes, or by a source once the setup file lands | A PNG of each step, as today. Beside the directory, as its text record sits, a record of each step, such as `shots.steps.json` beside `shots/`: each step's number, caption, outcome and reason and its PNG, the script's digest, and, for an app or shell the run started, the commit of the checkout it started in, with whether tracked files differed from it | As today: 1 when no output is saved, and 3, with every output saved, when a proof failed | Exists. The record is new |
-| `sprintshow evidence <location> [--revision <commit>]` | A capture's screenshots directory, a validation run's directory, or, with `--revision`, a path in the repository at that commit | One JSON object, the only thing on stdout: the location's kind, origin and recorded revision, and each run, scenario, step, check and picture it holds, in the order its results give, with each outcome as recorded | 1, with nothing on stdout, when the location holds nothing it reads, naming the kinds it reads, or when the commit does not exist | New |
+| `sprintshow evidence <location> [--revision <commit>]` | A capture's screenshots directory, a validation run's directory, or, with `--revision`, a path in the repository at that commit | One JSON object, the only thing on stdout: the location's kind, maker and recorded revision, and each run, scenario, step, check and picture it holds, in the order its results give, with each outcome as recorded | 1, with nothing on stdout, when the location holds nothing it reads, naming the kinds it reads, or when the commit does not exist | New |
 | `sprintshow lint <request>` | A request, and the evidence it names | An error for each reference that does not resolve, each side of the wrong revision or role, each pair that is not exact, each stated revision that differs from a recorded one, and each declared absence that a location it names contradicts. A warning for each failure, skip or missing result in the named evidence that no scene shows, and for each caption past 80 characters | 1 on an error, and on a warning with `--strict`, as lint of a script exits | Lint exists for scripts. Reading a request is new |
 | `sprintshow showcase <request> -o <dir> [--stills]` | A request, and the evidence it names | A still of each scene as `scenes/NN-<slug>.png`, `account.json`, and `showcase.mp4` unless `--stills` | 1, before drawing anything, on an error lint would report, and 1 when an output cannot be saved. 0 once the showcase is saved, whatever outcomes it shows | New. It writes each scene as a page and captures it, as the engine writes its terminal's page and draws its cards today, and the frames go to the encoder `assemble` uses |
 | `sprintshow assemble <dir>` | Frames and their `manifest.json` | An MP4, narrated when a speech key is set | As today | Exists, unchanged |
@@ -458,7 +460,7 @@ A narration that fails leaves the silent video, as today.
 | A compare side is evidence of the other revision, of no revision, or of a broken copy | Exits 1, naming the scene and the side. |
 | The two sides of a compare of one kind name different scenarios, steps or pictures, ran different scenario definitions, or are captures of different scripts | Exits 1, since the sides do not show the same check. |
 | An item's recorded commit is not the revision the request states | Exits 1, since the request contradicts the item's results. |
-| An item's results hold no commit, such as a run that records none or a capture of an app at an address | Shows the revision as stated by the request, and the account says so. |
+| An item's results hold no commit, such as a validation run that records none or a capture of an app at an address | Shows the revision as stated by the request, and the account says so. |
 | A capture's checkout had changes to tracked files | Shows the capture as of its commit with changes, lint warns, and the account says so. |
 | A step its results show as skipped | Shows it as skipped, never as passed or absent. |
 | A check its results hold no outcome for | Shows "no result". |
@@ -493,7 +495,7 @@ into `shots/base`. At the base, step 3 finds no filter to click, so its proof fa
 picture shows the list as the base leaves it, which is the base's side of the pair. The
 kept pictures show as the repository's, each at its revision, and as shown, not compared.
 When the repository's own test compared a capture with the golden image, that test's run is
-the evidence of the comparison, and the showcase shows its result with its origin.
+the evidence of the comparison, and the showcase shows its result with its maker.
 
 ## Evidence keeps its meaning
 
@@ -503,8 +505,9 @@ run means.
 1. **An outcome comes from the recorded results.** The request names items. The engine
    reads each outcome, check sentence and recorded value from the item's results. A request
    never states an outcome.
-2. **A highlight carries its run.** Every item shows its run's identity and overall result
-   beside it. A passing step of a failed run says that the run failed.
+2. **A highlight carries its run.** Every item shows the identity and overall result of the
+   run that made it, a validation tool's run or the `sprintshow run` that saved a capture.
+   A passing step of a failed run says that the run failed.
 3. **Recorded words stay as recorded.** Scenario names, step text and check sentences show
    verbatim, set apart from the caption, which is the agent's. Where a recorded word
    collides with the showcase's own, the account keeps the recorded word and the screen
@@ -518,9 +521,9 @@ run means.
    failed in one step, so it holds no outcome for that step's second check, "the question's
    Details offer Discuss". The word "absent" there would read as Discuss being absent,
    though the run's recorded values say it was offered.
-5. **The whole run stays in reach.** The account lists every scenario of each run, and
-   every step of each capture, that a highlight comes from, with the location of its full
-   results. A `results` scene puts the same in the video.
+5. **The whole run stays in reach.** The account lists every scenario of each validation
+   run, and every step of each capture, that a highlight comes from, with the location of
+   its full results. A `results` scene puts the same in the video.
 6. **Set-aside runs are declared.** A run the request names but does not show, such as a
    superseded attempt, is listed in the account with the request's reason. The engine
    shows only what the request names and does not search for other runs, so it cannot know
@@ -568,7 +571,7 @@ Two kinds of pair are not a before and after, and appear only under their own ro
 
 A golden image is the repository's reference picture. Showing one, at either revision, is
 showing a kept picture. A comparison of a capture with a golden image is the repository's
-check, and the showcase shows its result with its origin and never computes one. A golden
+check, and the showcase shows its result with its maker and never computes one. A golden
 image the change updated makes a before and after of the reference the repository keeps,
 labeled as such, which says nothing about whether the app matches it. The engine lays a
 pair out and marks the callout the request names. It computes no difference between
@@ -736,7 +739,7 @@ design.
 |---|---|---|
 | The know-how an agent follows, which no epic holds (ss-1pd7m, held for placement) | The product goal that the know-how ships with sprintshow, and the README's account that none ships yet | The skill this design describes, built in the first slice. |
 | ss-7tg2w, before and after, and its Delivery ss-7tg2w.2 | ss-7tg2w.2's aim: a person who did not make a change can say what it did from a showcase of the app before and after it, made the way an outside agent would make it, with only what the package ships. The caller names the base and sprintshow never works it out, one script runs at both revisions, and each side gets a picture. | The first slice meets that aim with captures the agent makes at each revision. This departs from ss-7tg2w.2's done-when, in which "sprintshow brings the app up at that commit and as checked out", and from the order ruled in conversation ss-77scc, which ss-7tg2w's notes record, in which this Delivery's build follows the setup file's. sprintshow's own bring-up becomes the fourth slice, for a source whose file says it can. A before and after also comes from completed runs and kept pictures. A step the base cannot reach shows its base side as recorded, or as having no counterpart. Its "one demo or several" becomes scenes from separate captures in one request. |
-| ss-yzhom, completed Attest evidence | Its contract: a recipient tells what was checked and tells passed, failed, skipped and missing results apart, recorded evidence stands in for re-enacting a step, the complete recorded results stay in reach, highlights keep the run's meaning, and Attest evidence sits beside repository pictures and fresh captures with origins clear. This design's evidence rules generalize it. | It becomes the second slice: the first reader of another tool's runs, behind the request, the composition and the account the first slice builds. The portfolio ranks it ahead of ss-7tg2w on the earlier order, in which completed runs came first. |
+| ss-yzhom, completed Attest evidence | Its contract: a recipient tells what was checked and tells passed, failed, skipped and missing results apart, recorded evidence stands in for re-enacting a step, the complete recorded results stay in reach, highlights keep the run's meaning, and Attest evidence sits beside repository pictures and fresh captures with each item's maker clear. This design's evidence rules generalize it. | It becomes the second slice: the first reader of another tool's runs, behind the request, the composition and the account the first slice builds. The portfolio ranks it ahead of ss-7tg2w on the earlier order, in which completed runs came first. |
 | ss-jsk5q, images sprintshow did not capture | Kept pictures, golden images included, as another way sprintshow gets what it shows, beside driving the live app. The repository keeps them, and sprintshow keeps none. | It becomes the third slice. A picture is read at a named revision. Its open question of how a repository lists its pictures becomes a pictures source in the configuration. |
 | ss-fou6i and the setup-file design, PR #48 | The file says where to go. Its sources for live apps, `sprintshow sources`, `--config` and ending what a run started all stand. | As [the recommendation](#the-setup-file-design-pr-48) says: a script names one source, pictures and runs are entries a request names, a key for a revision comes with ss-7tg2w.2, and the first slice settles the step record's shape. None of this blocks the first slice. |
 
@@ -761,7 +764,7 @@ later kind reuses, and the skill that ties them together.
      - an agent given only the installed package and a real change in a repository whose
        app sprintshow drives follows the skill and hands back a showcase whose compare
        scene shows a changed step at both revisions, each side with its outcome as its run
-       recorded it, and whose account names each item's origin and revision;
+       recorded it, and whose account names each item's maker and revision;
      - `lint` refuses each case of the failure table that a capture can meet, in tests whose
        captures are real `run` outputs of the sample app at two commits of a scratch
        repository;
