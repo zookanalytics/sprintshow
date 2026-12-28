@@ -190,14 +190,22 @@ does today.
 ## A demo of more than one source
 
 A capture script names one source, and its take shows that source alone. No step says
-which source it acts on, and no capture moves between sources. The file says what a source
-is, not one running copy of it, so two runs can each bring up one source, such as at two
-commits.
+which source it acts on, and no capture moves between sources. A demo of more than one
+source is one showcase request, as the showcase design defines it
+(specs/ss-tyfkj/design.md, pull request 54). The request names a capture of each source,
+each made by a run of one script, beside the other evidence it shows, such as the pictures
+a repository keeps and the runs of its validation tools, and it shows them one after
+another. A script never names pictures or runs, which are evidence a request names (How
+the file grows, below). None of this changes what a caller of a capture types or reads: a
+capture is still `sprintshow run <script>`, and `sprintshow sources` lists every source
+the same way. The file says what a source is, not one running copy of it, so two runs can
+each bring up one source, such as at two commits for a before and after.
 
 ## The word: source
 
-What the file lists is not always an app, because the pictures a repository keeps are
-another thing a demo can show. The words on the record, and those sprintshow already uses:
+What the file lists is not always an app, because the pictures a repository keeps and the
+runs of its validation tools can be sources too, which a showcase request names (How the
+file grows, below). The words on the record, and those sprintshow already uses:
 
 - **source** is the word capture tools use for this. In OBS Studio, each thing a recording
   captures from is a source, a window or a display as much as an image or a slideshow. A
@@ -617,9 +625,11 @@ sprintshow's sample app.
   whether `serve` can bring the app up at another commit, which comparisons need. An
   older sprintshow refuses the key and names it, so a repository that uses it updates the
   sprintshow it pins in its own dependencies.
-- A class of entry, such as the pictures a repository keeps, is a source with a surface of
-  its own and the keys it needs. `sprintshow sources` lists it, and a script names it, as
-  it does any other.
+- A class of entry, such as the pictures a repository keeps or the runs of its validation
+  tools, is a source with a surface of its own and the keys it needs. `sprintshow sources`
+  lists it, and a showcase request names it, by its name and an id such as a picture's
+  path, as the showcase design proposes (specs/ss-tyfkj/design.md). No script names one,
+  since a script names the source it drives.
 - A kind of command is a key whose contract the README states beside the others.
 
 Nothing in this work writes the file. A tool that writes it, by discovery or with an
