@@ -143,21 +143,21 @@ function page(label: string, revisions: string, body: string): string {
   return `<!doctype html><html><head><meta charset="utf-8"><style>${CSS}</style></head><body><main><header><span>${esc(label)}</span><span class="revs">${revisions}</span></header>${body}</main></body></html>`;
 }
 
-/** The facts of one run that every highlight of it carries: its result and its counts. */
+/** The facts of one run that every mention of it on screen carries, as HTML: its result, its counts and, when Attest's stub decided its web outcomes, a tag that says so. */
 function runLine(run: AttestRun): string {
   const counts = outcomeCounts(run.scenarios);
-  return `run ${run.outcome} · ${counts.passed ?? 0} of ${run.scenarios.length} scenario${run.scenarios.length === 1 ? '' : 's'} passed`;
+  const simulated = run.browser === 'simulated' ? ` ${tag('simulated browser', 'simulated')}` : '';
+  return `${esc(`run ${run.outcome} · ${counts.passed ?? 0} of ${run.scenarios.length} scenario${run.scenarios.length === 1 ? '' : 's'} passed`)}${simulated}`;
 }
 
 /** The tag that says which side of the change an item is evidence of, and what it is. */
 function roleTag(request: ShowcaseRequest, item: ResolvedItem): string {
   const { role, revision } = item.entry;
-  const simulated = item.run?.browser === 'simulated' ? ` ${tag('simulated browser', 'simulated')}` : '';
-  if (role === 'deliberately-broken-copy') return tag('deliberately broken copy', 'broken') + simulated;
+  if (role === 'deliberately-broken-copy') return tag('deliberately broken copy', 'broken');
   const at = revision === null ? 'no revision' : `${revision} ${short(request.change[revision].revision)}`;
-  if (role === 'base') return `<span class="tag base">before · base <span class="mono">${esc(short(request.change.base.revision))}</span></span>${simulated}`;
-  if (role === 'proposed') return `<span class="tag proposed">after · proposed <span class="mono">${esc(short(request.change.proposed.revision))}</span></span>${simulated}`;
-  return `${tag(`${ROLE_WORDS[role]} · ${at}`, 'other')}${simulated}`;
+  if (role === 'base') return `<span class="tag base">before · base <span class="mono">${esc(short(request.change.base.revision))}</span></span>`;
+  if (role === 'proposed') return `<span class="tag proposed">after · proposed <span class="mono">${esc(short(request.change.proposed.revision))}</span></span>`;
+  return tag(`${ROLE_WORDS[role]} · ${at}`, 'other');
 }
 
 function sessionNote(scenario: AttestScenario): string {
@@ -236,7 +236,7 @@ function panel(request: ShowcaseRequest, side: ResolvedSide, body: string): stri
   const broken = side.item.entry.role === 'deliberately-broken-copy';
   const what = broken && side.item.entry.note ? `<div class="note" style="padding-top:8px;color:#ffd2cc">${esc(side.item.entry.note)}</div>` : '';
   return (
-    `<section class="panel${broken ? ' broken' : ''}"><div class="bar">${roleTag(request, side.item)}<span class="scenario">${q(side.scenario.name)}</span>${scenarioOutcome(side.scenario)}<span class="run">${esc(runLine(side.item.run))}</span></div>` +
+    `<section class="panel${broken ? ' broken' : ''}"><div class="bar">${roleTag(request, side.item)}<span class="scenario">${q(side.scenario.name)}</span>${scenarioOutcome(side.scenario)}<span class="run">${runLine(side.item.run)}</span></div>` +
     `${what}${body}${side.side.note ? `<div class="note">${esc(side.side.note)}</div>` : ''}${origin(side)}</section>`
   );
 }
@@ -253,7 +253,7 @@ function counterpart(request: ShowcaseRequest, which: 'base' | 'proposed', side:
 function changeScene(request: ShowcaseRequest, resolution: Resolution): string {
   const { change } = request;
   const row = (item: ResolvedItem): string =>
-    `<div class="row">${roleTag(request, item)}<span>Attest ${esc((item.run as AttestRun).engine.version)} ${esc(runLine(item.run as AttestRun))}${item.entry.note ? ` — ${esc(item.entry.note)}` : ''}</span></div>`;
+    `<div class="row">${roleTag(request, item)}<span>Attest ${esc((item.run as AttestRun).engine.version)} ${runLine(item.run as AttestRun)}${item.entry.note ? ` — ${esc(item.entry.note)}` : ''}</span></div>`;
   const from = [...resolution.items.values()].filter((item) => !resolution.setAside.includes(item)).map(row);
   const setAside = resolution.setAside.length ? `<span class="title">SET ASIDE</span>${resolution.setAside.map(row).join('')}` : '';
   const absent = request.absent.length ? `<span class="title">LOOKED FOR AND NOT FOUND</span>${request.absent.map((a) => `<div class="row">${tag('absent')}<span>${esc(a.note)}</span></div>`).join('')}` : '';
@@ -410,7 +410,7 @@ function resultsTable(request: ShowcaseRequest, scene: ResultsScene): { head: st
   const columns = scene.runs.map((item) => ({ item, run: item.run as AttestRun }));
   const names: string[] = [];
   for (const { run } of columns) for (const s of [...run.scenarios.map((x) => x.name), ...(run.notRun ?? []).map((x) => x.name)]) if (!names.includes(s)) names.push(s);
-  const head = `<tr><th>Scenario</th>${columns.map(({ item, run }) => `<th>${roleTag(request, item)}<br><span class="mono">${esc(run.id)}</span> · ${esc(runLine(run))}</th>`).join('')}</tr>`;
+  const head = `<tr><th>Scenario</th>${columns.map(({ item, run }) => `<th>${roleTag(request, item)}<br><span class="mono">${esc(run.id)}</span> · ${runLine(run)}</th>`).join('')}</tr>`;
   const rows = names.map((name) => {
     const cells = columns.map(({ run }) => {
       const ran = run.scenarios.filter((x) => x.name === name);
@@ -432,7 +432,7 @@ function resultsTable(request: ShowcaseRequest, scene: ResultsScene): { head: st
   return { head, rows };
 }
 
-/** The lines under a results table: its repeats, and the runs it sets aside. */
+/** The lines under a results table, as HTML: its repeats, and the runs it sets aside. */
 function resultsNotes(scene: ResultsScene): string[] {
   const notes: string[] = [];
   for (const revision of [...new Set(scene.repeats.map((r) => r.entry.revision))]) {
@@ -443,16 +443,16 @@ function resultsNotes(scene: ResultsScene): string[] {
   }
   for (const item of scene.excluded) {
     const run = item.run as AttestRun;
-    notes.push(`Set aside: run ${run.id}, the ${ROLE_WORDS[item.entry.role]}${item.entry.revision ? ` at the ${item.entry.revision} revision` : ''}, ${runLine(run)}.${item.entry.note ? ` ${item.entry.note}` : ''}`);
+    notes.push(`Set aside: run ${esc(run.id)}, the ${ROLE_WORDS[item.entry.role]}${item.entry.revision ? ` at the ${item.entry.revision} revision` : ''}, ${runLine(run)}.${item.entry.note ? ` ${esc(item.entry.note)}` : ''}`);
   }
   return notes;
 }
 
-/** A page of a results table: its head and `rows`, then `notes`. `part` names the page of a table that spans more than one, and such a page holding only notes has no table. */
+/** A page of a results table: its head and `rows`, then `notes`, each as HTML. `part` names the page of a table that spans more than one, and such a page holding only notes has no table. */
 function resultsPage(request: ShowcaseRequest, scene: ResultsScene, head: string, rows: string[], notes: string[], part: string): string {
   const cols = `<colgroup><col style="width:34%">${scene.runs.map(() => '<col>').join('')}</colgroup>`;
   const table = rows.length || !part ? `<table>${cols}<thead>${head}</thead><tbody>${rows.join('')}</tbody></table>` : '';
-  const lines = notes.length ? `<div class="notes">${notes.map((t) => `<div>${esc(t)}</div>`).join('')}</div>` : '';
+  const lines = notes.length ? `<div class="notes">${notes.map((t) => `<div>${t}</div>`).join('')}</div>` : '';
   return page(`The whole run, so the highlights keep their meaning${part}`, revisionsHeader(request), table + lines);
 }
 

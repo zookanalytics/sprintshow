@@ -12,7 +12,9 @@
 // holding whole rows, and a scene or card that holds more than its still shows, an evidence
 // panel's content included, is refused rather than saved cut off. A run that holds one scenario name more than once shows each
 // instance in its results cell and in the account, by its instance id. A compare matches each
-// check by its place in the named steps, so a sentence recorded twice keeps both outcomes.
+// check by its place in the named steps, so a sentence recorded twice keeps both outcomes. A
+// run whose browser Attest simulated is tagged so wherever its result shows, a results table's
+// repeats and set-aside runs included, and is never summed up with a real run.
 //
 // The tests that draw need a headless Chromium and skip without one (see browser-fixture.ts).
 // The video goes through a stand-in ffmpeg, except where the narration is checked: there the
@@ -90,6 +92,16 @@ function twiceRun(): string {
   failed.scenarioInstanceId = `${failed.scenarioInstanceId}-again`;
   report.scenarios.push(failed);
   report.finalizeStatus = 'failed';
+  writeFileSync(path.join(dir, 'run-report.json'), JSON.stringify(report));
+  return dir;
+}
+
+/** A copy of the one-scenario repeat whose browser Attest simulated, so that it differs from the committed run in its browser alone. */
+function simulatedRepeat(): string {
+  const dir = path.join(scratch.dir, 'simulated-repeat');
+  cpSync(path.join(FIXTURES, 'runs', 'proposed-one-scenario'), dir, { recursive: true });
+  const report = JSON.parse(readFileSync(path.join(dir, 'run-report.json'), 'utf8'));
+  report.browser.mode = 'simulated';
   writeFileSync(path.join(dir, 'run-report.json'), JSON.stringify(report));
   return dir;
 }
@@ -227,6 +239,26 @@ describe('sprintshow showcase --stills', { skip }, () => {
       ['Clearing removes only the done tasks', 'features-clear-done-clearing-removes-only-the-done-tasks-i1-d59ba8dc', 'passed'],
       ['The board offers Clear done', `${id}-again`, 'failed'],
     ]);
+  });
+
+  test('a results table tags each repeat and set-aside run whose browser Attest simulated, and sums up no simulated run with a real one', async () => {
+    const request = requestFile('simulated-results', (r) => {
+      r.evidence['simulated-again'] = { ...r.evidence['proposed-again'], run: simulatedRepeat() };
+      r.story = [{ caption: 'Every run, the simulated ones as such.', results: { runs: ['base-run', 'proposed-run'], repeats: ['proposed-again', 'simulated-again'], excluded: ['dry-run'] } }];
+    });
+    const resolution = lintRequest(request);
+    assert.deepEqual(resolution.findings.filter((f) => f.severity === 'error'), []);
+    const page = await (browser as NonNullable<typeof browser>).newPage({ viewport: VIEWPORT });
+    try {
+      const [html] = await sceneDocuments(page, resolution, resolution.scenes[0] as ResolvedScene);
+      await page.setContent(html);
+      assert.deepEqual(await page.locator('.notes > div').allInnerTexts(), [
+        'Repeated at the proposed revision: 2 more runs, run passed · 1 of 1 scenario passed; run passed · 1 of 1 scenario passed SIMULATED BROWSER.',
+        "Set aside: run run_my6u20am-02185af9b8af1297, the superseded attempt at the proposed revision, run failed · 0 of 2 scenarios passed SIMULATED BROWSER. A dry run, whose web outcomes Attest's stub decided, so it shows nothing of the app.",
+      ]);
+    } finally {
+      await page.close();
+    }
   });
 
   test('a compare matches each check by its place, so a sentence a step recorded twice keeps both outcomes', async () => {
