@@ -7,7 +7,8 @@
 // step of its scenario, and the account lists the same steps. A request lint finds an error in stops
 // the showcase before it draws anything. Without --stills the stills go to the encoder, and
 // a directory holds one showcase's outputs: what an earlier showcase wrote and this one does
-// not is removed. A results table too long for one still continues on the next, each page
+// not is removed, and a showcase that fails while it draws leaves none of an earlier one's
+// outputs. A results table too long for one still continues on the next, each page
 // holding whole rows, and a scene or card that holds more than its still shows, an evidence
 // panel's content included, is refused rather than saved cut off. A run that holds one scenario name more than once shows each
 // instance in its results cell and in the account, by its instance id. A compare matches each
@@ -357,6 +358,22 @@ describe('sprintshow showcase', { skip }, () => {
     assert.equal(stills.code, 0, stills.stdout + stills.stderr);
     assert.equal(existsSync(path.join(out, 'showcase.mp4')), false, 'a video of the earlier request is removed');
     assert.deepEqual(readdirSync(path.join(out, 'scenes')).sort(), ['00-cover.png', '01-with-this-change-the-board-can-clear-its-done.png', '02-before-the-board-offers-no-clear-done-after-it.png', '03-limits.png']);
+  });
+
+  test('a showcase that fails after it starts drawing leaves no video, account or still of an earlier one', async () => {
+    const out = path.join(scratch.dir, 'failed-rerun');
+    const env = { ...quiet, FFMPEG_BIN: stubFfmpeg(scratch.dir) };
+    const first = await runCli(['showcase', path.relative(REPO, SAMPLE), '-o', out], { env });
+    assert.equal(first.code, 0, first.stdout + first.stderr);
+    assert.ok(existsSync(path.join(out, 'showcase.mp4')));
+
+    const overfull = requestFile('overfull-rerun', (r) => (r.change.summary = Array.from({ length: 40 }, (_, i) => `Line ${i + 1} of a summary too long for the scene.`)));
+    const rerun = await runCli(['showcase', overfull, '-o', out], { env });
+    assert.equal(rerun.code, 1, rerun.stdout + rerun.stderr);
+    assert.match(rerun.stderr, /showcase: scene 1 holds more than its still shows/);
+    assert.equal(existsSync(path.join(out, 'showcase.mp4')), false, "the earlier request's video is removed");
+    assert.equal(existsSync(path.join(out, 'account.json')), false, "the earlier request's account is removed");
+    assert.deepEqual(readdirSync(path.join(out, 'scenes')), ['00-cover.png']);
   });
 
   test('voices each frame\'s narration: the title, each scene\'s narration or caption, and the closing card', { skip: needsFfmpeg }, async () => {

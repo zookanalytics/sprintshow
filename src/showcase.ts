@@ -608,12 +608,12 @@ function sceneEntry(request: ShowcaseRequest, scene: ResolvedScene) {
   }
 }
 
-/** Remove what an earlier showcase left in `outDir` that this one will not write, so the directory holds one showcase's outputs. */
-function clearOutputs(outDir: string, stills: boolean): void {
+/** Remove the stills, the account and the video an earlier showcase left in `outDir`, before this showcase writes any of its own, so that the directory never holds an earlier showcase's outputs beside this one's, even when this one fails. */
+function clearOutputs(outDir: string): void {
   const scenes = path.join(outDir, SCENES_DIR);
   if (existsSync(scenes)) for (const name of readdirSync(scenes)) if (/^\d+-[a-z0-9-]*\.png$/.test(name)) rmSync(path.join(scenes, name));
   rmSync(path.join(outDir, ACCOUNT), { force: true });
-  if (stills) rmSync(path.join(outDir, VIDEO), { force: true });
+  rmSync(path.join(outDir, VIDEO), { force: true });
 }
 
 /** Runs in the page: whether everything it holds lies inside the still, in a scene's area above the caption bar or on a card. It measures main alone, so no box inside main but a picture's crop hides what overflows it. */
@@ -649,7 +649,7 @@ export async function makeShowcase(opts: ShowcaseOptions): Promise<ShowcaseResul
   const scenes = resolution.scenes as ResolvedScene[];
   const outDir = path.resolve(opts.outDir);
   mkdirSync(path.join(outDir, SCENES_DIR), { recursive: true });
-  clearOutputs(outDir, Boolean(opts.stills));
+  clearOutputs(outDir);
 
   const closing = request.limits.length > 0 || request.absent.length > 0;
   const total = scenes.length + 1 + (closing ? 1 : 0);
