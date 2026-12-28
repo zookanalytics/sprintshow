@@ -80,7 +80,9 @@ One script drives each capture:
 - **screenshots** (`run --screenshots <dir>`) — a PNG of the state each step leaves, beside
   either video, or alone with `--no-video`. Each shows the app alone, with no caption, card
   or pointer, and taking them leaves no trace in a walkthrough's video (see
-  [Screenshots of each step](#screenshots-of-each-step)).
+  [Screenshots of each step](#screenshots-of-each-step)). Beside them goes a record of how
+  each step came out and of the commit the run started its app at (see
+  [The record of each step](#the-record-of-each-step)).
 - **screenshot** (`sprintshow screenshot`) — the steps run and each proof is checked as in
   proof mode, and the state the last step leaves is saved as one PNG. It draws no caption
   and needs neither ffmpeg nor a narration key.
@@ -212,11 +214,125 @@ its video, so the video shows no trace of it, except in these cases:
 A step whose proof fails still gets its PNG, which shows what failed. A run that saves no
 output keeps none of them, and removes the directory if it made it for them.
 
-Terminal screenshots also produce a [text record](#the-text-a-terminal-capture-shows)
-beside the directory.
+Beside the directory, a run writes the [record of each step](#the-record-of-each-step), and
+a terminal script's run also writes a [text record](#the-text-a-terminal-capture-shows).
 
 sprintshow compares no screenshot with another: keeping reference images and comparing a
 run's screenshots with them is the consumer's work.
+
+### The record of each step
+
+A run with `--screenshots <dir>` also writes `<dir>.steps.json` beside the directory, such
+as `shots.steps.json` beside `shots/`. It says what each PNG shows: its step, how the step
+came out, and what each of the step's checks found. It names the script that ran and what
+made the PNGs, and says how the run reached its app or shell, with the commit when the run
+started the app itself. A reader can pair the captures of two revisions, and their
+outcomes, from the records alone, without running the app again.
+
+This is the record of `demos/sample.md` run from a clean checkout, cut to its first step:
+
+```json
+{
+  "capture": 1,
+  "title": "Sprint board — add and complete tasks",
+  "script": {
+    "file": "sample.md",
+    "sha256": "3523aa948b4b99e4fab0ec6233fdc00686602df99f30397ca2d1412794ed3151"
+  },
+  "surface": "page",
+  "maker": {
+    "name": "@zookanalytics/sprintshow",
+    "version": "0.3.0",
+    "browser": { "name": "chromium", "version": "153.0.8010.12" },
+    "platform": "darwin",
+    "arch": "arm64"
+  },
+  "reach": {
+    "how": "started",
+    "by": "serve-dir",
+    "checkout": {
+      "commit": "2799cf37837f4ca84904ec3c0b4313590a88baab",
+      "changed": false,
+      "untracked": 0,
+      "dir": "examples/sample-app",
+      "servedUntracked": false
+    }
+  },
+  "steps": [
+    {
+      "step": 1,
+      "caption": "The board boots empty",
+      "file": "shots/01-the-board-boots-empty.png",
+      "outcome": "passed",
+      "reason": "",
+      "checks": [
+        { "check": "prove", "prose": "the empty-state hint is showing", "assertion": "visible #empty-hint", "outcome": "passed" },
+        { "check": "fail-if", "prose": "a task somehow already exists", "assertion": "count .task >= 1", "outcome": "passed" }
+      ]
+    }
+  ],
+  "text": null
+}
+```
+
+- `capture` is the record's format. A format that changes what a field means takes
+  another number.
+- `script` names the script's file and the SHA-256 of the bytes the run read, so the
+  records of two runs of one script carry the same digest. It is null for a demo a library
+  caller passes already parsed.
+- `surface` is `page`, `terminal` or `ios`.
+- `maker` names the sprintshow and the Chromium build that made the PNGs, and the host's
+  platform and processor architecture as Node names them. Its `browser` is null for an iOS
+  app, whose screenshots are the device's own.
+- `reach` says how the run reached the app or shell its script drives, by `how`:
+  - `started`: the run started it, `by` a `--serve` command (`serve`), the built-in server
+    over `--serve-dir`'s directory (`serve-dir`), or a terminal script's shell (`shell`).
+    Its `checkout` is the git checkout of the directory it started in, read before
+    anything started there. `commit` is the commit HEAD named. `changed` says whether a
+    tracked file differed from it, staged or not. `untracked` counts the paths git lists
+    as untracked and not ignored, a directory of them once. `dir` is the directory from
+    the checkout's root. For `--serve-dir`, `servedUntracked` says whether the served
+    directory held a file git does not track, an ignored one included, such as a build's
+    output. A directory that gives no commit has a null `checkout`, and `noCheckout` says
+    why: `not-a-checkout`, `no-git`, `no-commit`, or `unreadable` for a checkout git
+    refuses to read.
+  - `named`: `--base-url` named the app. `address` is the URL's origin, with no path,
+    query, user or password, or an iOS app's simulator URL.
+  - `found`: an app answered at `address` that the run cannot tie to anything it started.
+    `why` is `already-answering` when something answered on `--serve`'s port before the
+    run started its command, which then never runs. It is `other-listener` when the
+    command does not listen on the port, or another process listens there too, and
+    `listener-unknown` when the host cannot say which process listens there.
+- `steps` holds each step in order. `file` is relative to the record's directory.
+  `outcome` is `passed`, `failed`, or `manual` for a step with no machine assertion, which
+  nothing checked. `reason` is why the step failed, as the run's log gives it. `checks`
+  holds the step's `_Prove:_` and `_Fail if:_` lines, in that order: each line's words,
+  its assertion or null for a line in words alone, and its `outcome`. That is `passed`,
+  `failed`, `error` for a check that could not be checked, `not-reached` for a
+  `_Fail if:_` left unchecked because the `_Prove:_` had already failed the step, or
+  `manual`.
+- `text` names the [text record](#the-text-a-terminal-capture-shows) beside it for a
+  terminal script, and is null for any other.
+
+A record ties a capture to a commit only when the run started the app or shell itself, and
+then it says only what git and the host can tell:
+
+- An app at `--base-url`, or one already answering on `--serve`'s port, is named or found,
+  with no commit.
+- A `--serve` command counts as started only when its process group alone listens on its
+  port. A command whose server runs outside that group, such as in a container, or that
+  moves to another port when its own is taken, as Vite does, gives `found`. On macOS, a
+  process another user runs on the same port goes unseen.
+- `changed` and `untracked` describe the whole checkout as it was before the app or shell
+  started. A file git ignores counts for neither, so a stale build or a changed dependency in
+  `node_modules` can change what an app serves with no trace in the record. Only
+  `servedUntracked` shows such a file, and only in the directory `--serve-dir` serves.
+- An iOS app's start command and a terminal script's shell are tied to the checkout of the
+  directory they start in, whatever the command builds or the script's commands run.
+
+If the record cannot be written, or an earlier one cannot be removed, the run fails with
+exit code 1 and saves nothing. A run without `--screenshots`, and `sprintshow screenshot`,
+write no record.
 
 ### An app behind Vercel's sign-in
 
@@ -575,8 +691,9 @@ the video opens on the cover.
 
 ## Exit codes
 
-The exit code of `run` and `screenshot` says what was saved. Outputs include the MP4,
-PNGs and, for terminal scripts, their text records.
+The exit code of `run` and `screenshot` says what was saved. Outputs include the MP4, the
+PNGs and the record of each step beside them, and, for terminal scripts, their text
+records.
 
 - **0**: the outputs are saved and every step's proof held.
 - **3**: the outputs are saved, but at least one step's proof failed. They still show what
@@ -725,6 +842,14 @@ each of its servers as its `port`, as `--port` names them.
 For terminal scripts, the built-in drivers save a
 [text record](#the-text-a-terminal-capture-shows) beside each output.
 `textRecordPath(output)` returns its path; `TextRecord` describes its JSON shape.
+
+Given a screenshot directory, the drivers write the
+[record of each step](#the-record-of-each-step) beside it. `stepRecordPath(dir)` returns
+its path; `StepRecord` describes its JSON shape. A driver records how its run reached the
+app from its `reach` option, which the `reach` of the handle `ensureServer` or
+`ensureIosApp` returns gives for an app they bring up. Without one, it records a terminal
+script's shell as started in the checkout of its `cwd`, and any other app as named at its
+`baseUrl`. `runStep`'s result says how each check came out, in its `checks`.
 
 `openSurface` brings up what any script drives: the app at its start path, the engine's
 terminal and its shell, or an iOS app, connected through Appium and shown in the page.
