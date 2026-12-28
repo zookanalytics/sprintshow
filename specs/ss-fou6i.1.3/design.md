@@ -140,12 +140,15 @@ the script and where to save. `run`, `screenshot` and `lint` take `--config <pat
 file holds stay relative to the file's directory, and the paths a caller passes, such as
 the script's and the outputs', stay relative to the directory it runs in. The log names the
 source. The closing lines and the exit codes 0, 3 and 1 are today's, and a run that saved
-its outputs but could not end a process it started exits 4. A run reads the file only when
-its script names a source and no option names its app, so a script that names none runs as
-it does today, whatever the file holds. The options that name an app are `--base-url`,
-`--serve` and `--serve-dir`, and for a terminal script `--cwd`, where its shell starts.
-When one of them replaces the source a script names, the log says so, naming the source and
-the option, as in
+its outputs but could not end a process it started exits 4. The showcase design gives
+`run`'s exits as today's 1 and 3 (specs/ss-tyfkj/design.md, The engine's operations), so a
+capture a showcase reads can also come from a run that exited 4, which keeps every output,
+the record of each step that design adds beside `--screenshots` among them. A run reads the
+file only when its script names a source and no option names its app, so a script that
+names none runs as it does today, whatever the file holds. The options that name an app
+are `--base-url`, `--serve` and `--serve-dir`, and for a terminal script `--cwd`, where its
+shell starts. When one of them replaces the source a script names, the log says so, naming
+the source and the option, as in
 `source: web is not used: --base-url names the app, and the file is not read`. When
 `--port` or `--cwd` takes the place of one of a source's keys, the log names the option
 beside the source. So a reader of the log knows when a capture did not go as the script's
@@ -155,9 +158,11 @@ beside the source. So a reader of the log knows when a capture did not go as the
 
 The outputs, at the paths the caller named, as today. A capture of a terminal script also
 writes, beside each output, the text it shows and the command its shell ran under, which
-ss-fou6i.1.1 builds (pull request 47). That record's `shell` field is the command line
-the shell was started with, so under a source that names a `shell-wrapper`, it shows the
-wrapper and the line sprintshow appends to it.
+ss-fou6i.1.1 built on main (pull request 47). That record's `shell` field holds the
+program and arguments the shell was started with, without its environment, as main's
+README says. Under a source that names a `shell-wrapper`, it holds the `sh -c` line that
+runs the wrapper and then bash's own command, and leaves out the settings sprintshow gives
+the shell through `env`, which are its environment (A terminal demo's shell, below).
 
 ### When something is missing or fails
 
@@ -577,9 +582,12 @@ sh -c '<shell-wrapper> "$@"' sprintshow env <settings> bash --noprofile --norc
 `"$@"` is the shell's command line from `env` on, each argument as it is given. Without
 that name, `sh` would take `env` as `$0`, and the command would get a setting where its
 command line starts. So the settings reach bash whatever environment the command gives it,
-`env -i` included, and the record ss-fou6i.1.1 writes shows the command and the line
-appended to it. A terminal source that names no `shell-wrapper` starts bash as a terminal
-script does today.
+`env -i` included. The record ss-fou6i.1.1 writes holds the shell's command without its
+environment, so it leaves out `env` and the settings, which are the shell's environment
+passed as arguments, and its `shell` field is
+`["sh", "-c", "<shell-wrapper> \"$@\"", "sprintshow", "bash", "--noprofile", "--norc"]`.
+A terminal source that names no `shell-wrapper` starts bash as a terminal script does
+today, and its record is today's, `["bash", "--noprofile", "--norc"]`.
 
 `examples/sample-cli` gets such a command, which the sample's source names: it starts the
 shell in the sample's directory with an environment of its own, so a demo of the sample
@@ -704,9 +712,9 @@ too. Each adds to the README what it builds, from the section above.
    source's `serve` and a `base-url-command` end through the stop piece 1 builds, a
    `base-url-command`'s group at the run's end, or once the command fails or runs past its
    time. A terminal source's `shell-wrapper` starts the shell as "A terminal demo's shell"
-   says. Each case in "When something is missing or fails" gets the message it lists. When
-   ss-fou6i.1.1 has landed on main, this piece merges main in first, so that its record's
-   `shell` field shows the wrapper.
+   says. Each case in "When something is missing or fails" gets the message it lists. This
+   piece first merges main in, which carries ss-fou6i.1.1 (pull request 47), so that the
+   terminal record's `shell` field shows the wrapper as "What comes back" says.
 4. **The samples and the closure checks.** sprintshow's own repository keeps a
    `sprintshow.toml` that names its samples as sources, `sample-app`, `sample-cli` and
    `sample-ios`, and each script in `demos/` names its source, so
@@ -714,14 +722,15 @@ too. Each adds to the README what it builds, from the section above.
    the samples, so they need nothing it does not ship. `examples/sample-cli` gets its
    `shell-wrapper` command. The quick start and "Run a demo" show the short runs. The
    other tests below land, and the Debt entry for the file in docs/architecture.md goes.
-   When `sprintshow samples` (ss-brdq6, pull request 42) has landed, it copies the file
-   with the samples it copies into a user's directory, and refuses a directory that
-   already keeps one, as it refuses one that holds `demos/` or `examples/`, so the quick
-   start's short runs work there too.
+   `sprintshow samples` (ss-brdq6, pull request 42), which piece 3's merge brings from
+   main, copies the file with the samples it copies into a user's directory, and refuses
+   a directory that already keeps one, as it refuses one that holds `demos/` or
+   `examples/`, so the quick start's short runs work there too.
 
-Two pull requests into main edit the rows of docs/architecture.md that this design edits:
-ss-fou6i.1.1 (pull request 47) and ss-brdq6 (pull request 42). The piece that merges main
-in after either lands resolves each row to say what both changes say.
+Pull requests on main edit rows of docs/architecture.md that this design edits, in the
+Context table, the Domains table, the product verticals and Debt: ss-fou6i.1.1 (pull
+request 47), ss-brdq6 (pull request 42) and the showcase design, ss-tyfkj (pull request
+54). Piece 3, which merges main in, resolves each such row to say what both sides say.
 
 ### Tests that hold the build to the closure checks
 
@@ -746,8 +755,8 @@ in after either lands resolves each row to say what both changes say.
   environment and the working directory, runs as every kind of capture with only the
   script and where to save. Its screen shows the directory and a variable the
   `shell-wrapper` command gave, and not the test's own directory or a variable the test
-  set in sprintshow's environment, and its terminal record's `shell` field shows the
-  wrapper.
+  set in sprintshow's environment. Its terminal record's `shell` field shows the wrapper
+  and none of the settings sprintshow gives the shell.
 - **A source starts its own app.** With a server already answering on a page source's
   `port`, a run of a script that names the source refuses before its command runs: a
   `serve` command that writes a file when it starts has written none.
