@@ -266,8 +266,8 @@ This is the record of `demos/sample.md` run from a clean checkout, cut to its fi
       "outcome": "passed",
       "reason": "",
       "checks": [
-        { "check": "prove", "prose": "the empty-state hint is showing", "assertion": "visible #empty-hint", "outcome": "passed" },
-        { "check": "fail-if", "prose": "a task somehow already exists", "assertion": "count .task >= 1", "outcome": "passed" }
+        { "check": "prove", "sentence": "the empty-state hint is showing — `visible #empty-hint`", "assertion": "visible #empty-hint", "outcome": "passed" },
+        { "check": "fail-if", "sentence": "a task somehow already exists — `count .task >= 1`", "assertion": "count .task >= 1", "outcome": "passed" }
       ]
     }
   ],
@@ -306,12 +306,13 @@ This is the record of `demos/sample.md` run from a clean checkout, cut to its fi
 - `steps` holds each step in order. `file` is relative to the record's directory.
   `outcome` is `passed`, `failed`, or `manual` for a step with no machine assertion, which
   nothing checked. `reason` is why the step failed, as the run's log gives it. `checks`
-  holds the step's `_Prove:_` and `_Fail if:_` lines, in that order: each line's words,
-  its assertion or null for a line in words alone, and its `outcome`. That is `passed`,
-  `failed`, `error` for a check that could not be checked, `not-reached` for a
-  `_Fail if:_` left unchecked because the `_Prove:_` had already failed the step, or
-  `manual`. A line's words leave out each code span the line holds, its assertion's and
-  any other, and its bold markers.
+  holds the step's `_Prove:_` and `_Fail if:_` lines, in that order, each with its
+  `sentence`, `assertion` and `outcome`. The sentence is the line as the script writes it
+  after `_Prove:_` or `_Fail if:_`, code spans and bold markers included. The assertion is
+  the line's machine check as the script writes it, or null for a line in words alone. The
+  outcome is `passed`, `failed`, `error` for a check that could not be checked,
+  `not-reached` for a `_Fail if:_` left unchecked because the `_Prove:_` had already failed
+  the step, or `manual`.
 - `text` names the [text record](#the-text-a-terminal-capture-shows) beside it for a
   terminal script, and is null for any other.
 

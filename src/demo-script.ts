@@ -216,6 +216,8 @@ export interface Contract {
    * "carries something that LOOKS like a check but did not parse".
    */
   codes: string[];
+  /** The line as the script writes it, after its `_Prove:_` or `_Fail if:_`. */
+  raw: string;
 }
 
 export interface DemoStep {
@@ -541,7 +543,7 @@ function parseContract(body: string, surface: SurfaceKind): Contract {
       break;
     }
   }
-  return { prose: proseOf(body), assertion, codes };
+  return { prose: proseOf(body), assertion, codes, raw: body };
 }
 
 const H1 = /^#\s+(?:Demo:\s*)?(.+)$/i;

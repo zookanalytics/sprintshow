@@ -17,8 +17,8 @@
 // at its origin. A terminal script's run records the checkout its shell started in as it
 // was before the script's commands ran, and its text record's name. Each outcome a step and
 // a check can have is recorded, and a step with no machine check is not passed. A check's
-// words leave out each code span and bold marker its line holds. The record holds no
-// absolute path, no command line, and no user, password or query of a URL.
+// sentence is its line as the script writes it, code spans and bold markers included. The
+// record holds no absolute path, no command line, and no user, password or query of a URL.
 //
 // The tests need a headless Chromium and skip without one (see browser-fixture.ts).
 
@@ -85,13 +85,13 @@ const BOARD = `# Demo: The board
    _Prove:_ the board shows — \`visible #app\`
 
 2. **The board reads two**
-   _Fail if:_ it still reads one — \`text #app ~ "one"\`
+   _Fail if:_ \`#app\` still reads **one** — \`text #app ~ "one"\`
 `;
 
-test("a check's words leave out each code span the line holds, its assertion's and any other, and its bold markers", () => {
+test("a check's sentence is its line as the script writes it, code spans and bold markers included, beside its assertion", () => {
   const [step] = parseDemoScript('# Demo: X\n\n**Terminal:** 60x10\n\n## Steps\n\n1. **Tests pass**\n   `run npm test`\n   _Prove:_ `npm test` reports **no** failures — `screen ~ "passing"`\n').steps;
   const proof: StepProof = { proved: true, manual: false, reason: '', checks: [{ check: 'prove', outcome: 'passed' }] };
-  assert.deepEqual(stepEntry('shots', step, path.join('shots', '01-tests-pass.png'), proof).checks, [{ check: 'prove', prose: 'reports no failures', assertion: 'screen ~ "passing"', outcome: 'passed' }]);
+  assert.deepEqual(stepEntry('shots', step, path.join('shots', '01-tests-pass.png'), proof).checks, [{ check: 'prove', sentence: '`npm test` reports **no** failures — `screen ~ "passing"`', assertion: 'screen ~ "passing"', outcome: 'passed' }]);
 });
 
 describe('the claim of a screenshot directory and its record', { skip }, () => {
@@ -174,7 +174,7 @@ describe('the record `sprintshow run` writes beside its screenshots', { concurre
       const [first, second] = [recordOf(path.join(dir, 'shots-1')), recordOf(path.join(dir, 'shots-2'))];
       const browserBuild = first.maker.browser?.version ?? '';
       assert.match(browserBuild, /^\d+\.\d+\.\d+\.\d+$/, 'the browser is named by its build');
-      const check = (check: 'prove' | 'fail-if', prose: string, assertion: string, outcome: string): object => ({ check, prose, assertion, outcome });
+      const check = (check: 'prove' | 'fail-if', sentence: string, assertion: string, outcome: string): object => ({ check, sentence, assertion, outcome });
       const expected = (shots: string, commit: string, readsOne: boolean): StepRecord => ({
         capture: 1,
         title: 'The board',
@@ -183,14 +183,14 @@ describe('the record `sprintshow run` writes beside its screenshots', { concurre
         maker: { name: PACKAGE.name, version: PACKAGE.version, browser: { name: 'chromium', version: browserBuild }, platform: process.platform, arch: process.arch },
         reach: { how: 'started', by: 'serve', checkout: { commit, changed: false, untracked: 0, dir: '' } },
         steps: [
-          { step: 1, caption: 'The board shows', file: path.join(shots, '01-the-board-shows.png'), outcome: 'passed', reason: '', checks: [check('prove', 'the board shows', 'visible #app', 'passed')] },
+          { step: 1, caption: 'The board shows', file: path.join(shots, '01-the-board-shows.png'), outcome: 'passed', reason: '', checks: [check('prove', 'the board shows — `visible #app`', 'visible #app', 'passed')] },
           {
             step: 2,
             caption: 'The board reads two',
             file: path.join(shots, '02-the-board-reads-two.png'),
             outcome: readsOne ? 'failed' : 'passed',
             reason: readsOne ? '_Fail if:_ condition matched: `text #app ~ "one"`' : '',
-            checks: [check('fail-if', 'it still reads one', 'text #app ~ "one"', readsOne ? 'failed' : 'passed')],
+            checks: [check('fail-if', '`#app` still reads **one** — `text #app ~ "one"`', 'text #app ~ "one"', readsOne ? 'failed' : 'passed')],
           },
         ],
         text: null,
@@ -324,7 +324,7 @@ describe('the record `sprintshow run` writes beside its screenshots', { concurre
           { outcome: 'failed', checks: ['fail-if failed'] },
         ],
       );
-      assert.equal(record.steps[2].checks[0].prose, 'the board reads well');
+      assert.equal(record.steps[2].checks[0].sentence, 'the board reads well');
       assert.equal(record.steps[4].reason, '_Prove:_ did not hold: `visible #error`');
       assert.match(record.steps[5].reason, /^_Prove:_ could not be checked: `eval document\.querySelector\('#missing'\)\.dataset\.state === 'good'` \(page\.evaluate: TypeError: .+\)$/);
     } finally {

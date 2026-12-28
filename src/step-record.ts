@@ -41,8 +41,8 @@ export interface StepEntry {
   outcome: StepOutcome;
   /** Why the step failed, as the run's log gives it, or '' for one that did not. */
   reason: string;
-  /** The step's `_Prove:_` and `_Fail if:_` lines, in that order, for each it has: its words, less each code span and bold marker the line holds, its assertion as the script writes it, or null for a line that has none, and how it came out. */
-  checks: { check: 'prove' | 'fail-if'; prose: string; assertion: string | null; outcome: CheckOutcome }[];
+  /** The step's `_Prove:_` and `_Fail if:_` lines, in that order, for each it has: its sentence, the line as the script writes it after its `_Prove:_` or `_Fail if:_`, code spans and bold markers included, its assertion as the script writes it, or null for a line that has none, and how it came out. */
+  checks: { check: 'prove' | 'fail-if'; sentence: string; assertion: string | null; outcome: CheckOutcome }[];
 }
 
 /** What made a capture's PNGs. */
@@ -90,8 +90,7 @@ export function stepEntry(dir: string, step: DemoStep, file: string, proof: Step
     reason: proof.reason,
     checks: proof.checks.map(({ check, outcome }) => {
       const line = check === 'prove' ? step.prove : step.failIf;
-      // The dash that set the words off from the assertion goes with the assertion.
-      return { check, prose: (line?.prose ?? '').replace(/\s*[—–]$/, ''), assertion: line?.assertion?.raw ?? null, outcome };
+      return { check, sentence: line?.raw ?? '', assertion: line?.assertion?.raw ?? null, outcome };
     }),
   };
 }
