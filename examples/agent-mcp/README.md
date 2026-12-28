@@ -41,12 +41,8 @@ In the captures directory, one PNG per step, zero-padded so they sort in order, 
 }
 ```
 
-Field by field: `file` is the screenshot; `narration` is the caption and the spoken line;
-`duration` is the base seconds the frame shows (stretched to fit narration when present);
-`observation` is an optional note (a failed proof's reason, or a manual-proof marker) that
-adds a second on screen; `proof` is `passed` | `adapted` | `failed`; `severity` is `error`
-| `warning` | `null`. `proof` and `severity` record a proof's verdict, a frame that proves
-nothing leaves both out, and `assemble` reads neither.
+The `Manifest` and `Frame` types the package exports say what each field holds and which
+of them `assemble` reads.
 
 ## Assemble
 

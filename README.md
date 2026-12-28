@@ -581,9 +581,8 @@ A showcase of a change can be made from evidence recorded before, with nothing r
 An agent writes a showcase request, which states the change, names each item of evidence
 once and arranges the scenes, and `sprintshow showcase` makes from it a narrated video, a
 still of each scene, and an account of everything shown. The evidence this version reads is
-a completed run of [Attest](https://www.npmjs.com/package/@sageox/attest), written by an
-Attest version it was checked against. `sprintshow evidence` on a run of any other version
-names the versions it reads.
+a completed run of [Attest](https://www.npmjs.com/package/@sageox/attest), written by one of
+the Attest versions `ATTEST_VERSIONS_READ` names.
 
 ```bash
 # what each run in a directory of runs recorded, in the order the runs were made
@@ -598,10 +597,8 @@ sprintshow showcase showcase.json -o review --stills
 sprintshow showcase showcase.json -o review
 ```
 
-`evidence` prints one JSON object, the only thing on its stdout. It exits 1, with the
-reason on stderr and nothing on stdout, when the location holds neither a run nor a
-directory of runs, or holds a run this version does not read. A directory's listing names
-each run in it that this version does not read, and why. A checkout's
+`sprintshow --help` says what `evidence` prints and when it exits 1, and `readEvidence`
+returns the same object. A checkout's
 [`test/fixtures/attest`](test/fixtures/attest) holds real Attest runs of the sample app's
 Clear done change, at the change and at its parent, and `showcase.json` beside them is a
 request over them.
@@ -676,48 +673,22 @@ each outcome, check and recorded value from the run.
   prints, and optionally a `picture` one of those steps recorded, a `crop` and a `callout`
   as `[left, top, width, height]` in the picture's pixels, a `zoom`, the `recorded` values
   to show, and a `note`.
-- `limits` is what the evidence cannot show, and the closing card lists it with the
-  absences. `hold` takes the cover's and the closing card's seconds.
+- `limits` is what the evidence cannot show. `hold` takes the cover's and the closing
+  card's seconds.
 
 An Attest run records no revision of the app it tested. The commit its
 `run-admission.json` holds is the checkout `attest exec` ran in, which need not be where
-the app came from. So each run's revision is the one the request states, and the account
-shows that commit as the checkout Attest ran in, compared with nothing.
+the app came from. So the request states each run's revision.
 
-### What lint checks
+### Lint the request
 
-`sprintshow lint` on a `.json` file reads it as a request. Each reference must resolve to
-a run, scenario, step, picture or recorded value the evidence holds. A picture must have
-landed in the run's directory, and not be one Attest says the run's pull did not refresh,
-which holds an earlier session's bytes. A compare's base side shows the base item, and its
-proposed side the proposed item. Neither may be a run whose browser Attest simulated, and
-the two name one scenario and the same steps, in runs that ran the same definitions of it.
-When their corpus hashes do not show that, the pair stands on identical recorded step texts
-and definition files, with a warning. A declared absence of a validation run whose location
-holds a run is an error. Lint also warns of a caption too long for one line, and of each
-failure, skip, missing picture or unrun scenario of the shown evidence that no scene shows.
+`sprintshow lint` on a `.json` file checks it as a showcase request against the evidence it
+names. `resolveRequest` holds each check it makes, and `lintRequest` returns its findings.
 
 ### What comes back
 
-`showcase` writes into the directory `-o` names a still of each scene as
-`scenes/NN-<slug>.png`, the cover first and, for a request with limits or absences, the
-closing card last, `account.json`, and `showcase.mp4` unless `--stills`. It removes what an
-earlier showcase wrote there that this one does not. It exits 0 once the showcase is saved,
-whatever outcomes it shows. It exits 1 when lint finds an error in the request, having
-drawn nothing, and when an output cannot be saved. Given the same request and evidence,
-the account is the same byte for byte, and so are the stills on one host.
-
-On screen, a scenario, step or check shows as passed, failed, skipped or no result, the
-last for an outcome the run recorded as unknown or did not record at all, such as a check
-after one that failed. A run shows its overall result and counts beside every highlight of
-it, and a run whose browser Attest simulated is labeled so.
-
-`account.json` keeps every word as the run recorded it. For each scene it lists each item
-shown: its role, revision and how that revision is known, its maker, the run's id, result
-and counts, the checkout Attest ran in, the scenario, steps and checks with their
-outcomes, the recorded values and picture shown, and its full results. It also lists every
-item with all its scenarios and the scenarios it did not run, the items set aside with the
-request's reasons, the absences, the limits, and the outcomes no scene shows.
+`sprintshow --help` names the files `showcase` writes into the directory `-o` names and the
+codes it exits with, and `makeShowcase` makes them.
 
 ## Exit codes
 
