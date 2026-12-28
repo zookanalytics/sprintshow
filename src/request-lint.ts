@@ -146,6 +146,10 @@ function resolveSide(side: Side, item: ResolvedItem & { run: AttestRun }, where:
     if (!PICTURE_EXTENSIONS.includes(path.extname(ref.path).toLowerCase())) refuse(`${quote(ref.path)} is ${ref.kind} evidence, and a scene draws a PNG picture`);
     const file = path.join(run.dir, ref.file as string);
     if (!existsSync(file)) refuse(`run ${run.id} lists picture ${quote(ref.path)} as landed, and ${file} does not exist`);
+    // Lint reads only the PNG's header, for the picture's size, and does not decode its image
+    // data. A picture cut short past its header passes, and its scene's still shows a blank
+    // box in its place, which the author sees on looking at the stills or the video before
+    // sharing them.
     const size = pngSize(file);
     if (size === null) refuse(`picture ${quote(ref.path)} of run ${run.id} is not a PNG file`);
     const { width, height } = size as { width: number; height: number };
