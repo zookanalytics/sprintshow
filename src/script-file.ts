@@ -16,5 +16,5 @@ export function loadDemo(script: string | Demo): Demo {
   const scriptPath = path.resolve(script);
   if (!existsSync(scriptPath)) throw new Error(`demo script not found: ${scriptPath}`);
   const bytes = readFileSync(scriptPath);
-  return { ...parseDemoScript(bytes.toString('utf8')), source: { path: scriptPath, sha256: createHash('sha256').update(bytes).digest('hex') } };
+  return { ...parseDemoScript(bytes.toString('utf8')), scriptFile: { path: scriptPath, sha256: createHash('sha256').update(bytes).digest('hex') } };
 }

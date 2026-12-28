@@ -112,7 +112,7 @@ export function stepRecord(demo: Demo, surface: SurfaceKind, maker: Maker, reach
   return {
     capture: 1,
     title: demo.title,
-    script: demo.source ? { file: path.basename(demo.source.path), sha256: demo.source.sha256 } : null,
+    script: demo.scriptFile ? { file: path.basename(demo.scriptFile.path), sha256: demo.scriptFile.sha256 } : null,
     surface,
     maker,
     reach,
