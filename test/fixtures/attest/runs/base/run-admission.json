@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "runId": "run_my6ty5j0-a8a37aab79f27d08",
+  "producer": {
+    "name": "@sageox/attest",
+    "version": "0.5.2"
+  },
+  "git": {
+    "branch": null,
+    "commitSha": "a6737817904f5864ba556d24d10c180fa8d4cb98",
+    "dirty": false,
+    "firstParent": [
+      "a6737817904f5864ba556d24d10c180fa8d4cb98",
+      "04d99e459ff619085bdb1814e48ec00d685cac73",
+      "94eed4b6afdaa3bbdb31f7435e33f1e880528b47",
+      "f3f30b7abf9feef8c3b13dd5e70f7446d85fee2b",
+      "b8f9a45d8140369f7c9a681cade4b3c6971ea9f0",
+      "0368d414c0948d1b10cfe63b727d8b05bd96e04a",
+      "ed33c6f119d4aeba12a6d2d7676d7e3a73e429bf",
+      "29ab03dc74b4d7842b5d87bb03bd3019ede637d3",
+      "3aedadbf1e3e27718e9ab531741f63a9888e2b98",
+      "fe72b05679c50f2c4fd3b3b5c6e78651c2d7899b",
+      "1604809c058baf9da2cd85f376892f6064c07fb2"
+    ]
+  },
+  "startedAt": "2026-12-28T05:21:48.923Z",
+  "corpusKey": "attest:zookanalytics/sprintshow:attest-showcase/acceptance/features"
+}

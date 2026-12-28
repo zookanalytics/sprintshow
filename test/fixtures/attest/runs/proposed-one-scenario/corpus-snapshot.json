@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "runId": "run_my6u1dsd-72b615ddd742fe3c",
+  "corpusHash": "sha256:e3350f802d0f799d7687bc3efa1f0ee4348e3b792e08358a83ecf10f111f1d02",
+  "compiler": {
+    "compilerVersion": "1",
+    "artifactSchemaVersion": 1,
+    "excludedTags": [],
+    "featuresDir": "features",
+    "compiledRoot": "compiled"
+  },
+  "selection": {
+    "features": [],
+    "tags": [],
+    "scenarios": [
+      "The board offers Clear done"
+    ]
+  },
+  "features": [
+    {
+      "path": "features/clear-done.feature",
+      "capability": "",
+      "title": "Clearing done tasks",
+      "description": "  The board's done tasks can be cleared in one go, once a confirmation is answered.",
+      "line": 1,
+      "titleSource": "authored",
+      "tags": [],
+      "rules": [],
+      "plan": {
+        "status": "present",
+        "path": "compiled/clear-done.plan.json"
+      },
+      "scenarios": [
+        {
+          "index": 0,
+          "name": "The board offers Clear done",
+          "line": 4,
+          "kind": "scenario",
+          "rule": null,
+          "ruleIndex": null,
+          "tags": {
+            "own": [],
+            "merged": []
+          },
+          "stepCount": 2,
+          "status": {
+            "kind": "compiled"
+          },
+          "scenarioInstanceId": "features-clear-done-the-board-offers-clear-done-i0-d59ba8dc",
+          "examples": [],
+          "rows": []
+        },
+        {
+          "index": 1,
+          "name": "Clearing removes only the done tasks",
+          "line": 8,
+          "kind": "scenario",
+          "rule": null,
+          "ruleIndex": null,
+          "tags": {
+            "own": [],
+            "merged": []
+          },
+          "stepCount": 3,
+          "status": {
+            "kind": "compiled"
+          },
+          "scenarioInstanceId": "features-clear-done-clearing-removes-only-the-done-tasks-i1-d59ba8dc",
+          "examples": [],
+          "rows": []
+        }
+      ]
+    }
+  ],
+  "diagnostics": []
+}
