@@ -8,7 +8,8 @@
 // a directory holds one showcase's outputs: what an earlier showcase wrote and this one does
 // not is removed. A results table too long for one still continues on the next, each page
 // holding whole rows, and a scene or card that holds more than its still shows is refused
-// rather than saved cut off.
+// rather than saved cut off. A run that holds one scenario name more than once shows each
+// instance in its results cell and in the account, by its instance id.
 //
 // The tests that draw need a headless Chromium and skip without one (see browser-fixture.ts).
 // The video goes through a stand-in ffmpeg, except where the narration is checked: there the
@@ -72,6 +73,19 @@ function longRun(count: number): string {
     scenario.report.scenario = `Scenario ${i + 1} of the long run`;
     return scenario;
   });
+  report.finalizeStatus = 'failed';
+  writeFileSync(path.join(dir, 'run-report.json'), JSON.stringify(report));
+  return dir;
+}
+
+/** A copy of the proposed run that also holds the base run's failed first scenario, under the same name as its own first and an instance id of its own. */
+function twiceRun(): string {
+  const dir = path.join(scratch.dir, 'twice-run');
+  cpSync(path.join(FIXTURES, 'runs', 'proposed'), dir, { recursive: true });
+  const report = JSON.parse(readFileSync(path.join(dir, 'run-report.json'), 'utf8'));
+  const failed = JSON.parse(readFileSync(path.join(FIXTURES, 'runs', 'base', 'run-report.json'), 'utf8')).scenarios[0];
+  failed.scenarioInstanceId = `${failed.scenarioInstanceId}-again`;
+  report.scenarios.push(failed);
   report.finalizeStatus = 'failed';
   writeFileSync(path.join(dir, 'run-report.json'), JSON.stringify(report));
   return dir;
@@ -183,6 +197,33 @@ describe('sprintshow showcase --stills', { skip }, () => {
     assert.ok(named.length > 1);
     assert.deepEqual(named, named.map((_, i) => `scenes/01-every-scenario-of-the-long-run${i === 0 ? '' : `-${i + 1}`}.png`));
     assert.deepEqual(res.stills.map((s) => path.relative(out, s)), ['scenes/00-cover.png', ...named, 'scenes/02-limits.png']);
+  });
+
+  test('a results table and the account show each instance a run holds of one scenario name', async () => {
+    const request = requestFile('twice-results', (r) => {
+      r.evidence = { twice: { kind: 'validation-run', tool: 'attest', run: twiceRun(), revision: 'proposed' } };
+      r.story = [{ caption: 'The run that holds one name twice.', results: { runs: ['twice'] } }];
+    });
+    const resolution = lintRequest(request);
+    const page = await (browser as NonNullable<typeof browser>).newPage({ viewport: VIEWPORT });
+    let html: string;
+    try {
+      [html] = await sceneDocuments(page, resolution, resolution.scenes[0] as ResolvedScene);
+    } finally {
+      await page.close();
+    }
+    const cell = /<tr><td>The board offers Clear done<\/td><td>(.*?)<\/td><\/tr>/.exec(html)?.[1] ?? '';
+    const id = 'features-clear-done-the-board-offers-clear-done-i0-d59ba8dc';
+    assert.match(cell, new RegExp(`^<div class="instance"><span class="quiet mono">${id}</span><span class="tag passed">passed</span></div><div class="instance"><span class="quiet mono">${id}-again</span><span class="tag failed">failed</span><span class="why-not">at “Sam is offered Clear done”: the board shows a Clear done button</span></div>$`));
+    assert.match(html, /<tr><td>Clearing removes only the done tasks<\/td><td><span class="tag passed">passed<\/span><\/td><\/tr>/);
+
+    const res = await makeShowcase({ requestPath: request, outDir: path.join(scratch.dir, 'twice-results'), stills: true, log: () => {} });
+    const account = JSON.parse(readFileSync(res.account, 'utf8'));
+    assert.deepEqual(account.evidence[0].scenarios.map((s: any) => [s.scenario, s.id, s.outcome]), [
+      ['The board offers Clear done', id, 'passed'],
+      ['Clearing removes only the done tasks', 'features-clear-done-clearing-removes-only-the-done-tasks-i1-d59ba8dc', 'passed'],
+      ['The board offers Clear done', `${id}-again`, 'failed'],
+    ]);
   });
 
   test('a scene or card that holds more than its still shows is refused, naming it', async () => {

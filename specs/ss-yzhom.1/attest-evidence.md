@@ -116,8 +116,9 @@ run that holds one:
   that would leave the run's directory is refused, naming the field. Attest's own contract
   refuses these, and the reader joins them into the files it reads.
 - A scenario a run holds more than once under one name, as a device profile or an outline's
-  rows may make, cannot be shown. A request names a scenario by its name, and lint refuses a
-  name that picks more than one.
+  rows may make, cannot be shown in a compare or an evidence scene. A request names a
+  scenario by its name, and lint refuses a name that picks more than one. A results table
+  shows each such instance in the run's cell, by its instance id.
 - A picture that is not a PNG is listed by `sprintshow evidence` and refused as a scene's
   picture.
 - A scene, the cover or the closing card that holds more than its still shows is refused,

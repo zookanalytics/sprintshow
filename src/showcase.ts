@@ -134,6 +134,7 @@ th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid #2a2f3a; 
 th { color: ${MUTED}; font-weight: 600; font-size: 13px; }
 td .why-not { display: block; color: #ffb4aa; font-size: 13px; margin-top: 3px; }
 td .quiet { display: block; color: ${MUTED}; font-size: 13px; margin-top: 3px; }
+td .instance + .instance { margin-top: 8px; }
 .notes { display: flex; flex-direction: column; gap: 6px; color: #c9ced8; font-size: 15px; }
 `;
 
@@ -362,7 +363,7 @@ function notRunWords(n: AttestNotRun): string {
 
 type ResultsScene = Extract<ResolvedScene, { kind: 'results' }>;
 
-/** A results table's head row, and a body row for each scenario name of its runs, in the order the runs give them. */
+/** A results table's head row, and a body row for each scenario name of its runs, in the order the runs give them. A run's cell holds each instance of the name it ran or did not run, each named by its instance id when there is more than one. */
 function resultsTable(request: ShowcaseRequest, scene: ResultsScene): { head: string; rows: string[] } {
   const columns = scene.runs.map((item) => ({ item, run: item.run as AttestRun }));
   const names: string[] = [];
@@ -370,14 +371,19 @@ function resultsTable(request: ShowcaseRequest, scene: ResultsScene): { head: st
   const head = `<tr><th>Scenario</th>${columns.map(({ item, run }) => `<th>${roleTag(request, item)}<br><span class="mono">${esc(run.id)}</span> · ${esc(runLine(run))}</th>`).join('')}</tr>`;
   const rows = names.map((name) => {
     const cells = columns.map(({ run }) => {
-      const s = run.scenarios.find((x) => x.name === name);
-      if (!s) {
-        const missing = run.notRun?.find((x) => x.name === name);
-        return `<td>${tag('no result')}<span class="quiet">${esc(missing ? notRunWords(missing) : 'not in this run')}</span></td>`;
-      }
-      const failed = s.steps.find((st) => st.status === 'failed');
-      const check = failed ? checksOf(failed).find((c) => c.outcome === 'failed') : undefined;
-      return `<td>${scenarioOutcome(s)}${failed ? `<span class="why-not">at ${q(failed.text)}${check ? `: ${esc(check.check)}` : ''}</span>` : ''}</td>`;
+      const ran = run.scenarios.filter((x) => x.name === name);
+      const missing = (run.notRun ?? []).filter((x) => x.name === name);
+      if (!ran.length && !missing.length) return `<td>${tag('no result')}<span class="quiet">not in this run</span></td>`;
+      const lines = [
+        ...ran.map((s) => {
+          const failed = s.steps.find((st) => st.status === 'failed');
+          const check = failed ? checksOf(failed).find((c) => c.outcome === 'failed') : undefined;
+          return { id: s.id as string | null, html: `${scenarioOutcome(s)}${failed ? `<span class="why-not">at ${q(failed.text)}${check ? `: ${esc(check.check)}` : ''}</span>` : ''}` };
+        }),
+        ...missing.map((m) => ({ id: m.id, html: `${tag('no result')}<span class="quiet">${esc(notRunWords(m))}</span>` })),
+      ];
+      if (lines.length === 1) return `<td>${lines[0].html}</td>`;
+      return `<td>${lines.map((l) => `<div class="instance"><span class="quiet mono">${esc(l.id ?? 'no instance id')}</span>${l.html}</div>`).join('')}</td>`;
     });
     return `<tr><td>${esc(name)}</td>${cells.join('')}</tr>`;
   });
@@ -526,7 +532,7 @@ function itemEntry(request: ShowcaseRequest, item: ResolvedItem) {
     createdAt: run.createdAt,
     corpusHash: run.corpusHash,
     note: item.entry.note,
-    scenarios: run.scenarios.map((s) => ({ scenario: s.name, outcome: s.outcome, session: s.session })),
+    scenarios: run.scenarios.map((s) => ({ scenario: s.name, id: s.id, outcome: s.outcome, session: s.session })),
     notRun: run.notRun,
     fullResults: fullResults(item),
   };

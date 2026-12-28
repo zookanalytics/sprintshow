@@ -8,7 +8,8 @@
 // run, and a pair whose sides name
 // different checks or ran different definitions. It warns of a pair whose corpus hashes do
 // not show the same definitions, of a caption past one line, and of each outcome the
-// evidence holds that no scene shows.
+// evidence holds that no scene shows, naming the instance of a scenario whose run holds its
+// name more than once.
 //
 // Each case starts from the sample-app request, test/fixtures/attest/showcase.json, which
 // lints with only its two pairs' warnings, and changes one thing. The README's example
@@ -246,6 +247,24 @@ describe('lintRequest', () => {
     assert.deepEqual(warnings(r).filter((w) => !w.includes('corpus hashes')), [
       'scene 1: the caption is 100 characters, past the 80 that fit on one line',
       'request: no scene shows evidence "base-run", scenario "Clearing removes only the done tasks": its outcome is failed; step "Sam clears the done tasks" failed at "Clear done asked for a confirmation"; 1 step was skipped',
+    ]);
+  });
+
+  test('a warning names the instance of a scenario whose run holds its name more than once', () => {
+    const run = path.join(scratch.dir, 'twice-run');
+    cpSync(path.join(FIXTURES, 'runs', 'proposed'), run, { recursive: true });
+    const report = JSON.parse(readFileSync(path.join(run, 'run-report.json'), 'utf8'));
+    const failed = JSON.parse(readFileSync(path.join(FIXTURES, 'runs', 'base', 'run-report.json'), 'utf8')).scenarios[0];
+    failed.scenarioInstanceId = `${failed.scenarioInstanceId}-again`;
+    report.scenarios.push(failed);
+    writeFileSync(path.join(run, 'run-report.json'), JSON.stringify(report));
+    const r = lint((req) => {
+      req.evidence.twice = { kind: 'validation-run', tool: 'attest', run, revision: 'proposed', role: 'repeat' };
+      req.story.push({ caption: 'The run that holds one name twice.', evidence: [{ from: 'twice', scenario: 'Clearing removes only the done tasks' }] });
+    });
+    assert.deepEqual(errors(r), []);
+    assert.deepEqual(r.notShown, [
+      'evidence "twice", scenario "The board offers Clear done" (features-clear-done-the-board-offers-clear-done-i0-d59ba8dc-again): its outcome is failed; step "Sam is offered Clear done" failed at "the board shows a Clear done button"',
     ]);
   });
 });

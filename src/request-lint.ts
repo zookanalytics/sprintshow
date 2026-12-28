@@ -332,7 +332,8 @@ export function resolveRequest(request: ShowcaseRequest, dir: string): Resolutio
     for (const scenario of item.run.scenarios) {
       if (shownScenarios.has(`${item.entry.id}\u0000${scenario.id}`)) continue;
       const problems = problemsOf(scenario);
-      if (problems) notShown.push(`evidence ${quote(item.entry.id)}, scenario ${quote(scenario.name)}: ${problems}`);
+      const instance = item.run.scenarios.filter((s) => s.name === scenario.name).length > 1 ? ` (${scenario.id})` : '';
+      if (problems) notShown.push(`evidence ${quote(item.entry.id)}, scenario ${quote(scenario.name)}${instance}: ${problems}`);
     }
     for (const missing of item.run.notRun ?? []) {
       notShown.push(`evidence ${quote(item.entry.id)}, scenario ${quote(missing.name)}: the run did not run it (${missing.reason}${missing.detail ? `: ${missing.detail}` : ''})`);
