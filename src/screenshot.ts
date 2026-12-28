@@ -494,8 +494,13 @@ const STEP_NAME_CHARS = 48;
  * `01-the-board-boots-empty.png`.
  */
 export function stepFileName(step: DemoStep, total: number): string {
-  const number = String(step.index).padStart(Math.max(2, String(total).length), '0');
-  let slug = slugify(step.narration);
+  return numberedFileName(step.index, total, step.narration);
+}
+
+/** The name of the PNG numbered `index` of `total`, with `caption` as its slug, as stepFileName names a step's. */
+export function numberedFileName(index: number, total: number, caption: string): string {
+  const number = String(index).padStart(Math.max(2, String(total).length), '0');
+  let slug = slugify(caption);
   if (slug.length > STEP_NAME_CHARS) {
     // Cut at the last dash that leaves a whole word, or mid-word when the first word is longer than the name may run.
     const word = slug.lastIndexOf('-', STEP_NAME_CHARS);

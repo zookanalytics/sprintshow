@@ -1,0 +1,203 @@
+// Tests for the showcase (src/showcase.ts), made from the sample-app request over the
+// committed Attest runs (test/fixtures/attest). `showcase --stills` writes a still of each
+// scene and the account, and the same request and evidence give the same stills and account
+// byte for byte. The account lists every item shown with its maker, revision, outcomes and
+// full results, every scenario of each item, the items set aside with the request's reason,
+// what the request declared absent, and its limits. A request lint finds an error in stops
+// the showcase before it draws anything. Without --stills the stills go to the encoder, and
+// a directory holds one showcase's outputs: what an earlier showcase wrote and this one does
+// not is removed.
+//
+// The tests that draw need a headless Chromium and skip without one (see browser-fixture.ts).
+// The video goes through a stand-in ffmpeg, except where the narration is checked: there the
+// speech service is stubbed, as in narration.test.ts, and a real ffmpeg is needed.
+
+import { test, describe, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { makeShowcase } from '../src/showcase.ts';
+import { ffmpegBin } from '../src/ffmpeg.ts';
+import { launchBrowser, pngSize, runCli, scratchDir, stubFfmpeg, REPO } from './browser-fixture.ts';
+
+const { browser, skip } = await launchBrowser();
+after(() => browser?.close());
+const needsFfmpeg = ffmpegBin() ? false : "ffmpeg un-provisioned (npm ≥12 blocks ffmpeg-static's install script) — `npm run provision:ffmpeg`";
+
+const FIXTURES = path.join(REPO, 'test', 'fixtures', 'attest');
+const SAMPLE = path.join(FIXTURES, 'showcase.json');
+const scratch = scratchDir();
+after(() => scratch.cleanup());
+const quiet = { ...process.env, OPENAI_API_KEY: '' };
+
+const STILLS = [
+  '00-cover.png',
+  '01-with-this-change-the-board-can-clear-its-done.png',
+  '02-before-the-board-offers-no-clear-done-after-it.png',
+  '03-clear-done-asks-before-it-removes-anything.png',
+  '04-remove-takes-away-the-done-task-and-keeps-the.png',
+  '05-both-scenarios-failed-before-the-change-and-pass.png',
+  '06-limits.png',
+];
+
+/** Every file under `dir`, by its path there, with its bytes. */
+function files(dir: string): Map<string, Buffer> {
+  const out = new Map<string, Buffer>();
+  for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
+    if (entry.isFile()) out.set(path.relative(dir, path.join(entry.parentPath, entry.name)), readFileSync(path.join(entry.parentPath, entry.name)));
+  }
+  return out;
+}
+
+/** The sample request written beside its runs' absolute paths, with `change` applied. */
+function requestFile(name: string, change: (r: Record<string, any>) => void = () => {}): string {
+  const request = JSON.parse(readFileSync(SAMPLE, 'utf8'));
+  for (const entry of Object.values<any>(request.evidence)) entry.run = path.join(FIXTURES, entry.run);
+  change(request);
+  const file = path.join(scratch.dir, `${name}.json`);
+  writeFileSync(file, JSON.stringify(request, null, 2));
+  return file;
+}
+
+describe('sprintshow showcase --stills', { skip }, () => {
+  test('writes a still of each scene and the account, the same byte for byte each time', async () => {
+    const outs = [path.join(scratch.dir, 'stills-1'), path.join(scratch.dir, 'stills-2')];
+    const runs = await Promise.all(outs.map((out) => runCli(['showcase', path.relative(REPO, SAMPLE), '-o', out, '--stills'], { env: quiet })));
+    for (const res of runs) assert.equal(res.code, 0, res.stdout + res.stderr);
+    const [first, second] = outs.map(files);
+    assert.deepEqual([...first.keys()].sort(), ['account.json', ...STILLS.map((s) => path.join('scenes', s))]);
+    for (const [name, bytes] of first) assert.ok(bytes.equals(second.get(name) as Buffer), `${name} differs between two showcases of one request`);
+    for (const still of STILLS) assert.deepEqual(pngSize(path.join(outs[0], 'scenes', still)), { width: 1280, height: 900 });
+    assert.match(runs[0].stdout, /⚠ scene 2: the two runs' corpus hashes differ/);
+  });
+
+  test('the account names each item shown with its maker, revision, outcomes and full results', async () => {
+    const out = path.join(scratch.dir, 'account');
+    const res = await runCli(['showcase', path.relative(REPO, SAMPLE), '-o', out, '--stills'], { env: quiet });
+    assert.equal(res.code, 0, res.stderr);
+    const account = JSON.parse(readFileSync(path.join(out, 'account.json'), 'utf8'));
+    assert.match(account.madeBy, /^sprintshow \d+\.\d+\.\d+/);
+    assert.deepEqual(account.scenes.map((s: any) => [s.scene, s.kind, s.still]), STILLS.slice(1, 6).map((s, i) => [i + 1, ['change', 'compare', 'compare', 'evidence', 'results'][i], `scenes/${s}`]));
+
+    const [base, proposed] = account.scenes[1].items;
+    assert.equal(account.scenes[1].definitions, "the two runs' corpus hashes are not equal or not both recorded; they recorded the same step texts and definition files for the scenario, and the definitions' contents were not compared");
+    assert.deepEqual(
+      { ...base, ranIn: { ...base.ranIn, note: undefined } },
+      {
+        side: 'base',
+        evidence: 'base-run',
+        role: 'base revision',
+        revision: 'a6737817904f5864ba556d24d10c180fa8d4cb98',
+        revisionKnownFrom: 'Attest records no revision of the app a run tested; the request states it, the base revision',
+        tool: 'Attest 0.5.2',
+        run: 'run_my6ty5j0-a8a37aab79f27d08',
+        runOutcome: 'failed',
+        runCounts: { failed: 2 },
+        browser: 'real',
+        ranIn: { commit: 'a6737817904f5864ba556d24d10c180fa8d4cb98', branch: null, dirty: false, note: undefined },
+        scenario: 'The board offers Clear done',
+        scenarioOutcome: 'failed',
+        session: 'completed',
+        steps: [{ text: 'Sam is offered Clear done', status: 'failed', checks: [{ check: 'the board shows a Clear done button', outcome: 'failed', actual: false }] }],
+        recorded: [],
+        picture: 'web/002-inspect.png',
+        pictureLabel: 'failure: Look for Clear done on the board',
+        note: null,
+        fullResults: ['runs/base/run-report.json'],
+      },
+    );
+    assert.match(base.ranIn.note, /the checkout attest exec ran in.*dirty flag counts untracked files too, and its commit is not compared with the revision/);
+    assert.equal(proposed.runOutcome, 'passed');
+    assert.deepEqual(account.scenes[3].items[0].recorded, [
+      { key: 'count', value: 1, from: 'result' },
+      { key: 'done', value: 0, from: 'result' },
+      { key: 'first', value: 'Fix the login bug', from: 'result' },
+    ]);
+    assert.deepEqual(account.scenes[4].repeats.map((r: any) => [r.evidence, r.runOutcome, r.runCounts]), [['proposed-again', 'passed', { passed: 1 }]]);
+
+    assert.deepEqual(account.evidence.map((e: any) => [e.evidence, e.location, e.scenarios.length, e.notRun.length]), [
+      ['base-run', 'runs/base', 2, 0],
+      ['proposed-run', 'runs/proposed', 2, 0],
+      ['proposed-again', 'runs/proposed-one-scenario', 1, 1],
+      ['dry-run', 'runs/proposed-simulated', 2, 0],
+    ]);
+    assert.equal(account.evidence[3].browser, 'simulated');
+    assert.deepEqual(account.setAside, [{ evidence: 'dry-run', run: 'run_my6u20am-02185af9b8af1297', reason: "A dry run, whose web outcomes Attest's stub decided, so it shows nothing of the app." }]);
+    assert.equal(account.absent.length, 1);
+    assert.equal(account.limits.length, 3);
+    assert.deepEqual(account.outcomesNotShown, []);
+  });
+
+  test('a request lint finds an error in is refused before anything is drawn', async () => {
+    const out = path.join(scratch.dir, 'refused');
+    const res = await runCli(['showcase', requestFile('refused', (r) => (r.story[3].evidence[0].picture = 'web/010-inspect.png')), '-o', out, '--stills'], { env: quiet });
+    assert.equal(res.code, 1);
+    assert.match(res.stderr, /showcase: request lint found 1 error\(s\), so nothing was drawn:\n {2}✖ scene 4: item 1: the step "only the open task is left" of run .* recorded no picture "web\/010-inspect\.png"/);
+    assert.equal(existsSync(out), false);
+  });
+});
+
+describe('sprintshow showcase', { skip }, () => {
+  test('encodes the stills into showcase.mp4, and a later showcase removes what it does not write', async () => {
+    const out = path.join(scratch.dir, 'video');
+    const env = { ...quiet, FFMPEG_BIN: stubFfmpeg(scratch.dir) };
+    const video = await runCli(['showcase', path.relative(REPO, SAMPLE), '-o', out], { env });
+    assert.equal(video.code, 0, video.stdout + video.stderr);
+    assert.match(video.stdout, /✅ silent showcase → .*video\/showcase\.mp4/);
+    assert.ok(existsSync(path.join(out, 'showcase.mp4')));
+
+    const shorter = requestFile('shorter', (r) => {
+      r.story = r.story.slice(0, 2);
+      r.evidence['proposed-again'].note = 'One scenario again, at the proposed revision.';
+    });
+    const stills = await runCli(['showcase', shorter, '-o', out, '--stills'], { env });
+    assert.equal(stills.code, 0, stills.stdout + stills.stderr);
+    assert.equal(existsSync(path.join(out, 'showcase.mp4')), false, 'a video of the earlier request is removed');
+    assert.deepEqual(readdirSync(path.join(out, 'scenes')).sort(), ['00-cover.png', '01-with-this-change-the-board-can-clear-its-done.png', '02-before-the-board-offers-no-clear-done-after-it.png', '03-limits.png']);
+  });
+
+  test('voices each frame\'s narration: the title, each scene\'s narration or caption, and the closing card', { skip: needsFfmpeg }, async () => {
+    const tone = path.join(scratch.dir, 'tone.mp3');
+    execFileSync(ffmpegBin() as string, ['-y', '-f', 'lavfi', '-i', 'sine=frequency=880:sample_rate=24000:duration=0.4', '-c:a', 'libmp3lame', tone], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const audio = new Uint8Array(readFileSync(tone));
+    const voiced: string[] = [];
+    const realFetch = globalThis.fetch;
+    const realKey = process.env.OPENAI_API_KEY;
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (!url.startsWith('https://api.openai.com/')) return realFetch(input, init);
+      voiced.push(JSON.parse(String(init?.body)).input as string);
+      return new Response(audio, { status: 200, headers: { 'Content-Type': 'audio/mpeg' } });
+    }) as typeof fetch;
+    process.env.OPENAI_API_KEY = 'stub';
+    try {
+      const request = requestFile('narrated', (r) => {
+        r.story = r.story.slice(0, 2);
+        r.story[1].narration = 'Look at the bottom right of each board.';
+        r.evidence['proposed-again'].note = 'One scenario again, at the proposed revision.';
+      });
+      const res = await makeShowcase({ requestPath: request, outDir: path.join(scratch.dir, 'narrated'), log: () => {} });
+      assert.equal(res.narrated, true);
+    } finally {
+      globalThis.fetch = realFetch;
+      if (realKey === undefined) delete process.env.OPENAI_API_KEY;
+      else process.env.OPENAI_API_KEY = realKey;
+    }
+    assert.deepEqual(voiced, [
+      "Clear the board's done tasks, once a confirmation is answered",
+      'With this change, the board can clear its done tasks.',
+      'Look at the bottom right of each board.',
+      'What the evidence cannot show',
+    ]);
+  });
+
+  test('needs a request and an output directory', async () => {
+    const noOut = await runCli(['showcase', path.relative(REPO, SAMPLE)]);
+    assert.equal(noOut.code, 1);
+    assert.match(noOut.stderr, /showcase: an output directory \(-o <dir>\) is required/);
+    const noRequest = await runCli(['showcase', '-o', 'out']);
+    assert.match(noRequest.stderr, /showcase: a showcase request is required/);
+  });
+});

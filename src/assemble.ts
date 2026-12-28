@@ -23,8 +23,9 @@ export interface Frame {
   narration: string;
   duration: number;
   observation: string | null;
-  proof: 'passed' | 'adapted' | 'failed';
-  severity: 'warning' | 'error' | null;
+  /** A proof frame's verdict. A frame that proves nothing, such as a showcase's, has none. Assembly reads neither this nor severity. */
+  proof?: 'passed' | 'adapted' | 'failed';
+  severity?: 'warning' | 'error' | null;
 }
 
 export interface Manifest {

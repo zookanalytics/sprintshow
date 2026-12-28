@@ -1,7 +1,7 @@
 // Public library API for @zookanalytics/sprintshow.
 //
-// The CLI (`sprintshow run|screenshot|assemble|lint|surface|provision`) is one consumer of
-// this API; the same functions are importable for the seed-test bootstrap (hand
+// The CLI (`sprintshow run|screenshot|assemble|evidence|showcase|lint|surface|provision`)
+// is one consumer of this API; the same functions are importable for the seed-test bootstrap (hand
 // `captureProof` or `captureScreenshot` a ready page) and for embedding the engine in
 // another tool.
 
@@ -25,6 +25,16 @@ export { textRecordPath, type TextRecord } from './capture-text.ts';
 
 // The linter core + CLI.
 export { lintDemo, lintCli, looksLikeDirective, looksLikeAssertion, outputPathFor, type Finding, type Severity, type LintEnv } from './lint.ts';
+
+// Evidence a showcase draws on: a completed Attest run read as recorded (readAttestRun), and
+// what a location holds (readEvidence), which `sprintshow evidence` prints.
+export { readAttestRun, ATTEST_ENGINE, ATTEST_VERSIONS_READ, type AttestRun, type AttestScenario, type AttestStep, type AttestOperation, type AttestCheck, type AttestEvidence, type AttestNotRun, type AttestCheckout } from './attest.ts';
+export { readEvidence, type Evidence, type ValidationRunEvidence, type RunListing, type RunListingEntry } from './evidence.ts';
+
+// The showcase request, request lint over its evidence, and the showcase made from it.
+export { parseRequest, REQUEST_VERSION, type ShowcaseRequest, type Scene, type Side, type EvidenceEntry, type Absence, type Role } from './showcase-request.ts';
+export { lintRequest, lintRequestCli, resolveRequest, type Resolution } from './request-lint.ts';
+export { makeShowcase, type ShowcaseOptions, type ShowcaseResult } from './showcase.ts';
 
 // The server seam, and the app an iOS app script drives.
 export { ensureServer, ensureIosApp, DEFAULT_PORT, type ServeOptions, type ServerHandle } from './server.ts';

@@ -377,6 +377,9 @@ test('each command takes every flag the help lists for it, so the missing script
       [['assemble', 'missing', '--output', 'out.mp4'], /missing\/manifest\.json/],
       [['lint', 'missing.md', '--strict'], /demo script not found: .*missing\.md/],
       [['lint', 'missing.json', '--strict'], /showcase request not found: .*missing\.json/],
+      [['showcase', 'missing.json', '-o', 'out', '--stills', '--no-narrate'], /showcase request not found: .*missing\.json/],
+      [['showcase', 'missing.json', '--output', 'out'], /showcase request not found: .*missing\.json/],
+      [['evidence', 'missing'], /evidence: missing does not exist/],
     ] as const;
     const results = await Promise.all(cases.map(([args]) => runCli([...args], { cwd: dir, env })));
     for (const [i, res] of results.entries()) {

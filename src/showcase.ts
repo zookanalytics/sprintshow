@@ -1,0 +1,588 @@
+// The showcase vertical: a request and the evidence it names, made into a still of each scene,
+// the account of everything shown, and a narrated video. Request lint resolves the request
+// first (request-lint.ts), and an error it finds stops the showcase before anything is drawn.
+//
+// Each scene is a page the engine writes and captures in Chromium, with the caption bar and
+// the cover drawn as a proof run draws them (overlay.ts). The stills go to the encoder
+// `assemble` uses, each scene's hold as its duration and its narration apart from its
+// caption. Nothing here decides what an outcome means: an outcome shows in the word a fixed
+// table gives it, beside the recorded words, and the account keeps every word as recorded.
+//
+// Given the same request and evidence, the stills and the account come out byte for byte the
+// same on one engine version and browser build. The voice comes from the speech service.
+
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import type { Page } from 'playwright';
+
+import { encodeVideo, type Frame, type Manifest } from './assemble.ts';
+import { requireFfmpeg } from './ffmpeg.ts';
+import { launchChromium, VIEWPORT } from './browser.ts';
+import { showCaption, coverInnerHtml, cardDocument, esc, ACCENT, BG, FG, FONT, MUTED } from './overlay.ts';
+import { numberedFileName } from './screenshot.ts';
+import { outcomeCounts, type OutcomeCounts } from './evidence.ts';
+import { isAbsentSide, type AbsentSide, type Rect, type ShowcaseRequest } from './showcase-request.ts';
+import { lintRequest, ROLE_WORDS, type Resolution, type ResolvedItem, type ResolvedScene, type ResolvedSide } from './request-lint.ts';
+import type { AttestCheck, AttestNotRun, AttestRun, AttestScenario, AttestStep } from './attest.ts';
+
+const BRAND = 'sprintshow · showcase';
+const SCENES_DIR = 'scenes';
+const ACCOUNT = 'account.json';
+const VIDEO = 'showcase.mp4';
+/** Seconds each frame holds when the request gives no hold, before narration stretches it. */
+const COVER_HOLD = 5;
+const SCENE_HOLD = 6;
+/** The height of the page under the caption bar that a scene lays its content out in. */
+const CONTENT_HEIGHT = VIEWPORT.height - 76;
+
+export interface ShowcaseOptions {
+  /** The request's file. */
+  requestPath: string;
+  /** The directory the stills, the account and the video go in. */
+  outDir: string;
+  /** Write the stills and the account, and no video. */
+  stills?: boolean;
+  /** Make a silent video even when a speech key is set. */
+  noNarrate?: boolean;
+  log?: (m: string) => void;
+}
+
+export interface ShowcaseResult {
+  stills: string[];
+  account: string;
+  /** The video's path, or null with `stills`. */
+  video: string | null;
+  narrated: boolean;
+  /** The warnings request lint gave, which the account's outcomesNotShown lists in part. */
+  warnings: string[];
+}
+
+/** The four words a scenario, step, check or picture shows on screen in, by the table the showcase holds to. */
+type ScreenWord = 'passed' | 'failed' | 'skipped' | 'no result';
+
+function screenWord(recorded: string | null): ScreenWord {
+  return recorded === 'passed' || recorded === 'failed' || recorded === 'skipped' ? recorded : 'no result';
+}
+
+const tag = (word: string, cls = word.replace(/\s+/g, '-')): string => `<span class="tag ${cls}">${esc(word)}</span>`;
+const q = (s: string): string => `“${esc(s)}”`;
+
+/** A commit shortened as git shortens one, or a revision that is not a commit as written. */
+function short(revision: string): string {
+  return /^[0-9a-f]{7,40}$/i.test(revision) ? revision.slice(0, 7) : revision;
+}
+
+function version(): string {
+  try {
+    return (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version?: string }).version ?? '0.0.0';
+  } catch {
+    return '0.0.0';
+  }
+}
+
+const CSS = `
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: ${VIEWPORT.width}px; height: ${VIEWPORT.height}px; background: ${BG}; color: ${FG}; font: 17px/1.45 ${FONT}; overflow: hidden; }
+main { position: absolute; left: 0; right: 0; top: 0; height: ${CONTENT_HEIGHT}px; padding: 24px 40px 0; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+header { display: flex; justify-content: space-between; align-items: baseline; color: ${MUTED}; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
+header .revs { letter-spacing: normal; text-transform: none; font-size: 14px; }
+.mono { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: .92em; }
+h1 { font-size: 34px; line-height: 1.2; font-weight: 700; }
+ul.summary { list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 21px; }
+ul.summary li::before { content: '•'; color: ${ACCENT}; margin-right: 10px; }
+.why { font-size: 18px; color: #c9ced8; }
+.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.side { border: 1px solid #2a2f3a; border-radius: 10px; padding: 10px 16px; background: #151821; font-size: 16px; }
+.side b { display: block; font-size: 13px; letter-spacing: .08em; color: ${MUTED}; }
+.rows { display: flex; flex-direction: column; gap: 6px; font-size: 15.5px; color: #c9ced8; }
+.rows .title { color: ${MUTED}; font-size: 13px; letter-spacing: .08em; font-weight: 700; }
+.rows .row { display: flex; gap: 10px; align-items: baseline; }
+.tag { display: inline-block; border-radius: 6px; padding: 1px 8px; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
+.tag.base { background: #2b3550; color: #b9c8f5; }
+.tag.proposed { background: #24453a; color: #a9e9c5; }
+.tag.other { background: #3a3550; color: #d6cdf5; }
+.tag.broken { background: repeating-linear-gradient(45deg, #5a2320, #5a2320 6px, #3d1a18 6px, #3d1a18 12px); color: #ffd2cc; }
+.tag.simulated { background: #4d3d12; color: #ffe199; }
+.tag.passed { background: #1f4d33; color: #8ff0b4; }
+.tag.failed { background: #5a2320; color: #ffb4aa; }
+.tag.skipped { background: #333845; color: #c3c9d4; }
+.tag.no-result, .tag.absent { background: transparent; color: #c3c9d4; border: 1px dashed #6b7384; }
+.panel { border: 1px solid #2a2f3a; border-radius: 10px; background: #151821; overflow: hidden; display: flex; flex-direction: column; }
+.panel.broken { border: 2px solid #b8473f; }
+.bar { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; padding: 8px 14px; font-size: 14px; border-bottom: 1px solid #2a2f3a; }
+.bar .scenario { color: #c9ced8; }
+.bar .run { margin-left: auto; color: ${MUTED}; font-size: 13px; }
+.lines { display: flex; flex-direction: column; gap: 5px; padding: 8px 14px; font-size: 15px; }
+.lines .step { color: ${MUTED}; font-size: 13.5px; }
+.lines .row { display: flex; gap: 10px; align-items: baseline; }
+.lines .quiet { color: ${MUTED}; font-size: 13.5px; }
+.shot { position: relative; overflow: hidden; background: #fff; align-self: center; }
+.shot img { position: absolute; display: block; max-width: none; }
+.callout { position: absolute; border: 4px solid #f5b83d; border-radius: 8px; }
+.origin { color: #8b93a3; font-size: 12.5px; padding: 6px 14px 8px; }
+.recorded { padding: 0 14px 8px; font-size: 14.5px; color: #c9ced8; }
+.note { padding: 0 14px 8px; font-size: 14.5px; color: #f5c97a; }
+.counterpart { padding: 18px 14px; font-size: 16px; color: #c9ced8; display: flex; flex-direction: column; gap: 8px; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.single { display: grid; grid-template-columns: auto 1fr; gap: 0; align-items: start; }
+table { border-collapse: collapse; width: 100%; font-size: 15.5px; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid #2a2f3a; vertical-align: top; }
+th { color: ${MUTED}; font-weight: 600; font-size: 13px; }
+td .why-not { display: block; color: #ffb4aa; font-size: 13px; margin-top: 3px; }
+td .quiet { display: block; color: ${MUTED}; font-size: 13px; margin-top: 3px; }
+.notes { display: flex; flex-direction: column; gap: 6px; color: #c9ced8; font-size: 15px; }
+`;
+
+function page(label: string, revisions: string, body: string): string {
+  return `<!doctype html><html><head><meta charset="utf-8"><style>${CSS}</style></head><body><main><header><span>${esc(label)}</span><span class="revs">${revisions}</span></header>${body}</main></body></html>`;
+}
+
+/** The facts of one run that every highlight of it carries: its result and its counts. */
+function runLine(run: AttestRun): string {
+  const counts = outcomeCounts(run.scenarios);
+  return `run ${run.outcome} · ${counts.passed ?? 0} of ${run.scenarios.length} scenario${run.scenarios.length === 1 ? '' : 's'} passed`;
+}
+
+/** The tag that says which side of the change an item is evidence of, and what it is. */
+function roleTag(request: ShowcaseRequest, item: ResolvedItem): string {
+  const { role, revision } = item.entry;
+  const simulated = item.run?.browser === 'simulated' ? ` ${tag('simulated browser', 'simulated')}` : '';
+  if (role === 'deliberately-broken-copy') return tag('deliberately broken copy', 'broken') + simulated;
+  const at = revision === null ? 'no revision' : `${revision} ${short(request.change[revision].revision)}`;
+  if (role === 'base') return `<span class="tag base">before · base <span class="mono">${esc(short(request.change.base.revision))}</span></span>${simulated}`;
+  if (role === 'proposed') return `<span class="tag proposed">after · proposed <span class="mono">${esc(short(request.change.proposed.revision))}</span></span>${simulated}`;
+  return `${tag(`${ROLE_WORDS[role]} · ${at}`, 'other')}${simulated}`;
+}
+
+function sessionNote(scenario: AttestScenario): string {
+  return scenario.session === 'completed' ? '' : ` <span class="quiet">session ${scenario.session === 'timeout' ? 'timed out' : 'failed'}</span>`;
+}
+
+function scenarioOutcome(scenario: AttestScenario): string {
+  return `${tag(screenWord(scenario.outcome))}${sessionNote(scenario)}`;
+}
+
+/** The scale and placement of a picture in a box at most `boxW` by `boxH`: its crop, fitted, at its zoom when that fits. */
+function framing(side: ResolvedSide, boxW: number, boxH: number): { crop: Rect; scale: number } {
+  const picture = side.picture as NonNullable<ResolvedSide['picture']>;
+  const crop: Rect = side.side.crop ?? [0, 0, picture.width, picture.height];
+  const fit = Math.min(boxW / crop[2], boxH / crop[3]);
+  const scale = side.side.zoom === null ? Math.min(fit, 2) : Math.min(side.side.zoom, fit);
+  return { crop, scale: Math.round(scale * 10000) / 10000 };
+}
+
+function shot(side: ResolvedSide, boxW: number, boxH: number): string {
+  if (side.picture === null) return '';
+  const { crop, scale } = framing(side, boxW, boxH);
+  const px = (n: number): string => `${Math.round(n * scale * 100) / 100}px`;
+  const data = readFileSync(side.picture.file).toString('base64');
+  const callout = side.side.callout ? `<div class="callout" style="left:${px(side.side.callout[0] - crop[0])};top:${px(side.side.callout[1] - crop[1])};width:${px(side.side.callout[2])};height:${px(side.side.callout[3])}"></div>` : '';
+  return (
+    `<div class="shot" style="width:${px(crop[2])};height:${px(crop[3])}">` +
+    `<img alt="" src="data:image/png;base64,${data}" style="left:${px(-crop[0])};top:${px(-crop[1])};width:${px(side.picture.width)};height:${px(side.picture.height)}">${callout}</div>`
+  );
+}
+
+function origin(side: ResolvedSide): string {
+  const run = side.item.run;
+  return `<div class="origin">Recorded by Attest ${esc(run.engine.version)}, run <span class="mono">${esc(run.id)}</span> · scenario ${q(side.scenario.name)} · ${side.picture ? `picture <span class="mono">${esc(side.picture.ref.path)}</span>` : 'no picture'}</div>`;
+}
+
+function checksOf(step: AttestStep): AttestCheck[] {
+  return step.operations.flatMap((o) => o.checks);
+}
+
+/** The step the run recorded as failed before `step`, which a skipped step follows. */
+function failedBefore(scenario: AttestScenario, step: AttestStep): AttestStep | undefined {
+  return scenario.steps.slice(0, scenario.steps.indexOf(step)).find((s) => s.status === 'failed');
+}
+
+/** Each named step with its status and the checks it recorded, or each step of the scenario with its status when none is named. */
+function stepLines(side: ResolvedSide, withChecks: boolean): string {
+  const steps = side.steps.length ? side.steps : side.scenario.steps;
+  return steps
+    .map((step) => {
+      const head = `<div class="step">${esc(step.phase)} · ${q(step.text)} — step ${tag(screenWord(step.status))} as the run recorded it</div>`;
+      if (!withChecks || !side.steps.length) return head;
+      if (step.status === 'skipped') {
+        const before = failedBefore(side.scenario, step);
+        return `${head}<div class="quiet">The run did not run this step${before ? `, after ${q(before.text)} failed` : ''}.</div>`;
+      }
+      const checks = checksOf(step).map((c) => `<div class="row">${tag(screenWord(c.outcome))}<span>${esc(c.check)}</span></div>`);
+      return head + (checks.length ? checks.join('') : `<div class="quiet">The step recorded no check.</div>`);
+    })
+    .join('');
+}
+
+function recordedLine(side: ResolvedSide): string {
+  if (!side.recorded.length) return '';
+  const values = side.recorded.map((r) => `<span class="mono">${esc(r.key)}</span> = <span class="mono">${esc(typeof r.value === 'string' ? r.value : JSON.stringify(r.value))}</span>`);
+  return `<div class="recorded">What the step recorded: ${values.join(' · ')}</div>`;
+}
+
+function panel(request: ShowcaseRequest, side: ResolvedSide, body: string): string {
+  const broken = side.item.entry.role === 'deliberately-broken-copy';
+  const what = broken && side.item.entry.note ? `<div class="note" style="padding-top:8px;color:#ffd2cc">${esc(side.item.entry.note)}</div>` : '';
+  return (
+    `<section class="panel${broken ? ' broken' : ''}"><div class="bar">${roleTag(request, side.item)}<span class="scenario">${q(side.scenario.name)}</span>${scenarioOutcome(side.scenario)}<span class="run">${esc(runLine(side.item.run))}</span></div>` +
+    `${what}${body}${side.side.note ? `<div class="note">${esc(side.side.note)}</div>` : ''}${origin(side)}</section>`
+  );
+}
+
+function revisionsHeader(request: ShowcaseRequest): string {
+  return `base <span class="mono">${esc(short(request.change.base.revision))}</span> → proposed <span class="mono">${esc(short(request.change.proposed.revision))}</span>`;
+}
+
+function counterpart(request: ShowcaseRequest, which: 'base' | 'proposed', side: AbsentSide): string {
+  const label = which === 'base' ? `before · base <span class="mono">${esc(short(request.change.base.revision))}</span>` : `after · proposed <span class="mono">${esc(short(request.change.proposed.revision))}</span>`;
+  return `<section class="panel"><div class="bar"><span class="tag ${which}">${label}</span></div><div class="counterpart">${tag('no counterpart', 'absent')}<span>${esc(side.absent)}</span></div></section>`;
+}
+
+function changeScene(request: ShowcaseRequest, resolution: Resolution): string {
+  const { change } = request;
+  const row = (item: ResolvedItem): string =>
+    `<div class="row">${roleTag(request, item)}<span>Attest ${esc((item.run as AttestRun).engine.version)} ${esc(runLine(item.run as AttestRun))}${item.entry.note ? ` — ${esc(item.entry.note)}` : ''}</span></div>`;
+  const from = [...resolution.items.values()].filter((item) => !resolution.setAside.includes(item)).map(row);
+  const setAside = resolution.setAside.length ? `<span class="title">SET ASIDE</span>${resolution.setAside.map(row).join('')}` : '';
+  const absent = request.absent.length ? `<span class="title">LOOKED FOR AND NOT FOUND</span>${request.absent.map((a) => `<div class="row">${tag('absent')}<span>${esc(a.note)}</span></div>`).join('')}` : '';
+  const sideBox = (which: 'base' | 'proposed'): string =>
+    `<div class="side"><b>${which === 'base' ? 'BEFORE · BASE' : 'AFTER · PROPOSED'} <span class="mono">${esc(short(change[which].revision))}</span></b>${esc(change[which].label ?? change[which].revision)}</div>`;
+  return page(
+    'What changed',
+    revisionsHeader(request),
+    `<h1>${esc(change.title)}</h1><ul class="summary">${change.summary.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` +
+      (change.why ? `<p class="why"><b>Why it matters.</b> ${esc(change.why)}</p>` : '') +
+      `<div class="sides">${sideBox('base')}${sideBox('proposed')}</div><div class="rows"><span class="title">SHOWN FROM</span>${from.join('')}${setAside}${absent}</div>`,
+  );
+}
+
+/** The room a scene's pictures get: side by side, two to a row, or stacked, one to a row. */
+interface Layout {
+  stacked: boolean;
+  boxW: number;
+  boxH: number;
+}
+
+/** The height of the page a scene's panels share, under its header. */
+const PANELS_HEIGHT = CONTENT_HEIGHT - 24 - 30;
+/** The height of a panel's own lines around its picture: its bar and the line naming where it was recorded. */
+const PANEL_CHROME = 44 + 44;
+const LINE = 27;
+
+/**
+ * Lay `count` panels out side by side or stacked, whichever shows the smallest of `sides`'
+ * pictures larger. `room` is the height the panels share and `lines` the height of each
+ * panel's text beside its picture. A wide crop shows larger stacked, and a tall one side by
+ * side.
+ */
+function layout(sides: ResolvedSide[], count: number, room: number, lines: number): Layout {
+  const sideBySide = { stacked: false, boxW: 590, boxH: Math.max(120, Math.floor((room - 12 * (Math.ceil(count / 2) - 1)) / Math.ceil(count / 2)) - PANEL_CHROME - lines) };
+  const stacked = { stacked: true, boxW: 1198, boxH: Math.floor((room - 12 * (count - 1)) / count) - PANEL_CHROME - lines };
+  const pictured = sides.filter((s) => s.picture !== null);
+  if (!pictured.length || stacked.boxH < 120) return sideBySide;
+  const smallest = (l: Layout): number => Math.min(...pictured.map((s) => framing(s, l.boxW, l.boxH).scale));
+  return smallest(stacked) > smallest(sideBySide) ? stacked : sideBySide;
+}
+
+function compareScene(request: ShowcaseRequest, scene: Extract<ResolvedScene, { kind: 'compare' }>): string {
+  const present = [scene.base, scene.proposed].filter((s): s is ResolvedSide => !isAbsentSide(s));
+  const checkNames = [...new Set(present.flatMap((s) => s.steps.flatMap((step) => checksOf(step).map((c) => c.check))))];
+  const below = (checkNames.length ? 34 + 30 * checkNames.length : 0) + (scene.definitions === 'step-texts-and-files' ? 22 : 0);
+  const stepLinesHeight = LINE * Math.max(...present.map((s) => Math.max(1, s.steps.length))) + 16;
+  const room = layout(present, 2, PANELS_HEIGHT - below - 12, stepLinesHeight);
+  const sides = (['base', 'proposed'] as const).map((which) => {
+    const side = scene[which];
+    if (isAbsentSide(side)) return counterpart(request, which, side);
+    return panel(request, side, `<div class="lines">${stepLines(side, false)}</div>${shot(side, room.boxW, room.boxH)}`);
+  });
+  const rows = checkNames.map((name) => {
+    const cells = (['base', 'proposed'] as const).map((which) => {
+      const side = scene[which];
+      if (isAbsentSide(side)) return `${which}: ${tag('no result')}`;
+      const check = side.steps.flatMap(checksOf).find((c) => c.check === name);
+      return `${which}: ${tag(screenWord(check?.outcome ?? null))}`;
+    });
+    return `<div class="row"><span>${q(name)}</span> ${cells.join(' ')}</div>`;
+  });
+  const definitions =
+    scene.definitions === 'step-texts-and-files'
+      ? `<div class="row" style="color:${MUTED};font-size:13px">The two runs recorded the same step texts and definition files for this scenario; the definitions' contents were not compared.</div>`
+      : '';
+  return page(
+    'Before and after: the same scenario and step, one run at each revision',
+    revisionsHeader(request),
+    `<div class="${room.stacked ? 'stack' : 'grid'}">${sides.join('')}</div>${rows.length || definitions ? `<div class="rows"><span class="title">WHAT THE RUNS CHECKED AT ${present[0].steps.length > 1 ? 'THESE STEPS' : 'THIS STEP'}</span>${rows.join('')}${definitions}</div>` : ''}`,
+  );
+}
+
+/** The height of the lines a side's panel shows beside its picture in an evidence scene: its steps, their checks, its recorded values and its note. */
+function evidenceLinesHeight(side: ResolvedSide): number {
+  const steps = side.steps.length ? side.steps : side.scenario.steps;
+  const checks = side.steps.length ? steps.reduce((n, s) => n + Math.max(1, checksOf(s).length), 0) : 0;
+  return 16 + LINE * (steps.length + checks) + (side.recorded.length ? 2 * LINE : 0) + (side.side.note ? 2 * LINE : 0);
+}
+
+function evidenceScene(request: ShowcaseRequest, scene: Extract<ResolvedScene, { kind: 'evidence' }>): string {
+  const sides = scene.items;
+  const label = sides.length === 1 ? 'What the run recorded' : 'What the runs recorded';
+  if (sides.length === 1) {
+    const side = sides[0];
+    const lines = `<div class="lines">${stepLines(side, true)}</div>${recordedLine(side)}`;
+    // Beside its lines, or above them across the panel, whichever shows the picture larger.
+    const beside = { stacked: false, boxW: 560, boxH: PANELS_HEIGHT - PANEL_CHROME - 20 };
+    const above = { stacked: true, boxW: 1170, boxH: PANELS_HEIGHT - PANEL_CHROME - 20 - evidenceLinesHeight(side) };
+    const room = side.picture !== null && above.boxH >= 120 && framing(side, above.boxW, above.boxH).scale > framing(side, beside.boxW, beside.boxH).scale ? above : beside;
+    const body = room.stacked
+      ? `<div style="padding:10px 14px 0;display:flex;justify-content:center">${shot(side, room.boxW, room.boxH)}</div>${lines}`
+      : `<div class="single"><div style="padding:10px 14px">${shot(side, room.boxW, room.boxH)}</div><div>${lines}</div></div>`;
+    return page(label, revisionsHeader(request), panel(request, side, body));
+  }
+  const room = layout(sides, sides.length, PANELS_HEIGHT, Math.max(...sides.map(evidenceLinesHeight)));
+  const blocks = sides.map((side) => panel(request, side, `${shot(side, room.boxW, room.boxH)}<div class="lines">${stepLines(side, true)}</div>${recordedLine(side)}`));
+  return page(label, revisionsHeader(request), `<div class="${room.stacked ? 'stack' : 'grid'}">${blocks.join('')}</div>`);
+}
+
+/** Why a scenario of the corpus has no result in a run, in words the screen shows. */
+function notRunWords(n: AttestNotRun): string {
+  switch (n.reason) {
+    case 'not-selected':
+      return 'not selected by this run';
+    case 'excluded-tag':
+      return `excluded by tag ${n.detail ?? ''}`.trim();
+    case 'unmatched-step':
+      return `not compiled: no definition matches ${n.detail === null ? 'a step' : `“${n.detail}”`}`;
+    default:
+      return `not compiled${n.detail ? `: ${n.detail}` : ''}`;
+  }
+}
+
+function resultsScene(request: ShowcaseRequest, scene: Extract<ResolvedScene, { kind: 'results' }>): string {
+  const columns = scene.runs.map((item) => ({ item, run: item.run as AttestRun }));
+  const names: string[] = [];
+  for (const { run } of columns) for (const s of [...run.scenarios.map((x) => x.name), ...(run.notRun ?? []).map((x) => x.name)]) if (!names.includes(s)) names.push(s);
+  const head = `<tr><th>Scenario</th>${columns.map(({ item, run }) => `<th>${roleTag(request, item)}<br><span class="mono">${esc(run.id)}</span> · ${esc(runLine(run))}</th>`).join('')}</tr>`;
+  const body = names.map((name) => {
+    const cells = columns.map(({ run }) => {
+      const s = run.scenarios.find((x) => x.name === name);
+      if (!s) {
+        const missing = run.notRun?.find((x) => x.name === name);
+        return `<td>${tag('no result')}<span class="quiet">${esc(missing ? notRunWords(missing) : 'not in this run')}</span></td>`;
+      }
+      const failed = s.steps.find((st) => st.status === 'failed');
+      const check = failed ? checksOf(failed).find((c) => c.outcome === 'failed') : undefined;
+      return `<td>${scenarioOutcome(s)}${failed ? `<span class="why-not">at ${q(failed.text)}${check ? `: ${esc(check.check)}` : ''}</span>` : ''}</td>`;
+    });
+    return `<tr><td>${esc(name)}</td>${cells.join('')}</tr>`;
+  });
+  const notes: string[] = [];
+  for (const revision of [...new Set(scene.repeats.map((r) => r.entry.revision))]) {
+    const at = scene.repeats.filter((r) => r.entry.revision === revision);
+    const lines = [...new Set(at.map((r) => runLine(r.run as AttestRun)))];
+    const each = lines.length > 1 ? lines.join('; ') : at.length > 1 ? `each ${lines[0]}` : lines[0];
+    notes.push(`Repeated at the ${revision} revision: ${at.length} more run${at.length > 1 ? 's' : ''}, ${each}.`);
+  }
+  for (const item of scene.excluded) {
+    const run = item.run as AttestRun;
+    notes.push(`Set aside: run ${run.id}, the ${ROLE_WORDS[item.entry.role]}${item.entry.revision ? ` at the ${item.entry.revision} revision` : ''}, ${runLine(run)}.${item.entry.note ? ` ${item.entry.note}` : ''}`);
+  }
+  return page('The whole run, so the highlights keep their meaning', revisionsHeader(request), `<table>${head}${body.join('')}</table><div class="notes">${notes.map((t) => `<div>${esc(t)}</div>`).join('')}</div>`);
+}
+
+function closingInner(request: ShowcaseRequest): string {
+  const items = [...request.limits, ...request.absent.map((a) => `Absent: ${a.note}${a.location ? ` (looked in ${a.location})` : ''}`)];
+  return (
+    `<div style="color:${ACCENT};font-size:14px;letter-spacing:0.14em;text-transform:uppercase;font-weight:700;">limits — what the evidence cannot show</div>` +
+    `<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:14px;font-size:${items.length > 6 ? 19 : 22}px;line-height:1.4;max-width:72ch;">` +
+    items.map((s) => `<li style="display:flex;gap:14px;"><span style="color:${ACCENT};">·</span><span>${esc(s)}</span></li>`).join('') +
+    `</ul>`
+  );
+}
+
+// The account: every item shown, with its maker, revision, outcomes and the location of its
+// full results, as the evidence recorded them.
+
+function counts(run: AttestRun): OutcomeCounts {
+  return outcomeCounts(run.scenarios);
+}
+
+function revisionFacts(request: ShowcaseRequest, item: ResolvedItem): { revision: string | null; revisionKnownFrom: string } {
+  if (item.entry.revision === null) return { revision: null, revisionKnownFrom: `the request names it evidence of no revision of the change: a ${ROLE_WORDS[item.entry.role]}` };
+  return { revision: request.change[item.entry.revision].revision, revisionKnownFrom: `Attest records no revision of the app a run tested; the request states it, the ${item.entry.revision} revision` };
+}
+
+function fullResults(item: ResolvedItem): string[] {
+  return (item.run?.fullResults ?? []).map((f) => path.join(item.entry.run, f));
+}
+
+function runFacts(request: ShowcaseRequest, item: ResolvedItem) {
+  const run = item.run as AttestRun;
+  return {
+    evidence: item.entry.id,
+    role: ROLE_WORDS[item.entry.role],
+    ...revisionFacts(request, item),
+    tool: `Attest ${run.engine.version}`,
+    run: run.id,
+    runOutcome: run.outcome,
+    runCounts: counts(run),
+    browser: run.browser,
+    ranIn: run.checkout === null ? null : { ...run.checkout, note: 'the checkout attest exec ran in, which holds the scenarios; its dirty flag counts untracked files too, and its commit is not compared with the revision' },
+  };
+}
+
+function sideEntry(request: ShowcaseRequest, side: ResolvedSide) {
+  return {
+    ...runFacts(request, side.item),
+    scenario: side.scenario.name,
+    scenarioOutcome: side.scenario.outcome,
+    session: side.scenario.session,
+    steps: side.steps.map((s) => ({ text: s.text, status: s.status, checks: checksOf(s).map((c) => ({ check: c.check, outcome: c.outcome, actual: c.actual })) })),
+    recorded: side.recorded,
+    picture: side.picture?.ref.path ?? null,
+    pictureLabel: side.picture?.ref.label ?? null,
+    note: side.side.note,
+    fullResults: fullResults(side.item),
+  };
+}
+
+function itemEntry(request: ShowcaseRequest, item: ResolvedItem) {
+  const run = item.run as AttestRun;
+  return {
+    ...runFacts(request, item),
+    location: item.entry.run,
+    createdAt: run.createdAt,
+    corpusHash: run.corpusHash,
+    note: item.entry.note,
+    scenarios: run.scenarios.map((s) => ({ scenario: s.name, outcome: s.outcome, session: s.session })),
+    notRun: run.notRun,
+    fullResults: fullResults(item),
+  };
+}
+
+function sceneEntry(request: ShowcaseRequest, scene: ResolvedScene) {
+  switch (scene.kind) {
+    case 'change':
+      return {};
+    case 'compare':
+      return {
+        definitions:
+          scene.definitions === 'corpus-hash'
+            ? "the two runs' corpus hashes are equal"
+            : scene.definitions === 'step-texts-and-files'
+              ? "the two runs' corpus hashes are not equal or not both recorded; they recorded the same step texts and definition files for the scenario, and the definitions' contents were not compared"
+              : null,
+        items: (['base', 'proposed'] as const).map((which) => {
+          const side = scene[which];
+          return isAbsentSide(side) ? { side: which, absent: side.absent } : { side: which, ...sideEntry(request, side) };
+        }),
+      };
+    case 'evidence':
+      return { items: scene.items.map((side) => sideEntry(request, side)) };
+    case 'results':
+      return {
+        runs: scene.runs.map((item) => ({ ...runFacts(request, item), fullResults: fullResults(item) })),
+        repeats: scene.repeats.map((item) => ({ ...runFacts(request, item), fullResults: fullResults(item) })),
+        excluded: scene.excluded.map((item) => ({ ...runFacts(request, item), reason: item.entry.note, fullResults: fullResults(item) })),
+      };
+  }
+}
+
+/** Remove what an earlier showcase left in `outDir` that this one will not write, so the directory holds one showcase's outputs. */
+function clearOutputs(outDir: string, stills: boolean): void {
+  const scenes = path.join(outDir, SCENES_DIR);
+  if (existsSync(scenes)) for (const name of readdirSync(scenes)) if (/^\d+-[a-z0-9-]*\.png$/.test(name)) rmSync(path.join(scenes, name));
+  rmSync(path.join(outDir, ACCOUNT), { force: true });
+  if (stills) rmSync(path.join(outDir, VIDEO), { force: true });
+}
+
+async function still(page: Page, html: string, file: string, caption: { idx: number; total: number; text: string } | null): Promise<void> {
+  await page.setContent(html, { waitUntil: 'load' });
+  if (caption) await showCaption(page, caption.idx, caption.total, caption.text, false);
+  await page.screenshot({ path: file });
+}
+
+/**
+ * Make the showcase `opts.requestPath` asks for into `opts.outDir`: a still of each scene,
+ * account.json and, unless `opts.stills`, showcase.mp4. Throws before drawing anything when
+ * the request does not parse or request lint finds an error, and when an output cannot be
+ * saved. It saves whatever outcomes the evidence holds.
+ */
+export async function makeShowcase(opts: ShowcaseOptions): Promise<ShowcaseResult> {
+  const log = opts.log ?? ((m: string) => console.log(m));
+  const resolution = lintRequest(opts.requestPath);
+  const errors = resolution.findings.filter((f) => f.severity === 'error');
+  if (errors.length) {
+    throw new Error(`showcase: request lint found ${errors.length} error(s), so nothing was drawn:\n${errors.map((f) => `  ✖ ${f.step === null ? 'request' : `scene ${f.step}`}: ${f.message}`).join('\n')}`);
+  }
+  if (!opts.stills) requireFfmpeg();
+  const { request } = resolution;
+  const scenes = resolution.scenes as ResolvedScene[];
+  const outDir = path.resolve(opts.outDir);
+  mkdirSync(path.join(outDir, SCENES_DIR), { recursive: true });
+  clearOutputs(outDir, Boolean(opts.stills));
+
+  const closing = request.limits.length > 0 || request.absent.length > 0;
+  const total = scenes.length + 1 + (closing ? 1 : 0);
+  const names = [numberedFileName(0, total, 'cover'), ...request.story.map((s, i) => numberedFileName(i + 1, total, s.caption)), ...(closing ? [numberedFileName(scenes.length + 1, total, 'limits')] : [])];
+  const frames: Frame[] = [];
+
+  const browser = await launchChromium();
+  try {
+    const page = await browser.newPage({ viewport: VIEWPORT });
+    const file = (i: number): string => path.join(outDir, SCENES_DIR, names[i]);
+    const meta = `base ${short(request.change.base.revision)} → proposed ${short(request.change.proposed.revision)} · ${scenes.length} scene${scenes.length === 1 ? '' : 's'} from recorded evidence`;
+    await still(page, cardDocument(coverInnerHtml(BRAND, request.change.title, request.label ?? '', meta)), file(0), null);
+    frames.push({ file: names[0], narration: request.change.title, duration: request.hold.cover ?? COVER_HOLD, observation: null });
+    for (const [i, scene] of scenes.entries()) {
+      const html =
+        scene.kind === 'change'
+          ? changeScene(request, resolution)
+          : scene.kind === 'compare'
+            ? compareScene(request, scene)
+            : scene.kind === 'evidence'
+              ? evidenceScene(request, scene)
+              : resultsScene(request, scene);
+      await still(page, html, file(i + 1), { idx: i + 1, total: scenes.length, text: scene.scene.caption });
+      frames.push({ file: names[i + 1], narration: scene.scene.narration ?? scene.scene.caption, duration: scene.scene.hold ?? SCENE_HOLD, observation: null });
+    }
+    if (closing) {
+      const items = request.limits.length + request.absent.length;
+      await still(page, cardDocument(closingInner(request)), file(scenes.length + 1), null);
+      frames.push({ file: names[scenes.length + 1], narration: 'What the evidence cannot show', duration: request.hold.limits ?? Math.min(14, Math.max(6, items * 2.5)), observation: null });
+    }
+  } finally {
+    await browser.close();
+  }
+
+  const account = {
+    showcase: 1,
+    madeBy: `sprintshow ${version()}`,
+    label: request.label,
+    change: request.change,
+    scenes: scenes.map((scene, i) => ({ scene: i + 1, kind: scene.kind, caption: scene.scene.caption, narration: scene.scene.narration, still: `${SCENES_DIR}/${names[i + 1]}`, ...sceneEntry(request, scene) })),
+    evidence: [...resolution.items.values()].map((item) => itemEntry(request, item)),
+    setAside: resolution.setAside.map((item) => ({ evidence: item.entry.id, run: item.run?.id ?? null, reason: item.entry.note })),
+    absent: request.absent,
+    limits: request.limits,
+    outcomesNotShown: resolution.notShown,
+  };
+  const accountPath = path.join(outDir, ACCOUNT);
+  writeFileSync(accountPath, JSON.stringify(account, null, 2) + '\n');
+  const stills = names.map((n) => path.join(outDir, SCENES_DIR, n));
+  const warnings = resolution.findings.filter((f) => f.severity === 'warn').map((f) => `${f.step === null ? 'request' : `scene ${f.step}`}: ${f.message}`);
+  log(`showcase: ${stills.length} stills and the account → ${path.relative(process.cwd(), outDir) || '.'}`);
+  if (opts.stills) return { stills, account: accountPath, video: null, narrated: false, warnings };
+
+  const work = mkdtempSync(path.join(tmpdir(), 'sprintshow-showcase-'));
+  try {
+    for (const n of names) copyFileSync(path.join(outDir, SCENES_DIR, n), path.join(work, n));
+    const manifest: Manifest = { title: request.change.title, frames };
+    writeFileSync(path.join(work, 'manifest.json'), JSON.stringify(manifest, null, 2));
+    const video = path.join(outDir, VIDEO);
+    const result = await encodeVideo({ capturesDir: work, outputPath: video, noNarrate: opts.noNarrate, log });
+    return { stills, account: accountPath, video: result.outputPath, narrated: result.narrated, warnings };
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
