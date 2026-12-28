@@ -16,7 +16,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { readAttestRun, type AttestEvidence, type AttestOperation, type AttestRun, type AttestScenario, type AttestStep } from './attest.ts';
-import { readEvidence } from './evidence.ts';
+import { runsAt } from './evidence.ts';
 import { pngSize } from './assemble.ts';
 import { parseRequest, isAbsentSide, type AbsentSide, type EvidenceEntry, type Role, type Scene, type ShowcaseRequest, type Side } from './showcase-request.ts';
 import type { Finding } from './lint.ts';
@@ -329,15 +329,13 @@ export function resolveRequest(request: ShowcaseRequest, dir: string): Resolutio
       add('info', null, `absent[${i}] names ${absence.location}, and this version does not read ${absence.kind === 'capture' ? 'captures' : 'kept pictures'}, so it does not check that the location holds none`);
       continue;
     }
-    const at = path.resolve(dir, absence.location);
-    if (!existsSync(at)) continue;
-    try {
-      const found = readEvidence(at);
-      const runs = found.kind === 'validation-run' ? [found.run.id] : found.runs.map((r) => r.id ?? r.location);
-      add('error', null, `absent[${i}] declares no validation run, where ${absence.location} holds ${runs.length === 1 ? 'the run' : 'the runs'} ${runs.join(', ')}`);
-    } catch {
-      // A location that holds no run this version reads agrees with the absence.
-    }
+    // A run this version does not read is still a run, so only a location that holds none agrees with the absence.
+    const held = runsAt(path.resolve(dir, absence.location));
+    if (!held.length) continue;
+    const read = held.flatMap((r) => (r.id === null ? [] : [r.id]));
+    const unread = held.flatMap((r) => (r.unread === null ? [] : [`a run this version does not read (${r.unread})`]));
+    const what = [...(read.length ? [`${read.length === 1 ? 'the run' : 'the runs'} ${read.join(', ')}`] : []), ...unread].join(', and ');
+    add('error', null, `absent[${i}] declares no validation run, where ${absence.location} holds ${what}`);
   }
 
   const notShown: string[] = [];

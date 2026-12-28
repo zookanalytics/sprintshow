@@ -18,7 +18,7 @@
 
 import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { parseRequest } from '../src/showcase-request.ts';
@@ -257,6 +257,25 @@ describe('lintRequest', () => {
     assert.match(errors(lint((req) => (scene(req, 4).results = { runs: ['proposed-run'], repeats: ['base-run', 'proposed-again'] })))[0], /scene 5: results\.repeats names "base-run", which is the base revision, not a repeat/);
     const absent = lint((req) => req.absent.push({ kind: 'validation-run', note: 'No run of the base revision exists.', location: path.join(FIXTURES, 'runs') }));
     assert.match(errors(absent)[0], /^request: absent\[1\] declares no validation run, where .*runs holds the runs run_my6ty5j0-a8a37aab79f27d08, /);
+  });
+
+  test('a declared absence whose location is a run this version does not read is an error naming why, and one that holds no run agrees', () => {
+    const declare = (location: string): Resolution => lint((req) => req.absent.push({ kind: 'validation-run', note: 'No run of the base revision exists.', location }));
+    // A run Attest stopped before it wrote its report, and a run a later Attest wrote.
+    const unfinished = path.join(scratch.dir, 'unfinished-run');
+    cpSync(path.join(FIXTURES, 'runs', 'proposed-one-scenario'), unfinished, { recursive: true });
+    rmSync(path.join(unfinished, 'run-report.json'));
+    assert.deepEqual(errors(declare(unfinished)), [
+      `request: absent[1] declares no validation run, where ${unfinished} holds a run this version does not read (${unfinished} holds no run-report.json, which Attest writes once a run ends, so the run did not finish)`,
+    ]);
+    const newer = path.join(scratch.dir, 'newer-absent-run');
+    cpSync(path.join(FIXTURES, 'runs', 'proposed-one-scenario'), newer, { recursive: true });
+    const report = JSON.parse(readFileSync(path.join(newer, 'run-report.json'), 'utf8'));
+    report.engine.version = '0.6.0';
+    writeFileSync(path.join(newer, 'run-report.json'), JSON.stringify(report));
+    assert.match(errors(declare(newer))[0], /^request: absent\[1\] declares no validation run, where .*newer-absent-run holds a run this version does not read \(the run at .*newer-absent-run was written by @sageox\/attest 0\.6\.0, and this sprintshow reads runs written by @sageox\/attest 0\.5\.1 or 0\.5\.2\)$/);
+    assert.deepEqual(errors(declare(path.join(REPO, 'examples'))), []);
+    assert.deepEqual(errors(declare(path.join(scratch.dir, 'nothing-here'))), []);
   });
 
   test("the README's example request resolves against the runs it names", () => {

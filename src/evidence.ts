@@ -171,35 +171,49 @@ export function attestEvidence(run: AttestRun, location: string): ValidationRunE
   };
 }
 
+/** The run in the directory `dir`, named `at`, listed as far as this version reads it. */
+function listingEntry(dir: string, at: string): RunListingEntry {
+  try {
+    const run = readAttestRun(dir);
+    return {
+      location: at,
+      id: run.id,
+      createdAt: run.createdAt,
+      outcome: run.outcome,
+      maker: `Attest ${run.engine.version}`,
+      browser: run.browser,
+      corpusHash: run.corpusHash,
+      ranIn: run.checkout,
+      unread: null,
+    };
+  } catch (e) {
+    return { location: at, id: null, createdAt: null, outcome: null, maker: null, browser: null, corpusHash: null, ranIn: null, unread: (e as Error).message.replace(/^attest: /, '') };
+  }
+}
+
 /** Each run directory in `dir`, in the order the runs were created, listed as far as this version reads it. */
 function listRuns(dir: string, location: string): RunListing {
   const runs: RunListingEntry[] = readdirSync(dir)
     .filter((name) => isAttestRunDir(path.join(dir, name)))
-    .map((name) => {
-      const at = path.join(location, name);
-      try {
-        const run = readAttestRun(path.join(dir, name));
-        return {
-          location: at,
-          id: run.id,
-          createdAt: run.createdAt,
-          outcome: run.outcome,
-          maker: `Attest ${run.engine.version}`,
-          browser: run.browser,
-          corpusHash: run.corpusHash,
-          ranIn: run.checkout,
-          unread: null,
-        };
-      } catch (e) {
-        return { location: at, id: null, createdAt: null, outcome: null, maker: null, browser: null, corpusHash: null, ranIn: null, unread: (e as Error).message.replace(/^attest: /, '') };
-      }
-    });
+    .map((name) => listingEntry(path.join(dir, name), path.join(location, name)));
   // A run's createdAt is an ISO time, so text order is time order. A run that cannot be read
   // has none and follows, by its directory's name. The order compares code units, so no
   // host's locale changes it.
   const order = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
   runs.sort((a, b) => order(a.createdAt ?? '\uffff', b.createdAt ?? '\uffff') || order(a.location, b.location));
   return { kind: 'validation-runs', tool: 'attest', location, runs };
+}
+
+/**
+ * Each Attest run `location` holds, listed as far as this version reads it: the run itself
+ * when it is a run's directory, finished or not, each run in it when it is a directory of
+ * runs, and none when it holds neither or does not exist.
+ */
+export function runsAt(location: string): RunListingEntry[] {
+  const dir = path.resolve(location);
+  if (!existsSync(dir) || !statSync(dir).isDirectory()) return [];
+  if (isAttestRunDir(dir)) return [listingEntry(dir, location)];
+  return listRuns(dir, location).runs;
 }
 
 /**
