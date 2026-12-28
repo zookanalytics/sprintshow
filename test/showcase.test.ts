@@ -9,7 +9,8 @@
 // not is removed. A results table too long for one still continues on the next, each page
 // holding whole rows, and a scene or card that holds more than its still shows is refused
 // rather than saved cut off. A run that holds one scenario name more than once shows each
-// instance in its results cell and in the account, by its instance id.
+// instance in its results cell and in the account, by its instance id. A compare matches each
+// check by its place in the named steps, so a sentence recorded twice keeps both outcomes.
 //
 // The tests that draw need a headless Chromium and skip without one (see browser-fixture.ts).
 // The video goes through a stand-in ffmpeg, except where the narration is checked: there the
@@ -224,6 +225,43 @@ describe('sprintshow showcase --stills', { skip }, () => {
       ['Clearing removes only the done tasks', 'features-clear-done-clearing-removes-only-the-done-tasks-i1-d59ba8dc', 'passed'],
       ['The board offers Clear done', `${id}-again`, 'failed'],
     ]);
+  });
+
+  test('a compare matches each check by its place, so a sentence a step recorded twice keeps both outcomes', async () => {
+    // Attest records "verb completed" for an operation with no check of its own. Here an
+    // operation of that kind passes before the step's own operation, whose one check reads the
+    // same and fails at the base revision.
+    const runs = Object.fromEntries(
+      ['base', 'proposed'].map((name) => {
+        const dir = path.join(scratch.dir, `checked-twice-${name}`);
+        cpSync(path.join(FIXTURES, 'runs', name), dir, { recursive: true });
+        const report = JSON.parse(readFileSync(path.join(dir, 'run-report.json'), 'utf8'));
+        const step = report.scenarios[0].report.steps[1];
+        const first = structuredClone(step.operations[0]);
+        Object.assign(first, { status: 'passed', checks: [{ check: 'verb completed', outcome: 'passed' }], evidence: [] });
+        step.operations[0].checks[0].check = 'verb completed';
+        step.operations.unshift(first);
+        writeFileSync(path.join(dir, 'run-report.json'), JSON.stringify(report));
+        return [name, dir];
+      }),
+    );
+    const request = requestFile('checked-twice', (r) => {
+      r.evidence = { 'base-run': { ...r.evidence['base-run'], run: runs.base }, 'proposed-run': { ...r.evidence['proposed-run'], run: runs.proposed } };
+      const side = (from: string) => ({ from, scenario: 'The board offers Clear done', steps: ['Sam is offered Clear done'] });
+      r.story = [{ caption: 'The step that checked one sentence twice.', compare: { base: side('base-run'), proposed: side('proposed-run') } }];
+    });
+    const resolution = lintRequest(request);
+    assert.deepEqual(resolution.findings.filter((f) => f.severity === 'error'), []);
+    const page = await (browser as NonNullable<typeof browser>).newPage({ viewport: VIEWPORT });
+    let html: string;
+    try {
+      [html] = await sceneDocuments(page, resolution, resolution.scenes[0] as ResolvedScene);
+    } finally {
+      await page.close();
+    }
+    const row = (operation: number, base: string): string =>
+      `<div class="row"><span>“verb completed” <span class="where">operation ${operation} · <span class="mono">web/tasks/clearDoneOffered</span></span></span> base: <span class="tag ${base}">${base}</span> proposed: <span class="tag passed">passed</span></div>`;
+    assert.ok(html.includes(row(1, 'passed') + row(2, 'failed')), html.slice(html.indexOf('WHAT THE RUNS CHECKED')));
   });
 
   test('a scene or card that holds more than its still shows is refused, naming it', async () => {

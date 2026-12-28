@@ -100,6 +100,7 @@ ul.summary li::before { content: '•'; color: ${ACCENT}; margin-right: 10px; }
 .rows { display: flex; flex-direction: column; gap: 6px; font-size: 15.5px; color: #c9ced8; }
 .rows .title { color: ${MUTED}; font-size: 13px; letter-spacing: .08em; font-weight: 700; }
 .rows .row { display: flex; gap: 10px; align-items: baseline; }
+.rows .where { color: ${MUTED}; font-size: 13px; }
 .tag { display: inline-block; border-radius: 6px; padding: 1px 8px; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
 .tag.base { background: #2b3550; color: #b9c8f5; }
 .tag.proposed { background: #24453a; color: #a9e9c5; }
@@ -289,10 +290,46 @@ function layout(sides: ResolvedSide[], count: number, room: number, lines: numbe
   return smallest(stacked) > smallest(sideBySide) ? stacked : sideBySide;
 }
 
-function compareScene(request: ShowcaseRequest, scene: Extract<ResolvedScene, { kind: 'compare' }>): string {
+type CompareScene = Extract<ResolvedScene, { kind: 'compare' }>;
+
+/** One check a compare shows: where it sits in the named steps, its sentence, the verb that recorded it, and each side's outcome there. */
+interface CheckRow {
+  step: number;
+  operation: number;
+  check: number;
+  sentence: string;
+  call: string;
+  outcomes: Partial<Record<'base' | 'proposed', AttestCheck['outcome']>>;
+}
+
+/**
+ * Each check the two sides recorded at their named steps, matched by its place: the same
+ * step, the same operation in it and the same check of that operation, with the same
+ * sentence. Lint holds the two sides to the same steps of one scenario definition, so a place
+ * names one check on both; a place whose sentences differ gives a row to each.
+ */
+function checkRows(scene: CompareScene): CheckRow[] {
+  const rows: CheckRow[] = [];
+  for (const which of ['base', 'proposed'] as const) {
+    const side = scene[which];
+    if (isAbsentSide(side)) continue;
+    side.steps.forEach((step, si) =>
+      step.operations.forEach((op, oi) =>
+        op.checks.forEach((c, ci) => {
+          let row = rows.find((r) => r.step === si && r.operation === oi && r.check === ci && r.sentence === c.check);
+          if (!row) rows.push((row = { step: si, operation: oi, check: ci, sentence: c.check, call: op.call, outcomes: {} }));
+          row.outcomes[which] = c.outcome;
+        }),
+      ),
+    );
+  }
+  return rows.sort((a, b) => a.step - b.step || a.operation - b.operation || a.check - b.check);
+}
+
+function compareScene(request: ShowcaseRequest, scene: CompareScene): string {
   const present = [scene.base, scene.proposed].filter((s): s is ResolvedSide => !isAbsentSide(s));
-  const checkNames = [...new Set(present.flatMap((s) => s.steps.flatMap((step) => checksOf(step).map((c) => c.check))))];
-  const below = (checkNames.length ? 34 + 30 * checkNames.length : 0) + (scene.definitions === 'step-texts-and-files' ? 22 : 0);
+  const checks = checkRows(scene);
+  const below = (checks.length ? 34 + 30 * checks.length : 0) + (scene.definitions === 'step-texts-and-files' ? 22 : 0);
   const stepLinesHeight = LINE * Math.max(...present.map((s) => Math.max(1, s.steps.length))) + 16;
   const room = layout(present, 2, PANELS_HEIGHT - below - 12, stepLinesHeight);
   const sides = (['base', 'proposed'] as const).map((which) => {
@@ -300,14 +337,13 @@ function compareScene(request: ShowcaseRequest, scene: Extract<ResolvedScene, { 
     if (isAbsentSide(side)) return counterpart(request, which, side);
     return panel(request, side, `<div class="lines">${stepLines(side, false)}</div>${shot(side, room.boxW, room.boxH)}`);
   });
-  const rows = checkNames.map((name) => {
-    const cells = (['base', 'proposed'] as const).map((which) => {
-      const side = scene[which];
-      if (isAbsentSide(side)) return `${which}: ${tag('no result')}`;
-      const check = side.steps.flatMap(checksOf).find((c) => c.check === name);
-      return `${which}: ${tag(screenWord(check?.outcome ?? null))}`;
-    });
-    return `<div class="row"><span>${q(name)}</span> ${cells.join(' ')}</div>`;
+  // A sentence that more than one row shows is told apart by the step and operation it sits in.
+  const repeated = new Set(checks.filter((r, i) => checks.findIndex((x) => x.sentence === r.sentence) !== i).map((r) => r.sentence));
+  const stepTexts = present[0].steps.map((step) => step.text);
+  const rows = checks.map((row) => {
+    const cells = (['base', 'proposed'] as const).map((which) => `${which}: ${tag(screenWord(row.outcomes[which] ?? null))}`);
+    const where = repeated.has(row.sentence) ? ` <span class="where">${stepTexts.length > 1 ? `${q(stepTexts[row.step])}, ` : ''}operation ${row.operation + 1} · <span class="mono">${esc(row.call)}</span></span>` : '';
+    return `<div class="row"><span>${q(row.sentence)}${where}</span> ${cells.join(' ')}</div>`;
   });
   const definitions =
     scene.definitions === 'step-texts-and-files'
