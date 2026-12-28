@@ -10,7 +10,8 @@
 // evidence holds that no scene shows.
 //
 // Each case starts from the sample-app request, test/fixtures/attest/showcase.json, which
-// lints with only its two pairs' warnings, and changes one thing.
+// lints with only its two pairs' warnings, and changes one thing. The README's example
+// request lints against the same runs.
 
 import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -205,6 +206,19 @@ describe('lintRequest', () => {
     assert.match(errors(lint((req) => (scene(req, 4).results = { runs: ['proposed-run'], repeats: ['base-run', 'proposed-again'] })))[0], /scene 5: results\.repeats names "base-run", which is the base revision, not a repeat/);
     const absent = lint((req) => req.absent.push({ kind: 'validation-run', note: 'No run of the base revision exists.', location: path.join(FIXTURES, 'runs') }));
     assert.match(errors(absent)[0], /^request: absent\[1\] declares no validation run, where .*runs holds the runs run_my6ty5j0-a8a37aab79f27d08, /);
+  });
+
+  test("the README's example request resolves against the runs it names", () => {
+    const readme = readFileSync(path.join(REPO, 'README.md'), 'utf8');
+    const block = /### The request\n[\s\S]*?```json\n([\s\S]*?)\n```/.exec(readme);
+    assert.ok(block, "the README's request section holds a JSON example");
+    const request = JSON.parse(block[1]);
+    for (const entry of Object.values<any>(request.evidence)) entry.run = path.join(FIXTURES, entry.run);
+    const file = path.join(scratch.dir, 'readme.json');
+    writeFileSync(file, JSON.stringify(request));
+    const r = lintRequest(file);
+    assert.deepEqual(errors(r), []);
+    assert.deepEqual(warnings(r).map((w) => w.replace(/ the two runs' corpus hashes differ.*/, '')), ['scene 2:']);
   });
 
   test('warns of each outcome the evidence holds that no scene shows, and of a caption past one line', () => {

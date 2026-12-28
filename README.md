@@ -27,9 +27,11 @@ failed check, ready for a reviewer or for the next agent.
 The text above is where sprintshow is going, and part of it is built. Today, from a demo
 script, sprintshow drives an app in a browser page, a shell in a terminal or an iOS app on
 a simulator. It checks the script's assertions, and makes a captioned video, a picture of
-each step, or both. It does not yet show an app before and after a change, set apart what
-turned up unplanned, make a showcase from what the repository's validation tools recorded,
-or read a setup file that tells it what to start and where to look. A page script can
+each step, or both. From the completed runs of an Attest acceptance suite, it makes the
+showcase of a change that an agent arranges in a showcase request, before and after
+included. It does not yet capture an app before and after a change itself, set apart what
+turned up unplanned, read the pictures a repository keeps, or read a setup file that tells
+it what to start and where to look. A page script can
 `goto` a screenshot that a repository's tests already take, when the app's server or
 `--serve-dir` serves it, but no action yet reads an image file into a demo.
 Beyond this README and its examples, the package ships no know-how for an agent.
@@ -573,6 +575,149 @@ the video opens on the cover.
 `specs/ss-rmvnx/design.md` records why the surface is built this way, and
 `specs/ss-f5wor/stale-proof-frame.md` why a proof's frames are the device's screenshots.
 
+## A showcase from validation runs
+
+A showcase of a change can be made from evidence recorded before, with nothing run again.
+An agent writes a showcase request, which states the change, names each item of evidence
+once and arranges the scenes, and `sprintshow showcase` makes from it a narrated video, a
+still of each scene, and an account of everything shown. The evidence this version reads is
+a completed run of [Attest](https://www.npmjs.com/package/@sageox/attest), written by an
+Attest version it was checked against. `sprintshow evidence` on a run of any other version
+names the versions it reads.
+
+```bash
+# what each run in a directory of runs recorded, in the order the runs were made
+sprintshow evidence .attest/runs
+# one run's scenarios, steps, checks and pictures, each outcome as recorded
+sprintshow evidence .attest/runs/<run-id>
+# check the request against the evidence it names (--strict makes warnings non-zero)
+sprintshow lint showcase.json
+# the stills and the account, to inspect before the video
+sprintshow showcase showcase.json -o review --stills
+# the video too, as review/showcase.mp4
+sprintshow showcase showcase.json -o review
+```
+
+`evidence` prints one JSON object, the only thing on its stdout. It exits 1, with the
+reason on stderr and nothing on stdout, when the location holds neither a run nor a
+directory of runs, or holds a run this version does not read. A directory's listing names
+each run in it that this version does not read, and why. A checkout's
+[`test/fixtures/attest`](test/fixtures/attest) holds real Attest runs of the sample app's
+Clear done change, at the change and at its parent, and `showcase.json` beside them is a
+request over them.
+
+### The request
+
+A request names evidence and arranges it, and never states an outcome: the engine reads
+each outcome, check and recorded value from the run.
+
+```json
+{
+  "showcase": 1,
+  "change": {
+    "title": "Clear the board's done tasks, once a confirmation is answered",
+    "summary": ["The board offers Clear done beside its counts."],
+    "base": { "revision": "a6737817904f5864ba556d24d10c180fa8d4cb98" },
+    "proposed": { "revision": "69e6e4a1dc5ee3a7697ec9e1d5b265c216f4b07e" }
+  },
+  "evidence": {
+    "base-run": {
+      "kind": "validation-run", "tool": "attest", "run": "runs/base", "revision": "base"
+    },
+    "proposed-run": {
+      "kind": "validation-run", "tool": "attest", "run": "runs/proposed", "revision": "proposed"
+    }
+  },
+  "story": [
+    { "caption": "With this change, the board can clear its done tasks.", "change": true },
+    {
+      "caption": "Before, the board offers no Clear done. After, it does.",
+      "compare": {
+        "base": {
+          "from": "base-run",
+          "scenario": "The board offers Clear done",
+          "steps": ["Sam is offered Clear done"],
+          "picture": "web/002-inspect.png"
+        },
+        "proposed": {
+          "from": "proposed-run",
+          "scenario": "The board offers Clear done",
+          "steps": ["Sam is offered Clear done"],
+          "picture": "web/002-inspect.png",
+          "callout": [246, 410, 112, 50]
+        }
+      }
+    },
+    {
+      "caption": "Both scenarios failed before the change and pass with it.",
+      "results": { "runs": ["base-run", "proposed-run"] }
+    }
+  ],
+  "limits": ["The runs drove the board in a phone-sized browser, so a desktop layout is not shown."]
+}
+```
+
+- `change` is the agent's statement of the change: its title, a summary, an optional
+  `why`, and its base and proposed revisions, each with an optional `label`. An optional
+  top-level `label` is a line the cover shows under the title.
+- `evidence` names each item once. A run's path is relative to the request's directory.
+  Its `revision` is `"base"`, `"proposed"` or `null`, and its `role` is the revision's own
+  by default, or `repeat`, `deliberately-broken-copy` or `superseded-attempt`, with a
+  `note` that says what it is. An item no scene shows is set aside, and its `note` says
+  why.
+- `absent` lists evidence looked for and not found, each with its `kind`, a `note` and,
+  when it was looked for in one place, its `location`.
+- `story` is the scenes in order. Each has a `caption`, an optional `narration` that the
+  voice speaks in place of the caption, an optional `hold` in seconds, and one of
+  `change: true`, `compare` (a `base` and a `proposed` side, or `{ "absent": "<why>" }`
+  for a side with no counterpart), `evidence` (a list of sides) or `results` (the `runs`
+  whose every scenario it lists, with any `repeats` and `excluded` runs).
+- A side names its item (`from`), the `scenario` and `steps` by the names `evidence`
+  prints, and optionally a `picture` one of those steps recorded, a `crop` and a `callout`
+  as `[left, top, width, height]` in the picture's pixels, a `zoom`, the `recorded` values
+  to show, and a `note`.
+- `limits` is what the evidence cannot show, and the closing card lists it with the
+  absences. `hold` takes the cover's and the closing card's seconds.
+
+An Attest run records no revision of the app it tested. The commit its
+`run-admission.json` holds is the checkout `attest exec` ran in, which need not be where
+the app came from. So each run's revision is the one the request states, and the account
+shows that commit as the checkout Attest ran in, compared with nothing.
+
+### What lint checks
+
+`sprintshow lint` on a `.json` file reads it as a request. Each reference must resolve to
+a run, scenario, step, picture or recorded value the evidence holds, and a picture must
+have landed in the run's directory. A compare's base side shows the base item, and its
+proposed side the proposed item. Neither may be a run whose browser Attest simulated, and
+the two name one scenario and the same steps, in runs that ran the same definitions of it.
+When their corpus hashes do not show that, the pair stands on identical recorded step texts
+and definition files, with a warning. A declared absence of a validation run whose location
+holds a run is an error. Lint also warns of a caption too long for one line, and of each
+failure, skip, missing picture or unrun scenario of the shown evidence that no scene shows.
+
+### What comes back
+
+`showcase` writes into the directory `-o` names a still of each scene as
+`scenes/NN-<slug>.png`, the cover first and, for a request with limits or absences, the
+closing card last, `account.json`, and `showcase.mp4` unless `--stills`. It removes what an
+earlier showcase wrote there that this one does not. It exits 0 once the showcase is saved,
+whatever outcomes it shows. It exits 1 when lint finds an error in the request, having
+drawn nothing, and when an output cannot be saved. Given the same request and evidence,
+the account is the same byte for byte, and so are the stills on one host.
+
+On screen, a scenario, step or check shows as passed, failed, skipped or no result, the
+last for an outcome the run recorded as unknown or did not record at all, such as a check
+after one that failed. A run shows its overall result and counts beside every highlight of
+it, and a run whose browser Attest simulated is labeled so.
+
+`account.json` keeps every word as the run recorded it. For each scene it lists each item
+shown: its role, revision and how that revision is known, its maker, the run's id, result
+and counts, the checkout Attest ran in, the scenario, steps and checks with their
+outcomes, the recorded values and picture shown, and its full results. It also lists every
+item with all its scenarios and the scenarios it did not run, the items set aside with the
+request's reasons, the absences, the limits, and the outcomes no scene shows.
+
 ## Exit codes
 
 The exit code of `run` and `screenshot` says what was saved. Outputs include the MP4,
@@ -721,6 +866,12 @@ context's. A custom driver that runs its steps through `runStep` checks each pro
 built-in captures do. For a terminal script, a driver takes a `cwd` in place of a
 `baseUrl`, and for an iOS app script, the app's simulator URL as its `baseUrl` and a port for
 each of its servers as its `port`, as `--port` names them.
+
+A showcase is made the same way from the library. `readEvidence(location)` returns what
+`sprintshow evidence` prints, and `readAttestRun(dir)` a run as the reader reads it.
+`lintRequest(path)` resolves a showcase request against its evidence and returns the
+findings with what it resolved, and `makeShowcase({ requestPath, outDir, stills })` makes
+the showcase as `sprintshow showcase` does.
 
 For terminal scripts, the built-in drivers save a
 [text record](#the-text-a-terminal-capture-shows) beside each output.
