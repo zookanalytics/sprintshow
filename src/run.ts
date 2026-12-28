@@ -16,7 +16,7 @@ import { type BrowserContextOptions, type Page } from 'playwright';
 
 import { outputSlug, surfaceOf, type Demo } from './demo-script.ts';
 import { loadDemo } from './script-file.ts';
-import { ensureServer, ensureIosApp, type ServeOptions, type ServerHandle } from './server.ts';
+import { ensureServer, ensureIosApp, startedReach, type ServeOptions, type ServerHandle } from './server.ts';
 import { captureProof, capturesRoot, type CaptureResult } from './capture.ts';
 import { captureWalkthrough } from './walkthrough.ts';
 import { captureScreenshot, captureScreenshots, checkScreenshotDir, checkViewportScale, AREA_CONFLICT, IOS_AREA, TERMINAL_SELECTOR, type CaptureScreenshotOptions, type ScreenshotResult } from './screenshot.ts';
@@ -42,7 +42,8 @@ export interface RunDemoOptions extends ServeOptions {
   /**
    * Save a PNG of the state each step leaves into this directory, a new or empty one,
    * named for the step, such as `01-the-board-boots-empty.png`. Each shows the app alone,
-   * with no caption, card or pointer on it.
+   * with no caption, card or pointer on it. Beside the directory goes the record of each
+   * step and of how the run reached its app (step-record.ts).
    */
   screenshotDir?: string;
   /** Make no video, so the run returns its screenshots alone. Needs `screenshotDir`, and takes none of the video's options. */
@@ -91,7 +92,7 @@ function slugName(title: string): string {
  * brought up from the server options, or none for a terminal script, which runs in the
  * engine's own terminal. A server option given with a terminal script is refused rather
  * than ignored, and the directory its shell starts in is checked before a browser is
- * spent.
+ * spent. Its handle says the run starts the shell, in the checkout read before it does.
  */
 async function serverFor(demo: Demo, opts: ServeOptions): Promise<ServerHandle> {
   if (surfaceOf(demo) === 'ios') return ensureIosApp(opts);
@@ -99,8 +100,7 @@ async function serverFor(demo: Demo, opts: ServeOptions): Promise<ServerHandle> 
   if (opts.baseUrl || opts.serve || opts.serveDir || opts.port !== undefined) {
     throw new Error("terminal: a terminal script runs in the engine's own terminal and takes no server; drop --base-url, --serve, --serve-dir and --port");
   }
-  shellDir(opts.cwd);
-  return { baseUrl: '', stop: async () => {} };
+  return { baseUrl: '', reach: await startedReach('shell', shellDir(opts.cwd)), stop: async () => {} };
 }
 
 /** Launch a headless Chromium, hand `use` a new page made with `pageOpts`, and close the browser once `use` settles. */
@@ -138,7 +138,7 @@ export async function runDemo(opts: RunDemoOptions): Promise<RunResult> {
   try {
     if (opts.noVideo) {
       const shots = await withHeadlessPage(device, (page) =>
-        captureScreenshots({ page, baseUrl: server.baseUrl, cwd: opts.cwd, port: opts.port, demo, screenshotDir: opts.screenshotDir as string, log }),
+        captureScreenshots({ page, baseUrl: server.baseUrl, cwd: opts.cwd, port: opts.port, demo, screenshotDir: opts.screenshotDir as string, reach: server.reach, log }),
       );
       return { outputPath: null, narrated: false, music: false, failures: shots.failures, capturesDir: null, screenshots: shots.screenshots };
     }
@@ -156,6 +156,7 @@ export async function runDemo(opts: RunDemoOptions): Promise<RunResult> {
         captureRoot: opts.captureRoot,
         headed: opts.headed,
         screenshotDir: opts.screenshotDir,
+        reach: server.reach,
         log,
       });
     }
@@ -173,6 +174,7 @@ export async function runDemo(opts: RunDemoOptions): Promise<RunResult> {
         keep: opts.keep,
         captureRoot: opts.captureRoot,
         screenshotDir: opts.screenshotDir,
+        reach: server.reach,
         log,
       }),
     );

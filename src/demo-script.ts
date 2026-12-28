@@ -252,6 +252,8 @@ export interface Demo {
   device?: DeviceSpec;
   /** Set when the script declares `**Platform:** iOS`: its steps drive an iOS app on a simulator, not a page. */
   platform?: Platform;
+  /** Set when the demo was read from its script's file (loadDemo in script-file.ts): the file's path and the SHA-256 of the bytes it was parsed from. */
+  source?: { path: string; sha256: string };
 }
 
 /** A platform a `**Platform:**` line may name. */

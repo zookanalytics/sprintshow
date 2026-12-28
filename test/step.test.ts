@@ -5,7 +5,9 @@
 // `_Prove:_` assertion must hold within PROVE_TIMEOUT, a `_Fail if:_` assertion that
 // matches overrides it, and a step with neither records a manual proof. A check that
 // throws is tried again, and one that still throws once PROVE_TIMEOUT has passed fails
-// its step with its error. A driver's `beforeActions` hook runs between the step's header
+// its step with its error. The runner says how each check came out: passed, failed, could
+// not be checked, not reached once the step's `_Prove:_` failed it, or manual for a line
+// in words alone. A driver's `beforeActions` hook runs between the step's header
 // line and its actions. These tests pin that against a real page, and pin that proof mode
 // and the screenshot capture report the same script's steps alike.
 //
@@ -173,9 +175,17 @@ describe('the step runner', { concurrency: true, skip }, () => {
       for (const step of demo.steps) results.push(await runStep(page, site.baseUrl, step, demo.steps.length, false, (m) => lines.push(m)));
 
       assert.deepEqual(results, [
-        { proved: true, manual: false, reason: '' },
-        { proved: false, manual: false, reason: '_Fail if:_ condition matched: `count .item >= 1`' },
-        { proved: true, manual: true, reason: '' },
+        { proved: true, manual: false, reason: '', checks: [{ check: 'prove', outcome: 'passed' }] },
+        {
+          proved: false,
+          manual: false,
+          reason: '_Fail if:_ condition matched: `count .item >= 1`',
+          checks: [
+            { check: 'prove', outcome: 'passed' },
+            { check: 'fail-if', outcome: 'failed' },
+          ],
+        },
+        { proved: true, manual: true, reason: '', checks: [{ check: 'prove', outcome: 'manual' }] },
       ]);
       assert.deepEqual(lines, [
         'step 1/3: An action runs before the proof is checked',
@@ -204,7 +214,7 @@ describe('the step runner', { concurrency: true, skip }, () => {
       const result = await runStep(page, site.baseUrl, step, 3, false, log, async () => {
         lines.push(`before: ${await page.locator('.item').count()} item(s)`);
       });
-      assert.deepEqual(result, { proved: true, manual: false, reason: '' });
+      assert.deepEqual(result, { proved: true, manual: false, reason: '', checks: [{ check: 'prove', outcome: 'passed' }] });
       assert.deepEqual(lines, ['step 1/3: An action runs before the proof is checked', 'before: 0 item(s)', '  ✓ proof held']);
 
       lines.length = 0;
@@ -220,17 +230,27 @@ describe('the step runner', { concurrency: true, skip }, () => {
     }
   });
 
-  test('runStep: a proof that never holds fails the step once PROVE_TIMEOUT has passed', async () => {
+  test('runStep: a proof that never holds fails the step once PROVE_TIMEOUT has passed, and leaves its _Fail if:_ unchecked', async () => {
     const site = await serveSite({ 'index.html': APP });
     const page = await browser!.newPage();
     try {
       await page.goto(joinUrl(site.baseUrl, '/'));
-      const [step] = parseDemoScript(`# Demo: X\n\n**Start:** \`/\`\n\n## Steps\n\n1. **Nothing adds an item**\n   _Prove:_ an item is listed — \`count .item >= 1\`\n`).steps;
+      const [step] = parseDemoScript(
+        `# Demo: X\n\n**Start:** \`/\`\n\n## Steps\n\n1. **Nothing adds an item**\n   _Prove:_ an item is listed — \`count .item >= 1\`\n   _Fail if:_ the list is gone — \`hidden #add\`\n`,
+      ).steps;
       const lines: string[] = [];
       const t0 = Date.now();
       const result = await runStep(page, site.baseUrl, step, 1, false, (m) => lines.push(m));
       assert.ok(Date.now() - t0 >= PROVE_TIMEOUT, 'the assertion is polled for the whole timeout');
-      assert.deepEqual(result, { proved: false, manual: false, reason: '_Prove:_ did not hold: `count .item >= 1`' });
+      assert.deepEqual(result, {
+        proved: false,
+        manual: false,
+        reason: '_Prove:_ did not hold: `count .item >= 1`',
+        checks: [
+          { check: 'prove', outcome: 'failed' },
+          { check: 'fail-if', outcome: 'not-reached' },
+        ],
+      });
       assert.equal(lines.at(-1), '  ✗ _Prove:_ did not hold: `count .item >= 1`');
     } finally {
       await page.close();
@@ -263,6 +283,16 @@ describe('the step runner', { concurrency: true, skip }, () => {
       assert.match(guardSelector, /^_Fail if:_ could not be checked: `visible #error\[` \(locator\.isVisible: .+\)$/);
       assert.match(proofEval, /^_Prove:_ could not be checked: `eval document\.readyState ===` \(page\.evaluate: SyntaxError: .+\)$/);
       assert.equal(guardAbsent, `_Fail if:_ could not be checked: \`text #failure ~ /write failed (code/\` (${compileError('write failed (code')})`);
+      assert.deepEqual(
+        runs.map((r) => r.proof.checks),
+        [
+          [{ check: 'fail-if', outcome: 'error' }],
+          [{ check: 'prove', outcome: 'error' }],
+          [{ check: 'fail-if', outcome: 'error' }],
+          [{ check: 'prove', outcome: 'error' }],
+          [{ check: 'fail-if', outcome: 'error' }],
+        ],
+      );
       for (const { proof, ms, last } of runs) {
         assert.equal(proof.proved, false, proof.reason);
         assert.equal(last, `  ✗ ${proof.reason}`);
@@ -283,7 +313,7 @@ describe('the step runner', { concurrency: true, skip }, () => {
       // Until #late is added, each check reads a property of null, which throws.
       await new Promise((r) => setTimeout(r, 1000));
       await addLate(page);
-      assert.deepEqual(await ran, { proved: false, manual: false, reason: `_Fail if:_ condition matched: \`${LATE}\`` }, lines.join('\n'));
+      assert.deepEqual(await ran, { proved: false, manual: false, reason: `_Fail if:_ condition matched: \`${LATE}\``, checks: [{ check: 'fail-if', outcome: 'failed' }] }, lines.join('\n'));
     } finally {
       await page.close();
     }
@@ -315,7 +345,7 @@ describe('the step runner', { concurrency: true, skip }, () => {
       assert.equal(await checkAssertion(page, parseAssertion('text #error ~ /disk full/')!), true);
       const [step] = parseDemoScript(`# Demo: X\n\n**Start:** \`/\`\n\n## Steps\n\n1. **No failure shows**\n   _Fail if:_ a failure shows — \`text #failure ~ "failed"\`\n`).steps;
       const t0 = Date.now();
-      assert.deepEqual(await runStep(page, '', step, 1, false, () => {}), { proved: true, manual: false, reason: '' });
+      assert.deepEqual(await runStep(page, '', step, 1, false, () => {}), { proved: true, manual: false, reason: '', checks: [{ check: 'fail-if', outcome: 'passed' }] });
       assert.ok(Date.now() - t0 < PROVE_TIMEOUT, `the guard answered at once, not in ${Date.now() - t0} ms`);
     } finally {
       await page.close();
@@ -331,7 +361,15 @@ describe('the step runner', { concurrency: true, skip }, () => {
       const lines: string[] = [];
       const results = [];
       for (const step of demo.steps) results.push(await runStep(page, site.baseUrl, step, demo.steps.length, false, (m) => lines.push(m)));
-      assert.deepEqual(results, Array(5).fill({ proved: true, manual: false, reason: '' }), lines.join('\n'));
+      assert.deepEqual(
+        results.map(({ proved, manual, reason }) => ({ proved, manual, reason })),
+        Array(5).fill({ proved: true, manual: false, reason: '' }),
+        lines.join('\n'),
+      );
+      assert.deepEqual(
+        results.map((r) => r.checks.map((c) => `${c.check} ${c.outcome}`)),
+        [['prove passed'], ['prove passed'], ['prove passed'], ['prove passed', 'fail-if passed'], ['prove passed']],
+      );
 
       // One element has focus, so focused holds for a selector when any of its matches has it.
       await runAction(page, site.baseUrl, parseAction('press Tab')!, false, () => {});

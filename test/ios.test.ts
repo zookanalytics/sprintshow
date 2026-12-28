@@ -7,7 +7,8 @@
 // settle when one cannot be taken. They pin that a recorded page draws the frames of the
 // device's screen, settles on one that came after a step, and fails the settle once the
 // frames stop reaching it. And they pin that a step's still is the device's own
-// screenshot, and where a tap's touch lands in the page. Also, which servers the ports a
+// screenshot, and where a tap's touch lands in the page, and that the record of each step
+// beside a run's screenshots names no browser for them. Also, which servers the ports a
 // caller names are for, and that a named port something already answers on is refused
 // before the device is looked at. test/ios-live.test.ts drives a real app on a simulator.
 
@@ -23,6 +24,8 @@ import { AppiumSession, freePorts } from '../src/appium.ts';
 import { connectIosApp, iosPorts, showIosApp, hasIosApp, runIosAction, type IosConnection } from '../src/ios.ts';
 import { runStep, VIEWPORT } from '../src/browser.ts';
 import { standInAppium, type Board, type StandIn } from './appium-stand-in.ts';
+import { stepScreenshots } from '../src/screenshot.ts';
+import { stepRecordPath, type StepRecord } from '../src/step-record.ts';
 import { launchBrowser, scratchDir } from './browser-fixture.ts';
 
 const { browser, skip } = await launchBrowser();
@@ -317,6 +320,45 @@ test("a recorded page's still is the device's own screenshot, and a tap's touch 
     // Add lies at x 310-384 and y 120-164 points: its centre is (347, 142).
     assert.deepEqual(touches, [[box.x + 347 * 0.975, box.y + 142 * 0.975]]);
     await surface.close();
+  } finally {
+    await page.close();
+    await appium.close();
+    cleanup();
+  }
+});
+
+test("an iOS app's step screenshots are the device's, and the record of each step beside them names no browser and holds each step's checks", { skip }, async () => {
+  const { red, green } = await screens();
+  const { appium, conn } = await board();
+  const page = await browser!.newPage({ viewport: VIEWPORT });
+  const { dir, cleanup } = scratchDir();
+  try {
+    const surface = await showIosApp(page, conn, { title: SCRIPT.title, log: quiet, stream: true });
+    const shots = path.join(dir, 'shots');
+    const reach = { how: 'named', address: `ios-simulator://${conn.app.udid}/${conn.app.bundleId}` } as const;
+    const claim = stepScreenshots(SCRIPT, shots, quiet, reach);
+    for (const step of SCRIPT.steps) {
+      const proof = await runStep(page, '', step, SCRIPT.steps.length, false, quiet);
+      await surface.settle();
+      await claim.take(page, surface, step, proof);
+    }
+    claim.saveRecords();
+    await surface.close();
+    assert.deepEqual(readFileSync(claim.saved[0]), red.png, "the first step's screenshot is the device's, of the empty board");
+    assert.deepEqual(readFileSync(claim.saved[1]), green.png);
+    const record = JSON.parse(readFileSync(stepRecordPath(shots), 'utf8')) as StepRecord;
+    assert.equal(record.surface, 'ios');
+    assert.equal(record.maker.browser, null, "the device drew the screenshots, not the browser");
+    assert.deepEqual(record.reach, reach);
+    assert.deepEqual(
+      record.steps.map((s) => [s.outcome, s.checks.map((c) => `${c.check} ${c.outcome}`)]),
+      [
+        ['passed', ['prove passed', 'fail-if passed']],
+        ['passed', ['prove passed', 'fail-if passed']],
+        ['passed', ['prove passed']],
+        ['passed', ['prove passed', 'fail-if passed']],
+      ],
+    );
   } finally {
     await page.close();
     await appium.close();
