@@ -19,10 +19,8 @@ import { readAttestRun, type AttestEvidence, type AttestOperation, type AttestRu
 import { runsAt } from './evidence.ts';
 import { pngSize } from './assemble.ts';
 import { parseRequest, isAbsentSide, type AbsentSide, type EvidenceEntry, type Role, type Scene, type ShowcaseRequest, type Side } from './showcase-request.ts';
-import type { Finding } from './lint.ts';
+import { overlongCaption, MAX_CAPTION, type Finding } from './lint.ts';
 
-/** A caption is one line on screen; past this it wraps. Lint of a script holds captions to the same length. */
-const MAX_CAPTION = 80;
 /** The picture formats a scene draws. */
 const PICTURE_EXTENSIONS = ['.png'];
 
@@ -238,7 +236,8 @@ export function resolveRequest(request: ShowcaseRequest, dir: string): Resolutio
 
   const scenes = request.story.map((scene, i): ResolvedScene | null => {
     const n = i + 1;
-    if ([...scene.caption].length > MAX_CAPTION) add('warn', n, `the caption is ${[...scene.caption].length} characters, past the ${MAX_CAPTION} that fit on one line`);
+    const long = overlongCaption(scene.caption);
+    if (long !== null) add('warn', n, `the caption is ${long} characters, past the ${MAX_CAPTION} that fit on one line`);
     const sideOf = (side: Side, where: string): ResolvedSide | null => {
       used.add(side.from);
       const item = readable(side.from);

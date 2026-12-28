@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { parseDemoScript } from '../src/demo-script.ts';
-import { lintDemo, looksLikeDirective, looksLikeAssertion, type LintEnv } from '../src/lint.ts';
+import { lintDemo, looksLikeDirective, looksLikeAssertion, overlongCaption, MAX_CAPTION, type LintEnv } from '../src/lint.ts';
 import { runCli, scratchDir, writeFiles } from './browser-fixture.ts';
 
 /** A well-adapted script: five steps, all driving the page, machine assertions everywhere. */
@@ -140,6 +140,17 @@ test('an over-long caption is flagged (it clips on screen)', () => {
   const long = 'x'.repeat(81);
   const md = `# Demo: X\n\n**Start:** \`/?seed=board\`\n\n## Steps\n\n1. **${long}**\n   _Prove:_ shows — \`visible #a\`\n`;
   assert.ok(messagesFor(md).some((f) => /caption is 81 chars/.test(f.message)));
+});
+
+test('a caption is measured in characters as drawn, by the rule a showcase request\'s caption is held to', () => {
+  // Each of these 41 characters is two UTF-16 code units, so the caption fits in characters.
+  const caption = '\u{1F4CB}'.repeat(41);
+  assert.equal(caption.length, 82);
+  assert.equal(overlongCaption(caption), null);
+  assert.equal(overlongCaption('x'.repeat(MAX_CAPTION)), null);
+  assert.equal(overlongCaption('x'.repeat(MAX_CAPTION + 1)), MAX_CAPTION + 1);
+  const md = `# Demo: X\n\n**Start:** \`/?seed=board\`\n\n## Steps\n\n1. **${caption}**\n   _Prove:_ shows — \`visible #a\`\n`;
+  assert.ok(!messagesFor(md).some((f) => /caption is/.test(f.message)));
 });
 
 test('sprintshow lint passes an adapted script under --strict in a directory that is in no git repository', async () => {
