@@ -12,7 +12,8 @@
 // holding whole rows, and a scene or card that holds more than its still shows, an evidence
 // panel's content included, is refused rather than saved cut off. A run that holds one scenario name more than once shows each
 // instance in its results cell and in the account, by its instance id. A compare matches each
-// check by its place in the named steps, so a sentence recorded twice keeps both outcomes. A
+// check by its place in the named steps, so a sentence recorded twice keeps both outcomes, and
+// it shows the values each side names in that side's panel. A
 // run whose browser Attest simulated is tagged so wherever its result shows, a results table's
 // repeats and set-aside runs included, and is never summed up with a real run.
 //
@@ -296,6 +297,36 @@ describe('sprintshow showcase --stills', { skip }, () => {
     const row = (operation: number, base: string): string =>
       `<div class="row"><span>“verb completed” <span class="where">operation ${operation} · <span class="mono">web/tasks/clearDoneOffered</span></span></span> base: <span class="tag ${base}">${base}</span> proposed: <span class="tag passed">passed</span></div>`;
     assert.ok(html.includes(row(1, 'passed') + row(2, 'failed')), html.slice(html.indexOf('WHAT THE RUNS CHECKED')));
+  });
+
+  test("a compare shows the values each side names in that side's panel, with room for them and a note beside a tall picture", async () => {
+    const compare = (name: string, side: (from: string) => Record<string, unknown>): string =>
+      requestFile(name, (r) => {
+        r.evidence = { 'base-run': r.evidence['base-run'], 'proposed-run': r.evidence['proposed-run'] };
+        r.story = [{ caption: 'What the step recorded at each revision.', compare: { base: side('base-run'), proposed: side('proposed-run') } }];
+      });
+    const request = compare('compare-recorded', (from) => ({ from, scenario: 'Clearing removes only the done tasks', steps: ['Sam clears the done tasks'], recorded: ['asked', 'confirmed'] }));
+    const resolution = lintRequest(request);
+    assert.deepEqual(resolution.findings.filter((f) => f.severity === 'error'), []);
+    const page = await (browser as NonNullable<typeof browser>).newPage({ viewport: VIEWPORT });
+    try {
+      const [html] = await sceneDocuments(page, resolution, resolution.scenes[0] as ResolvedScene);
+      await page.setContent(html);
+      assert.deepEqual(await page.locator('.panel').evaluateAll((panels) => panels.map((p) => p.querySelector('.recorded')?.textContent ?? null)), [
+        'What the step recorded: asked = false · confirmed = false',
+        'What the step recorded: asked = true · confirmed = true',
+      ]);
+    } finally {
+      await page.close();
+    }
+
+    // The whole phone-sized picture is as tall as the room lets it be, so the values and the
+    // note fit only when the layout leaves them their room.
+    const note = 'The whole screen as the step left it, uncropped, so the viewer sees where the button sits on the board and what else it shows.';
+    const tall = compare('compare-recorded-tall', (from) => ({ from, scenario: 'The board offers Clear done', steps: ['Sam is offered Clear done'], picture: 'web/002-inspect.png', recorded: ['offered'], note }));
+    const res = await makeShowcase({ requestPath: tall, outDir: path.join(scratch.dir, 'compare-recorded-tall'), stills: true, log: () => {} });
+    const account = JSON.parse(readFileSync(res.account, 'utf8'));
+    assert.deepEqual(account.scenes[0].items.map((i: any) => i.recorded.map((v: any) => `${v.key} = ${v.value}`)), [['offered = false'], ['offered = true']]);
   });
 
   test('a side that names no steps shows each step of its scenario, and the account lists those steps', async () => {

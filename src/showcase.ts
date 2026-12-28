@@ -232,6 +232,11 @@ function recordedLine(side: ResolvedSide): string {
   return `<div class="recorded">What the step${several ? 's' : ''} recorded: ${values.join(' · ')}</div>`;
 }
 
+/** The lines a side's panel shows with its picture: its steps, with their checks when `withChecks`, and the values it names. */
+function sideLines(side: ResolvedSide, withChecks: boolean): string {
+  return `<div class="lines">${stepLines(side, withChecks)}</div>${recordedLine(side)}`;
+}
+
 function panel(request: ShowcaseRequest, side: ResolvedSide, body: string): string {
   const broken = side.item.entry.role === 'deliberately-broken-copy';
   const what = broken && side.item.entry.note ? `<div class="note" style="padding-top:8px;color:#ffd2cc">${esc(side.item.entry.note)}</div>` : '';
@@ -280,6 +285,13 @@ const PANELS_HEIGHT = CONTENT_HEIGHT - 24 - 30;
 /** The height of a panel's own lines around its picture: its bar and the line naming where it was recorded. */
 const PANEL_CHROME = 44 + 44;
 const LINE = 27;
+
+/** The height of the lines a side's panel shows with its picture: its sideLines, and its note. */
+function linesHeight(side: ResolvedSide, withChecks: boolean): number {
+  const steps = shownSteps(side);
+  const checks = withChecks && side.steps.length ? steps.reduce((n, s) => n + Math.max(1, checksOf(s).length), 0) : 0;
+  return 16 + LINE * (steps.length + checks) + (side.recorded.length ? 2 * LINE : 0) + (side.side.note ? 2 * LINE : 0);
+}
 
 /**
  * Lay `count` panels out side by side or stacked, whichever shows the smallest of `sides`'
@@ -336,12 +348,11 @@ function compareScene(request: ShowcaseRequest, scene: CompareScene): string {
   const present = [scene.base, scene.proposed].filter((s): s is ResolvedSide => !isAbsentSide(s));
   const checks = checkRows(scene);
   const below = (checks.length ? 34 + 30 * checks.length : 0) + (scene.definitions === 'step-texts-and-files' ? 22 : 0);
-  const stepLinesHeight = LINE * Math.max(...present.map((s) => Math.max(1, shownSteps(s).length))) + 16;
-  const room = layout(present, 2, PANELS_HEIGHT - below - 12, stepLinesHeight);
+  const room = layout(present, 2, PANELS_HEIGHT - below - 12, Math.max(...present.map((s) => linesHeight(s, false))));
   const sides = (['base', 'proposed'] as const).map((which) => {
     const side = scene[which];
     if (isAbsentSide(side)) return counterpart(request, which, side);
-    return panel(request, side, `<div class="lines">${stepLines(side, false)}</div>${shot(side, room.boxW, room.boxH)}`);
+    return panel(request, side, `${sideLines(side, false)}${shot(side, room.boxW, room.boxH)}`);
   });
   // A sentence that more than one row shows is told apart by the step and operation it sits in.
   const repeated = new Set(checks.filter((r, i) => checks.findIndex((x) => x.sentence === r.sentence) !== i).map((r) => r.sentence));
@@ -362,30 +373,23 @@ function compareScene(request: ShowcaseRequest, scene: CompareScene): string {
   );
 }
 
-/** The height of the lines a side's panel shows beside its picture in an evidence scene: its steps, their checks, its recorded values and its note. */
-function evidenceLinesHeight(side: ResolvedSide): number {
-  const steps = shownSteps(side);
-  const checks = side.steps.length ? steps.reduce((n, s) => n + Math.max(1, checksOf(s).length), 0) : 0;
-  return 16 + LINE * (steps.length + checks) + (side.recorded.length ? 2 * LINE : 0) + (side.side.note ? 2 * LINE : 0);
-}
-
 function evidenceScene(request: ShowcaseRequest, scene: Extract<ResolvedScene, { kind: 'evidence' }>): string {
   const sides = scene.items;
   const label = sides.length === 1 ? 'What the run recorded' : 'What the runs recorded';
   if (sides.length === 1) {
     const side = sides[0];
-    const lines = `<div class="lines">${stepLines(side, true)}</div>${recordedLine(side)}`;
+    const lines = sideLines(side, true);
     // Beside its lines, or above them across the panel, whichever shows the picture larger.
     const beside = { stacked: false, boxW: 560, boxH: PANELS_HEIGHT - PANEL_CHROME - 20 };
-    const above = { stacked: true, boxW: 1170, boxH: PANELS_HEIGHT - PANEL_CHROME - 20 - evidenceLinesHeight(side) };
+    const above = { stacked: true, boxW: 1170, boxH: PANELS_HEIGHT - PANEL_CHROME - 20 - linesHeight(side, true) };
     const room = side.picture !== null && above.boxH >= 120 && framing(side, above.boxW, above.boxH).scale > framing(side, beside.boxW, beside.boxH).scale ? above : beside;
     const body = room.stacked
       ? `<div style="padding:10px 14px 0;display:flex;justify-content:center">${shot(side, room.boxW, room.boxH)}</div>${lines}`
       : `<div class="single"><div style="padding:10px 14px">${shot(side, room.boxW, room.boxH)}</div><div>${lines}</div></div>`;
     return page(label, revisionsHeader(request), panel(request, side, body));
   }
-  const room = layout(sides, sides.length, PANELS_HEIGHT, Math.max(...sides.map(evidenceLinesHeight)));
-  const blocks = sides.map((side) => panel(request, side, `${shot(side, room.boxW, room.boxH)}<div class="lines">${stepLines(side, true)}</div>${recordedLine(side)}`));
+  const room = layout(sides, sides.length, PANELS_HEIGHT, Math.max(...sides.map((s) => linesHeight(s, true))));
+  const blocks = sides.map((side) => panel(request, side, `${shot(side, room.boxW, room.boxH)}${sideLines(side, true)}`));
   return page(label, revisionsHeader(request), `<div class="${room.stacked ? 'stack' : 'grid'}">${blocks.join('')}</div>`);
 }
 
