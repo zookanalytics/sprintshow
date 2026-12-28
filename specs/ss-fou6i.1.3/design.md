@@ -27,14 +27,17 @@ costs something either way.
 
 ## The rulings this design follows
 
-The operator gave these before this design was written, and ss-fou6i's notes record where.
+The operator gave these, and ss-fou6i's notes record where, but for the ruling of
+conversation ss-gimy2, which ss-fou6i.1.3's notes record.
 
 - The calling surface comes first, and the file exists to support it.
 - sprintshow runs what the file names, and looks in the repository for nothing the file
   does not name. The file tells sprintshow where to go and limits nothing.
 - Adopting the file is easy, and how a run's commands run is deterministic.
-- A demo can name more than one source. This work allows it and builds one source for
-  each script, and the demo that mixes sources is built with ss-7tg2w.
+- One demo can show more than one source. A capture script names one, and a showcase
+  request names kept pictures, validation runs and any further source, so a demo of
+  several sources shows them one after another, and no take moves between two of them
+  (conversation ss-gimy2).
 - This design proposes the word for what the file lists, and approving the design
   approves the word.
 - Comparing an app at two commits, the pictures a repository keeps, and writing the file
@@ -103,18 +106,22 @@ uses them.
 **Start:** `/board`
 ```
 
-`**Source:**` names the source the demo shows. The script still declares its surface as it
-does today, by `**Start:**`, `**Terminal:**` or `**Platform:** iOS`, so it parses without
-the file, and a run refuses a script whose surface is not its source's. `sprintshow
-surface` prints the sources a script names beside its surface, and `sources` is `[]` for a
-script that names none:
+`**Source:**` names the one source the demo shows, by its name in the file, and the parser
+refuses a line that names anything else, such as a list. The script still declares its
+surface as it does today, by `**Start:**`, `**Terminal:**` or `**Platform:** iOS`, so it
+parses without the file, and a run refuses a script whose surface is not its source's.
+`sprintshow surface` prints the script's source beside its surface:
 
 ```console
 $ sprintshow surface demos/board.md
-{"surface":"page","sources":["web"]}
+{"surface":"page","source":"web"}
 ```
 
-A caller that reads the `surface` field today reads it as before.
+`source` is one name rather than a list of one. A script names one source, and no form of
+a script names more (A demo of more than one source, below), so a list would hold one name
+and only make a caller unwrap it. A script that names no source prints today's output,
+such as `{"surface":"page"}`, with no `source`, as `sprintshow sources` leaves out a key
+the file does not set. A caller that reads the `surface` field today reads it as before.
 
 ### Running a demo
 
@@ -164,7 +171,7 @@ the file where they apply.
 | The file does not parse, or breaks one of its rules | Before anything starts, with the file's line and the rule. |
 | The script names a source the file does not list | Before anything starts, and it lists the sources the file has. |
 | The script's surface is not its source's | Before anything starts, naming both. |
-| The script names more than one source | Before anything starts: a demo of more than one source is not built yet. |
+| The script's `**Source:**` line names more than one source, or anything but a source's name | Before anything starts, since the script does not parse. The message gives the line, and says that a script names one source. |
 | Something already answers on the port a page source's `serve` or `serve-dir` is to use | Before its command runs or its server starts. It names the source and the port, and says that an app already running is named with `base-url`. |
 | A page script names no source, and no option names its app | As today's `no server` (ensureServer in src/server.ts), and the message also says how to name a source. |
 | An iOS app script names no source, and no option names its app | As today's `no app` (ensureIosApp in src/server.ts), whose remedies are an iOS app's, and the message also says how to name a source. |
@@ -180,16 +187,12 @@ and exits 1 (Ending what a run started, below). For a script that names a source
 starts, so a script is caught before a capture. A script that names no source lints as it
 does today.
 
-## A demo that names more than one source
+## A demo of more than one source
 
-`**Source:**` takes a list, such as `**Source:** web, web-pictures`, and `sprintshow
-surface` already prints a list. This work parses the list and checks each name, and a run
-of a script that names more than one source refuses before anything starts. ss-7tg2w
-builds the demo that mixes sources: how a step says which source it acts on, how one
-capture moves between them, and what a video shows when it does. None of that changes what
-a caller types or reads. The run is still `sprintshow run <script>`, and `sprintshow
-sources` lists every source the same way. The file says what a source is, not one running
-copy of it, so a later run can bring up one source twice, such as at two commits.
+A capture script names one source, and its take shows that source alone. No step says
+which source it acts on, and no capture moves between sources. The file says what a source
+is, not one running copy of it, so two runs can each bring up one source, such as at two
+commits.
 
 ## The word: source
 
@@ -665,9 +668,10 @@ too. Each adds to the README what it builds, from the section above.
    start with its stop. The Debt entry in docs/architecture.md for that wait goes.
 2. **The file and what reads it.** A Sources part reads `sprintshow.toml` with smol-toml
    and holds it to every rule above, the working directory's or the one `--config` names.
-   `sprintshow sources` prints it. The parser reads `**Source:**` into a script's list of
-   sources, `sprintshow surface` prints the list, and `sprintshow lint` checks each name
-   and surface against the file. `sources` and `lint` take `--config`, and fail as "What
+   `sprintshow sources` prints it. The parser reads `**Source:**` into the script's source
+   and refuses a line that names anything but one source's name, `sprintshow surface`
+   prints it as `source`, and `sprintshow lint` checks the name and the surface against
+   the file. `sources` and `lint` take `--config`, and fail as "What
    the repository offers" and the failure table say when it names no file they can read. A
    run of a script that names a source, with no option that names its app, refuses it and
    says that sources are not run yet, until the next piece lands.

@@ -127,7 +127,7 @@ What a user runs, and the domains each draws on:
 | `sprintshow screenshot` | One PNG of the state the last step leaves, with nothing of the engine's drawn on it. | Demo script, Sources, App origin and Page, Terminal session or iOS app, Step proof, Capture |
 | `sprintshow assemble` | An MP4 from the frames and manifest of an agent's own capture. | Video |
 | `sprintshow lint` | A script's findings, before a capture. | Demo script, Sources, Lint findings |
-| `sprintshow surface` | The surface a script drives and the sources it names, as JSON, for a caller that decides what to start and pass before a capture. | Demo script |
+| `sprintshow surface` | The surface a script drives and the source it names, as JSON, for a caller that decides what to start and pass before a capture. | Demo script |
 | `sprintshow sources` | The sources a repository's `sprintshow.toml` offers, each with its name and surface, as JSON, for a caller that picks what to demo. | Sources |
 | The library | Each command's driver and the parts under it, for a caller that prepares its own page or drives its own steps. | Every domain but Samples |
 
