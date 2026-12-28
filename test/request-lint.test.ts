@@ -23,7 +23,7 @@ import path from 'node:path';
 
 import { parseRequest } from '../src/showcase-request.ts';
 import { lintRequest, type Resolution } from '../src/request-lint.ts';
-import { runCli, scratchDir, REPO } from './browser-fixture.ts';
+import { readmeRequest, runCli, scratchDir, REPO } from './browser-fixture.ts';
 
 const FIXTURES = path.join(REPO, 'test', 'fixtures', 'attest');
 const SAMPLE = path.join(FIXTURES, 'showcase.json');
@@ -279,14 +279,7 @@ describe('lintRequest', () => {
   });
 
   test("the README's example request resolves against the runs it names", () => {
-    const readme = readFileSync(path.join(REPO, 'README.md'), 'utf8');
-    const block = /### The request\n[\s\S]*?```json\n([\s\S]*?)\n```/.exec(readme);
-    assert.ok(block, "the README's request section holds a JSON example");
-    const request = JSON.parse(block[1]);
-    for (const entry of Object.values<any>(request.evidence)) entry.run = path.join(FIXTURES, entry.run);
-    const file = path.join(scratch.dir, 'readme.json');
-    writeFileSync(file, JSON.stringify(request));
-    const r = lintRequest(file);
+    const r = lintRequest(readmeRequest(scratch.dir));
     assert.deepEqual(errors(r), []);
     assert.deepEqual(warnings(r).map((w) => w.replace(/ the two runs' corpus hashes differ.*/, '')), ['scene 2:']);
   });

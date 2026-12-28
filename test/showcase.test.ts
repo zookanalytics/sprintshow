@@ -9,8 +9,10 @@
 // a directory holds one showcase's outputs: what an earlier showcase wrote and this one does
 // not is removed, and a showcase that fails while it draws leaves none of an earlier one's
 // outputs. A results table too long for one still continues on the next, each page
-// holding whole rows, and a scene or card that holds more than its still shows, an evidence
-// panel's content included, is refused rather than saved cut off. A run that holds one scenario name more than once shows each
+// holding whole rows. A scene's pictures take the room its text leaves them, so the README's
+// example request, whose compare shows two whole phone-sized pictures, draws, and a scene or
+// card that holds more than its still shows even so, an evidence panel's content included,
+// is refused rather than saved cut off. A run that holds one scenario name more than once shows each
 // instance in its results cell and in the account, by its instance id. A compare matches each
 // check by its place in the named steps, so a sentence recorded twice keeps both outcomes, and
 // it shows the values each side names in that side's panel. A
@@ -31,7 +33,7 @@ import { makeShowcase, sceneDocuments } from '../src/showcase.ts';
 import { lintRequest, type ResolvedScene } from '../src/request-lint.ts';
 import { VIEWPORT } from '../src/browser.ts';
 import { ffmpegBin } from '../src/ffmpeg.ts';
-import { launchBrowser, pngSize, runCli, scratchDir, stubFfmpeg, REPO } from './browser-fixture.ts';
+import { launchBrowser, pngSize, readmeRequest, runCli, scratchDir, stubFfmpeg, REPO } from './browser-fixture.ts';
 
 const { browser, skip } = await launchBrowser();
 after(() => browser?.close());
@@ -321,12 +323,17 @@ describe('sprintshow showcase --stills', { skip }, () => {
     }
 
     // The whole phone-sized picture is as tall as the room lets it be, so the values and the
-    // note fit only when the layout leaves them their room.
+    // note fit only when the scene makes room for them beside it.
     const note = 'The whole screen as the step left it, uncropped, so the viewer sees where the button sits on the board and what else it shows.';
     const tall = compare('compare-recorded-tall', (from) => ({ from, scenario: 'The board offers Clear done', steps: ['Sam is offered Clear done'], picture: 'web/002-inspect.png', recorded: ['offered'], note }));
     const res = await makeShowcase({ requestPath: tall, outDir: path.join(scratch.dir, 'compare-recorded-tall'), stills: true, log: () => {} });
     const account = JSON.parse(readFileSync(res.account, 'utf8'));
     assert.deepEqual(account.scenes[0].items.map((i: any) => i.recorded.map((v: any) => `${v.key} = ${v.value}`)), [['offered = false'], ['offered = true']]);
+  });
+
+  test("the README's example request draws: its compare's whole phone-sized pictures take the room the panels' text leaves", async () => {
+    const res = await makeShowcase({ requestPath: readmeRequest(scratch.dir), outDir: path.join(scratch.dir, 'readme'), stills: true, log: () => {} });
+    assert.equal(res.stills.length, 5);
   });
 
   test('a side that names no steps shows each step of its scenario, and the account lists those steps', async () => {

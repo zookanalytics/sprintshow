@@ -3,9 +3,10 @@
 // first (request-lint.ts), and an error it finds stops the showcase before anything is drawn.
 //
 // Each scene is a page the engine writes and captures in Chromium, with the caption bar and
-// the cover drawn as a proof run draws them (overlay.ts). A page that holds more than its
-// still shows is refused, never saved cut off, except a results table, which continues on
-// as many stills as its rows need. The stills go to the encoder
+// the cover drawn as a proof run draws them (overlay.ts). A scene's pictures take the room
+// that the text around them leaves, as Chromium lays that text out. A page that holds more
+// than its still shows even so is refused, never saved cut off, except a results table,
+// which continues on as many stills as its rows need. The stills go to the encoder
 // `assemble` uses, each scene's hold as its duration and its narration apart from its
 // caption. Nothing here decides what an outcome means: an outcome shows in the word a fixed
 // table gives it, beside the recorded words, and the account keeps every word as recorded.
@@ -285,6 +286,8 @@ const PANELS_HEIGHT = CONTENT_HEIGHT - 24 - 30;
 /** The height of a panel's own lines around its picture: its bar and the line naming where it was recorded. */
 const PANEL_CHROME = 44 + 44;
 const LINE = 27;
+/** The smallest height a scene gives a picture's box. */
+const MIN_BOX = 120;
 
 /** The height of the lines a side's panel shows with its picture: its sideLines, and its note. */
 function linesHeight(side: ResolvedSide, withChecks: boolean): number {
@@ -300,12 +303,19 @@ function linesHeight(side: ResolvedSide, withChecks: boolean): number {
  * side.
  */
 function layout(sides: ResolvedSide[], count: number, room: number, lines: number): Layout {
-  const sideBySide = { stacked: false, boxW: 590, boxH: Math.max(120, Math.floor((room - 12 * (Math.ceil(count / 2) - 1)) / Math.ceil(count / 2)) - PANEL_CHROME - lines) };
+  const sideBySide = { stacked: false, boxW: 590, boxH: Math.max(MIN_BOX, Math.floor((room - 12 * (Math.ceil(count / 2) - 1)) / Math.ceil(count / 2)) - PANEL_CHROME - lines) };
   const stacked = { stacked: true, boxW: 1198, boxH: Math.floor((room - 12 * (count - 1)) / count) - PANEL_CHROME - lines };
   const pictured = sides.filter((s) => s.picture !== null);
-  if (!pictured.length || stacked.boxH < 120) return sideBySide;
+  if (!pictured.length || stacked.boxH < MIN_BOX) return sideBySide;
   const smallest = (l: Layout): number => Math.min(...pictured.map((s) => framing(s, l.boxW, l.boxH).scale));
   return smallest(stacked) > smallest(sideBySide) ? stacked : sideBySide;
+}
+
+/** A scene of panels around pictures: the room its layout gives the pictures, how many rows of pictures it stacks, and the scene drawn with its pictures in a given room. */
+interface Panels {
+  room: Layout;
+  pictureRows: number;
+  draw: (room: Layout) => string;
 }
 
 type CompareScene = Extract<ResolvedScene, { kind: 'compare' }>;
@@ -344,16 +354,11 @@ function checkRows(scene: CompareScene): CheckRow[] {
   return rows.sort((a, b) => a.step - b.step || a.operation - b.operation || a.check - b.check);
 }
 
-function compareScene(request: ShowcaseRequest, scene: CompareScene): string {
+function compareScene(request: ShowcaseRequest, scene: CompareScene): Panels {
   const present = [scene.base, scene.proposed].filter((s): s is ResolvedSide => !isAbsentSide(s));
   const checks = checkRows(scene);
   const below = (checks.length ? 34 + 30 * checks.length : 0) + (scene.definitions === 'step-texts-and-files' ? 22 : 0);
   const room = layout(present, 2, PANELS_HEIGHT - below - 12, Math.max(...present.map((s) => linesHeight(s, false))));
-  const sides = (['base', 'proposed'] as const).map((which) => {
-    const side = scene[which];
-    if (isAbsentSide(side)) return counterpart(request, which, side);
-    return panel(request, side, `${sideLines(side, false)}${shot(side, room.boxW, room.boxH)}`);
-  });
   // A sentence that more than one row shows is told apart by the step and operation it sits in.
   const repeated = new Set(checks.filter((r, i) => checks.findIndex((x) => x.sentence === r.sentence) !== i).map((r) => r.sentence));
   const stepTexts = present[0].steps.map((step) => step.text);
@@ -366,14 +371,19 @@ function compareScene(request: ShowcaseRequest, scene: CompareScene): string {
     scene.definitions === 'step-texts-and-files'
       ? `<div class="row" style="color:${MUTED};font-size:13px">The two runs recorded the same step texts and definition files for this scenario; the definitions' contents were not compared.</div>`
       : '';
-  return page(
-    'Before and after: the same scenario and step, one run at each revision',
-    revisionsHeader(request),
-    `<div class="${room.stacked ? 'stack' : 'grid'}">${sides.join('')}</div>${rows.length || definitions ? `<div class="rows"><span class="title">WHAT THE RUNS CHECKED AT ${present[0].steps.length > 1 ? 'THESE STEPS' : 'THIS STEP'}</span>${rows.join('')}${definitions}</div>` : ''}`,
-  );
+  const checked = rows.length || definitions ? `<div class="rows"><span class="title">WHAT THE RUNS CHECKED AT ${present[0].steps.length > 1 ? 'THESE STEPS' : 'THIS STEP'}</span>${rows.join('')}${definitions}</div>` : '';
+  const draw = (room: Layout): string => {
+    const sides = (['base', 'proposed'] as const).map((which) => {
+      const side = scene[which];
+      if (isAbsentSide(side)) return counterpart(request, which, side);
+      return panel(request, side, `${sideLines(side, false)}${shot(side, room.boxW, room.boxH)}`);
+    });
+    return page('Before and after: the same scenario and step, one run at each revision', revisionsHeader(request), `<div class="${room.stacked ? 'stack' : 'grid'}">${sides.join('')}</div>${checked}`);
+  };
+  return { room, pictureRows: room.stacked ? 2 : 1, draw };
 }
 
-function evidenceScene(request: ShowcaseRequest, scene: Extract<ResolvedScene, { kind: 'evidence' }>): string {
+function evidenceScene(request: ShowcaseRequest, scene: Extract<ResolvedScene, { kind: 'evidence' }>): Panels {
   const sides = scene.items;
   const label = sides.length === 1 ? 'What the run recorded' : 'What the runs recorded';
   if (sides.length === 1) {
@@ -382,15 +392,19 @@ function evidenceScene(request: ShowcaseRequest, scene: Extract<ResolvedScene, {
     // Beside its lines, or above them across the panel, whichever shows the picture larger.
     const beside = { stacked: false, boxW: 560, boxH: PANELS_HEIGHT - PANEL_CHROME - 20 };
     const above = { stacked: true, boxW: 1170, boxH: PANELS_HEIGHT - PANEL_CHROME - 20 - linesHeight(side, true) };
-    const room = side.picture !== null && above.boxH >= 120 && framing(side, above.boxW, above.boxH).scale > framing(side, beside.boxW, beside.boxH).scale ? above : beside;
-    const body = room.stacked
-      ? `<div style="padding:10px 14px 0;display:flex;justify-content:center">${shot(side, room.boxW, room.boxH)}</div>${lines}`
-      : `<div class="single"><div style="padding:10px 14px">${shot(side, room.boxW, room.boxH)}</div><div>${lines}</div></div>`;
-    return page(label, revisionsHeader(request), panel(request, side, body));
+    const room = side.picture !== null && above.boxH >= MIN_BOX && framing(side, above.boxW, above.boxH).scale > framing(side, beside.boxW, beside.boxH).scale ? above : beside;
+    const draw = (room: Layout): string => {
+      const body = room.stacked
+        ? `<div style="padding:10px 14px 0;display:flex;justify-content:center">${shot(side, room.boxW, room.boxH)}</div>${lines}`
+        : `<div class="single"><div style="padding:10px 14px">${shot(side, room.boxW, room.boxH)}</div><div>${lines}</div></div>`;
+      return page(label, revisionsHeader(request), panel(request, side, body));
+    };
+    return { room, pictureRows: 1, draw };
   }
   const room = layout(sides, sides.length, PANELS_HEIGHT, Math.max(...sides.map((s) => linesHeight(s, true))));
-  const blocks = sides.map((side) => panel(request, side, `${shot(side, room.boxW, room.boxH)}${sideLines(side, true)}`));
-  return page(label, revisionsHeader(request), `<div class="${room.stacked ? 'stack' : 'grid'}">${blocks.join('')}</div>`);
+  const draw = (room: Layout): string =>
+    page(label, revisionsHeader(request), `<div class="${room.stacked ? 'stack' : 'grid'}">${sides.map((side) => panel(request, side, `${shot(side, room.boxW, room.boxH)}${sideLines(side, true)}`)).join('')}</div>`);
+  return { room, pictureRows: room.stacked ? sides.length : Math.ceil(sides.length / 2), draw };
 }
 
 /** Why a scenario of the corpus has no result in a run, in words the screen shows. */
@@ -496,9 +510,36 @@ async function resultsDocuments(page: Page, request: ShowcaseRequest, scene: Res
   return parts.map((p, i) => resultsPage(request, scene, head, p.rows, p.notes, parts.length > 1 ? ` · ${i + 1} of ${parts.length}` : ''));
 }
 
+/** Runs in the page: how far its content runs past the scene's area, and the height of its tallest picture. */
+function overrun(): { over: number; tallest: number } {
+  const box = document.querySelector('main') ?? document.body;
+  const heights = [...document.querySelectorAll('.shot')].map((shot) => shot.getBoundingClientRect().height);
+  return { over: box.scrollHeight - box.clientHeight, tallest: Math.max(0, ...heights) };
+}
+
+/**
+ * Draw `panels` with its pictures in the room its layout gives them, which rests on estimates
+ * of the text around them, and while the page runs past the scene's area, draw it again with
+ * its pictures shorter by as much, split over the rows of pictures it stacks, at most three
+ * times. No picture's box is made shorter than MIN_BOX, so a scene that runs over even then is
+ * left for `still` to refuse.
+ */
+async function fitted(page: Page, panels: Panels): Promise<string> {
+  let html = panels.draw(panels.room);
+  for (let tries = 0; tries < 3; tries++) {
+    await page.setContent(html, { waitUntil: 'load' });
+    const { over, tallest } = await page.evaluate(overrun);
+    const boxH = Math.floor(tallest) - Math.ceil(over / panels.pictureRows);
+    if (over <= 0 || boxH < MIN_BOX) break;
+    html = panels.draw({ ...panels.room, boxH });
+  }
+  return html;
+}
+
 /**
  * The documents scene `scene` is drawn from, one for each still: one for most scenes, and
- * as many as a results table needs to show every row. `page` lays a results table out.
+ * as many as a results table needs to show every row. `page` lays a results table out, and
+ * fits a scene's pictures to the room its text leaves them.
  */
 export async function sceneDocuments(page: Page, resolution: Resolution, scene: ResolvedScene): Promise<string[]> {
   const { request } = resolution;
@@ -506,9 +547,9 @@ export async function sceneDocuments(page: Page, resolution: Resolution, scene: 
     case 'change':
       return [changeScene(request, resolution)];
     case 'compare':
-      return [compareScene(request, scene)];
+      return [await fitted(page, compareScene(request, scene))];
     case 'evidence':
-      return [evidenceScene(request, scene)];
+      return [await fitted(page, evidenceScene(request, scene))];
     case 'results':
       return resultsDocuments(page, request, scene);
   }
