@@ -101,11 +101,20 @@ run that holds one:
 - A scenario the compiler did not compile: one excluded by a tag, one with a step that
   matched no definition, and one with no compiled plan.
 - Pictures under several personas or seats, and a scenario run on several devices.
+- A picture that landed from an earlier session of its scenario and that the run's pull did
+  not refresh. Attest's evidence sink keeps a record of which session left each picture, and
+  names such a picture in an `attest.runner.evidence-pull-failed` diagnostic saying it may be
+  stale. The 0.5.2 runner pulls a scenario's evidence once, after its steps or after a failed
+  bootstrap, so the runs recorded here do not hold one. `sprintshow evidence` gives the
+  diagnostic as the picture's `notRefreshed`, and lint refuses the picture.
 
 ## Cases this build does not take
 
 - A run written by an Attest version other than 0.5.1 and 0.5.2 is refused, naming the
   versions sprintshow reads.
+- A run whose report records a scenario's instance id, a persona, a seat or a picture's path
+  that would leave the run's directory is refused, naming the field. Attest's own contract
+  refuses these, and the reader joins them into the files it reads.
 - A scenario a run holds more than once under one name, as a device profile or an outline's
   rows may make, cannot be shown. A request names a scenario by its name, and lint refuses a
   name that picks more than one.

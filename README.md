@@ -687,8 +687,9 @@ shows that commit as the checkout Attest ran in, compared with nothing.
 ### What lint checks
 
 `sprintshow lint` on a `.json` file reads it as a request. Each reference must resolve to
-a run, scenario, step, picture or recorded value the evidence holds, and a picture must
-have landed in the run's directory. A compare's base side shows the base item, and its
+a run, scenario, step, picture or recorded value the evidence holds. A picture must have
+landed in the run's directory, and not be one Attest says the run's pull did not refresh,
+which holds an earlier session's bytes. A compare's base side shows the base item, and its
 proposed side the proposed item. Neither may be a run whose browser Attest simulated, and
 the two name one scenario and the same steps, in runs that ran the same definitions of it.
 When their corpus hashes do not show that, the pair stands on identical recorded step texts

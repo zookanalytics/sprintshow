@@ -8,7 +8,8 @@
 //
 // A refusal case copies a fixture run and changes what the real write would change: the
 // writer's version in engine.version, a format version, a word Attest might add, or the
-// run-report.json Attest writes only once a run ends.
+// run-report.json Attest writes only once a run ends. A path case writes what Attest's own
+// contract refuses, a recorded path that leaves the run's directory.
 
 import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,6 +23,15 @@ import { runCli, scratchDir, REPO } from './browser-fixture.ts';
 const RUNS = path.join(REPO, 'test', 'fixtures', 'attest', 'runs');
 const BASE_COMMIT = 'a6737817904f5864ba556d24d10c180fa8d4cb98';
 const PROPOSED_COMMIT = '69e6e4a1dc5ee3a7697ec9e1d5b265c216f4b07e';
+/**
+ * What Attest 0.5.2 records (staleEvidence, dist/runtime/runner/evidence-sink.js) when a pull
+ * into a scenario's directory cannot refresh a picture an earlier session of the scenario left
+ * there, here for a picture of the proposed run's first scenario. Its runner pulls a scenario's
+ * evidence once, after the scenario's steps or after a failed bootstrap, so no run recorded
+ * here holds it.
+ */
+const NOT_REFRESHED =
+  'evidence ref "web/002-inspect.png" of session sid_my6tz2gc-d29fcd13baa44e0f (persona "sam") was not refreshed by this pull — the bytes under the run directory were pulled from an earlier session (sid_earlier) of this scenario instance and may be stale: this session\'s artifact listing never named it';
 
 const scratch = scratchDir();
 after(() => scratch.cleanup());
@@ -145,6 +155,17 @@ describe('readAttestRun', () => {
     writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), runId: 'run_other' }));
     assert.throws(() => readAttestRun(dir), /run-admission\.json .* names run run_other, where run-report\.json names run run_my6tz2cb-56d2c981a5238066 at runId$/);
   });
+
+  test('refuses a recorded path that would leave the run\'s directory, naming the field', () => {
+    const pulled = changedRun('proposed', (r) => (r.scenarios[0].report.pulledEvidence[1].path = '../../../../outside.png'));
+    assert.throws(() => readAttestRun(pulled), /records "\.\.\/\.\.\/\.\.\/\.\.\/outside\.png", a path that does not stay inside the run's directory at scenarios\[0\]\.report\.pulledEvidence\[1\]\.path$/);
+    const ref = changedRun('proposed', (r) => (r.scenarios[0].report.steps[1].operations[0].evidence[0].path = '/etc/outside.png'));
+    assert.throws(() => readAttestRun(ref), /records "\/etc\/outside\.png", a path that does not stay inside the run's directory at scenarios\[0\]\.report\.steps\[1\]\.operations\[0\]\.evidence\[0\]\.path$/);
+    const persona = changedRun('proposed', (r) => (r.scenarios[0].report.steps[0].persona = '..'));
+    assert.throws(() => readAttestRun(persona), /at scenarios\[0\]\.report\.steps\[0\]\.persona$/);
+    const instance = changedRun('proposed', (r) => (r.scenarios[0].scenarioInstanceId = 'features/clear-done'));
+    assert.throws(() => readAttestRun(instance), /records "features\/clear-done", which names more or less than one directory at scenarios\[0\]\.scenarioInstanceId$/);
+  });
 });
 
 describe('readEvidence', () => {
@@ -164,6 +185,15 @@ describe('readEvidence', () => {
     const picture = item.scenarios[0].steps[0].operations[0].evidence[0];
     assert.equal(picture.landed, false);
     assert.match(picture.notLanded ?? '', /^attest\.runner\.evidence-pull-failed: evidence ref "web\/001-goto\.png"/);
+    assert.equal(picture.notRefreshed, null);
+  });
+
+  test('names the run\'s own diagnostic for a picture that landed and that the run\'s pull did not refresh', () => {
+    const dir = changedRun('proposed', (r) => r.scenarios[0].report.diagnostics.push({ severity: 'warning', code: 'attest.runner.evidence-pull-failed', message: NOT_REFRESHED }));
+    const steps = (readEvidence(dir) as ValidationRunEvidence).scenarios[0].steps;
+    const [opened, offered] = [steps[0], steps[1]].map((s) => s.operations[0].evidence[0]);
+    assert.deepEqual([offered.path, offered.landed, offered.notLanded, offered.notRefreshed], ['web/002-inspect.png', true, null, `attest.runner.evidence-pull-failed: ${NOT_REFRESHED}`]);
+    assert.deepEqual([opened.path, opened.notRefreshed], ['web/001-goto.png', null]);
   });
 
   test('lists a directory of runs in the order they were created, with a run it does not read marked', () => {

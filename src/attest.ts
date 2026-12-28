@@ -8,7 +8,11 @@
 // what the compiler made of it, which Attest writes as the run starts. A step's pictures sit
 // under scenarios/<scenarioInstanceId>/<seat ?? persona>/<path>, for each one the scenario's
 // pulledEvidence lists. A picture a step recorded that pulledEvidence leaves out never
-// landed, and the scenario's attest.runner.evidence-pull-failed diagnostic names it.
+// landed, and the scenario's attest.runner.evidence-pull-failed diagnostic names it. The same
+// diagnostic on a picture that landed says this run's pull did not refresh it, so its bytes
+// came from an earlier session of the scenario. Attest's contract holds each path it records
+// inside the run's directory, and the reader refuses one that would leave it, because it
+// joins those paths into the file it reads.
 //
 // Attest's report formats change between minor versions, and a patch release has moved
 // what a field means without changing the format's version number. So the reader reads a
@@ -31,6 +35,7 @@ const RUN_REPORT = 'run-report.json';
 const RUN_ADMISSION = 'run-admission.json';
 const CORPUS_SNAPSHOT = 'corpus-snapshot.json';
 const HTML_REPORT = path.join('report', 'index.html');
+const EVIDENCE_PULL_FAILED = 'attest.runner.evidence-pull-failed';
 
 const FINALIZE_STATUSES = ['passed', 'failed', 'mixed', 'aborted'] as const;
 const SCENARIO_OUTCOMES = ['passed', 'failed', 'skipped', 'unknown'] as const;
@@ -71,6 +76,12 @@ export interface AttestEvidence {
   landed: boolean;
   /** Where its bytes are, relative to the run's directory, when it landed; otherwise null. */
   file: string | null;
+  /**
+   * The scenario's evidence-pull-failed diagnostic that names it, as `<code>: <message>`: why
+   * it never landed, or, for one that landed, that this run's pull did not refresh bytes an
+   * earlier session of the scenario left. Null when no diagnostic names it.
+   */
+  pullFailed: string | null;
 }
 
 export interface AttestOperation {
@@ -189,6 +200,26 @@ function optionalText(value: unknown, at: Where, field: string): string | null {
   return value === undefined ? null : text(value, at, field);
 }
 
+/** A path Attest records relative to a directory of the run: not empty, no leading separator, no scheme or drive prefix, and no `..` segment. */
+function relativePath(value: unknown, at: Where, field: string): string {
+  const p = text(value, at, field);
+  if (p === '' || p.startsWith('/') || p.startsWith('\\') || /^[A-Za-z][A-Za-z0-9+.-]*:/.test(p) || p.split(/[/\\]/).includes('..')) {
+    refuse(at, field, `records ${JSON.stringify(p)}, a path that does not stay inside the run's directory`);
+  }
+  return p;
+}
+
+/** One directory name Attest records, such as a scenario's instance id, a persona or a seat. */
+function segment(value: unknown, at: Where, field: string): string {
+  const s = relativePath(value, at, field);
+  if (s.includes('/') || s.includes('\\') || s === '.') refuse(at, field, `records ${JSON.stringify(s)}, which names more or less than one directory`);
+  return s;
+}
+
+function optionalSegment(value: unknown, at: Where, field: string): string | null {
+  return value === undefined ? null : segment(value, at, field);
+}
+
 function whole(value: unknown, at: Where, field: string): number {
   if (typeof value !== 'number' || !Number.isInteger(value)) refuse(at, field, 'holds no whole number');
   return value;
@@ -289,20 +320,39 @@ export function readAttestRun(dir: string): AttestRun {
   return run;
 }
 
+/** What a scenario's steps need to place their pictures: its instance id, the pictures it pulled, and its evidence-pull-failed diagnostics. */
+interface Pulled {
+  scenarioId: string;
+  landed: Set<string>;
+  failures: AttestDiagnostic[];
+}
+
+/**
+ * The evidence-pull-failed diagnostic that names the picture at `refPath` under `folder`. Each
+ * message Attest 0.5.1 and 0.5.2 write for a picture names it as "<path>", and its session's
+ * folder, the seat or persona, as (persona "<folder>").
+ */
+function pullFailureFor(failures: AttestDiagnostic[], folder: string, refPath: string): string | null {
+  const said = failures.find((d) => d.message.includes(`"${refPath}"`) && d.message.includes(`(persona "${folder}")`));
+  return said ? `${said.code}: ${said.message}` : null;
+}
+
 function readScenario(value: unknown, at: Where, field: string): AttestScenario {
   const entry = record(value, at, field);
-  const id = text(entry.scenarioInstanceId, at, `${field}.scenarioInstanceId`);
+  const id = segment(entry.scenarioInstanceId, at, `${field}.scenarioInstanceId`);
   const report = record(entry.report, at, `${field}.report`);
   formatVersion(report.version, 2, at, `${field}.report.version`);
+  const scenarioDiagnostics = diagnostics(report.diagnostics, at, `${field}.report.diagnostics`);
   // A picture lands under its step's seat, or its persona when the step names no seat.
   const landed = new Set(
     list(report.pulledEvidence, at, `${field}.report.pulledEvidence`).map((p, i) => {
       const o = record(p, at, `${field}.report.pulledEvidence[${i}]`);
-      const folder = optionalText(o.seat, at, `${field}.report.pulledEvidence[${i}].seat`) ?? text(o.persona, at, `${field}.report.pulledEvidence[${i}].persona`);
-      return `${folder}/${text(o.path, at, `${field}.report.pulledEvidence[${i}].path`)}`;
+      const folder = optionalSegment(o.seat, at, `${field}.report.pulledEvidence[${i}].seat`) ?? segment(o.persona, at, `${field}.report.pulledEvidence[${i}].persona`);
+      return `${folder}/${relativePath(o.path, at, `${field}.report.pulledEvidence[${i}].path`)}`;
     }),
   );
-  const steps = list(report.steps, at, `${field}.report.steps`).map((s, i) => readStep(s, at, `${field}.report.steps[${i}]`, id, landed));
+  const pulled: Pulled = { scenarioId: id, landed, failures: scenarioDiagnostics.filter((d) => d.code === EVIDENCE_PULL_FAILED) };
+  const steps = list(report.steps, at, `${field}.report.steps`).map((s, i) => readStep(s, at, `${field}.report.steps[${i}]`, pulled));
   return {
     name: text(report.scenario, at, `${field}.report.scenario`),
     id,
@@ -311,14 +361,14 @@ function readScenario(value: unknown, at: Where, field: string): AttestScenario 
     outcome: word(report.outcome, SCENARIO_OUTCOMES, at, `${field}.report.outcome`),
     session: word(report.sessionStatus, SESSION_STATUSES, at, `${field}.report.sessionStatus`),
     steps,
-    diagnostics: diagnostics(report.diagnostics, at, `${field}.report.diagnostics`),
+    diagnostics: scenarioDiagnostics,
   };
 }
 
-function readStep(value: unknown, at: Where, field: string, scenarioId: string, landed: Set<string>): AttestStep {
+function readStep(value: unknown, at: Where, field: string, pulled: Pulled): AttestStep {
   const step = record(value, at, field);
-  const persona = text(step.persona, at, `${field}.persona`);
-  const folder = optionalText(step.seat, at, `${field}.seat`) ?? persona;
+  const persona = segment(step.persona, at, `${field}.persona`);
+  const folder = optionalSegment(step.seat, at, `${field}.seat`) ?? persona;
   const source = record(step.source, at, `${field}.source`);
   return {
     text: text(step.stepText, at, `${field}.stepText`),
@@ -327,11 +377,11 @@ function readStep(value: unknown, at: Where, field: string, scenarioId: string, 
     status: word(step.status, STEP_STATUSES, at, `${field}.status`),
     definition: text(source.l2File, at, `${field}.source.l2File`),
     definitionKind: word(source.kind, SOURCE_KINDS, at, `${field}.source.kind`),
-    operations: list(step.operations, at, `${field}.operations`).map((o, i) => readOperation(o, at, `${field}.operations[${i}]`, scenarioId, folder, landed)),
+    operations: list(step.operations, at, `${field}.operations`).map((o, i) => readOperation(o, at, `${field}.operations[${i}]`, folder, pulled)),
   };
 }
 
-function readOperation(value: unknown, at: Where, field: string, scenarioId: string, folder: string, landed: Set<string>): AttestOperation {
+function readOperation(value: unknown, at: Where, field: string, folder: string, pulled: Pulled): AttestOperation {
   const op = record(value, at, field);
   const call = record(op.call, at, `${field}.call`);
   const address = ['surface', 'module', 'verb'].map((k) => text(call[k], at, `${field}.call.${k}`)).join('/');
@@ -347,14 +397,15 @@ function readOperation(value: unknown, at: Where, field: string, scenarioId: str
     sent: op.body === undefined ? null : record(op.body, at, `${field}.body`),
     evidence: list(op.evidence, at, `${field}.evidence`).map((e, i) => {
       const ref = record(e, at, `${field}.evidence[${i}]`);
-      const refPath = text(ref.path, at, `${field}.evidence[${i}].path`);
-      const isLanded = landed.has(`${folder}/${refPath}`);
+      const refPath = relativePath(ref.path, at, `${field}.evidence[${i}].path`);
+      const isLanded = pulled.landed.has(`${folder}/${refPath}`);
       return {
         kind: text(ref.kind, at, `${field}.evidence[${i}].kind`),
         path: refPath,
         label: optionalText(ref.label, at, `${field}.evidence[${i}].label`),
         landed: isLanded,
-        file: isLanded ? path.posix.join('scenarios', scenarioId, folder, refPath) : null,
+        file: isLanded ? path.posix.join('scenarios', pulled.scenarioId, folder, refPath) : null,
+        pullFailed: pullFailureFor(pulled.failures, folder, refPath),
       };
     }),
   };

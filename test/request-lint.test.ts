@@ -3,8 +3,9 @@
 // field, before any evidence is read. Lint then resolves each reference against the
 // committed Attest runs (test/fixtures/attest) and gives an error for each case of the
 // design's failure table a validation run can meet: a location that holds no run it reads,
-// a scenario, step, picture or value the results do not hold, a picture that never landed,
-// a compare side of the wrong role or of a simulated run, and a pair whose sides name
+// a scenario, step, picture or value the results do not hold, a picture that never landed
+// or that the run's pull did not refresh, a compare side of the wrong role or of a simulated
+// run, and a pair whose sides name
 // different checks or ran different definitions. It warns of a pair whose corpus hashes do
 // not show the same definitions, of a caption past one line, and of each outcome the
 // evidence holds that no scene shows.
@@ -160,6 +161,20 @@ describe('lintRequest', () => {
     assert.match(errors(r)[0], /scene 6: item 1: picture "web\/001-goto\.png" of run run_my6u20am-02185af9b8af1297 never landed in the run's directory: attest\.runner\.evidence-pull-failed: evidence ref "web\/001-goto\.png"/);
     const log = lint((req) => (scene(req, 1).compare.base.picture = 'web/002-inspect.log') && delete scene(req, 1).compare.base.crop);
     assert.match(errors(log)[0], /scene 2: the base side: "web\/002-inspect\.log" is console evidence, and a scene draws a PNG picture/);
+  });
+
+  test('a picture that landed and that the run\'s pull did not refresh is an error naming the run\'s diagnostic', () => {
+    // Attest 0.5.2's wording for it (staleEvidence, dist/runtime/runner/evidence-sink.js). Its
+    // runner pulls a scenario's evidence once, so no recorded run holds it.
+    const said = 'evidence ref "web/002-inspect.png" of session sid_my6tz2gc-d29fcd13baa44e0f (persona "sam") was not refreshed by this pull — the bytes under the run directory were pulled from an earlier session (sid_earlier) of this scenario instance and may be stale: this session\'s artifact listing never named it';
+    const run = path.join(scratch.dir, 'not-refreshed-run');
+    cpSync(path.join(FIXTURES, 'runs', 'proposed'), run, { recursive: true });
+    const report = JSON.parse(readFileSync(path.join(run, 'run-report.json'), 'utf8'));
+    report.scenarios[0].report.diagnostics.push({ severity: 'warning', code: 'attest.runner.evidence-pull-failed', message: said });
+    writeFileSync(path.join(run, 'run-report.json'), JSON.stringify(report));
+    assert.deepEqual(errors(lint((req) => (req.evidence['proposed-run'].run = run))), [
+      `scene 2: the proposed side: picture "web/002-inspect.png" of run run_my6tz2cb-56d2c981a5238066 holds bytes an earlier session of the scenario left, which this run's pull did not refresh, so it may not show this run: attest.runner.evidence-pull-failed: ${said}`,
+    ]);
   });
 
   test('a compare side of the other revision, of a repeat or of a simulated run is an error naming the scene and side', () => {

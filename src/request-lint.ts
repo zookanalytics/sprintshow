@@ -140,10 +140,8 @@ function resolveSide(side: Side, item: ResolvedItem & { run: AttestRun }, where:
       );
     }
     const { ref, step } = found as { ref: AttestEvidence; step: AttestStep };
-    if (!ref.landed || ref.file === null) {
-      const said = scenario.diagnostics.find((d) => d.code === 'attest.runner.evidence-pull-failed' && d.message.includes(`"${ref.path}"`));
-      refuse(`picture ${quote(ref.path)} of run ${run.id} never landed in the run's directory${said ? `: ${said.code}: ${said.message}` : ''}`);
-    }
+    if (!ref.landed || ref.file === null) refuse(`picture ${quote(ref.path)} of run ${run.id} never landed in the run's directory${ref.pullFailed ? `: ${ref.pullFailed}` : ''}`);
+    if (ref.pullFailed) refuse(`picture ${quote(ref.path)} of run ${run.id} holds bytes an earlier session of the scenario left, which this run's pull did not refresh, so it may not show this run: ${ref.pullFailed}`);
     if (!PICTURE_EXTENSIONS.includes(path.extname(ref.path).toLowerCase())) refuse(`${quote(ref.path)} is ${ref.kind} evidence, and a scene draws a PNG picture`);
     const file = path.join(run.dir, ref.file as string);
     if (!existsSync(file)) refuse(`run ${run.id} lists picture ${quote(ref.path)} as landed, and ${file} does not exist`);

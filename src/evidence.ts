@@ -12,7 +12,7 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
-import { readAttestRun, isAttestRunDir, ATTEST_ENGINE, ATTEST_VERSIONS_READ, type AttestRun, type AttestScenario, type AttestDiagnostic, type AttestNotRun, type AttestStagedFile, type RunOutcome } from './attest.ts';
+import { readAttestRun, isAttestRunDir, ATTEST_ENGINE, ATTEST_VERSIONS_READ, type AttestRun, type AttestEvidence, type AttestNotRun, type AttestStagedFile, type RunOutcome } from './attest.ts';
 
 /** What this version of the evidence domain reads, for a refusal to name. */
 export const EVIDENCE_KINDS_READ = `a completed Attest run's directory, the one that holds its run-report.json, written by ${ATTEST_ENGINE} ${ATTEST_VERSIONS_READ.join(' or ')}, and a directory of such runs, such as an Attest project's .attest/runs`;
@@ -32,6 +32,8 @@ export interface EvidencePicture {
   landed: boolean;
   /** Why it is not in the run's directory, from the run's own diagnostic when it has one. Null when it landed. */
   notLanded: string | null;
+  /** For a picture that landed, the run's diagnostic saying this run's pull did not refresh bytes an earlier session of the scenario left, which may be stale. Null otherwise. */
+  notRefreshed: string | null;
 }
 
 export interface EvidenceStep {
@@ -117,10 +119,10 @@ export function outcomeCounts(scenarios: { outcome: string }[]): OutcomeCounts {
   return Object.fromEntries(Object.keys(counts).sort().map((k) => [k, counts[k]])) as OutcomeCounts;
 }
 
-/** The run's diagnostic for a picture that never landed, when it has one. */
-function notLandedReason(scenario: AttestScenario, persona: string, picture: string): string {
-  const said = scenario.diagnostics.find((d: AttestDiagnostic) => d.code === 'attest.runner.evidence-pull-failed' && d.message.includes(`"${picture}"`) && d.message.includes(`"${persona}"`));
-  return said ? `${said.code}: ${said.message}` : 'the scenario lists no such picture among those it pulled into the run directory';
+/** What the evidence says of a picture's bytes: why they are not in the run's directory, or why those there may be stale. */
+function pictureFacts(e: AttestEvidence): Pick<EvidencePicture, 'notLanded' | 'notRefreshed'> {
+  if (e.landed) return { notLanded: null, notRefreshed: e.pullFailed };
+  return { notLanded: e.pullFailed ?? 'the scenario lists no such picture among those it pulled into the run directory', notRefreshed: null };
 }
 
 /** A completed Attest run as the evidence domain gives it, with `location` as the caller named it. */
@@ -160,7 +162,7 @@ export function attestEvidence(run: AttestRun, location: string): ValidationRunE
           status: o.status,
           checks: o.checks,
           recorded: o.recorded,
-          evidence: o.evidence.map((e) => ({ kind: e.kind, path: e.path, label: e.label, landed: e.landed, notLanded: e.landed ? null : notLandedReason(s, step.persona, e.path) })),
+          evidence: o.evidence.map((e) => ({ kind: e.kind, path: e.path, label: e.label, landed: e.landed, ...pictureFacts(e) })),
         })),
       })),
     })),
@@ -193,8 +195,10 @@ function listRuns(dir: string, location: string): RunListing {
       }
     });
   // A run's createdAt is an ISO time, so text order is time order. A run that cannot be read
-  // has none and follows, by its directory's name.
-  runs.sort((a, b) => (a.createdAt ?? '\uffff').localeCompare(b.createdAt ?? '\uffff') || a.location.localeCompare(b.location));
+  // has none and follows, by its directory's name. The order compares code units, so no
+  // host's locale changes it.
+  const order = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+  runs.sort((a, b) => order(a.createdAt ?? '\uffff', b.createdAt ?? '\uffff') || order(a.location, b.location));
   return { kind: 'validation-runs', tool: 'attest', location, runs };
 }
 
