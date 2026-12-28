@@ -225,18 +225,11 @@ What a user runs, and the domains each draws on:
 - Every kind of app is named through the same options: `--base-url` for one already
   running, and `--serve` for the command that brings one up. `--port` names the loopback
   port of each server a run starts, whatever the kind of app.
-- Playwright drives Chromium for every capture, and a device a script names is one from
-  Playwright's registry.
 - A run takes an iOS app as it stands and never relaunches it, so the arguments it was
   launched with hold.
-- The engine draws its captions, cards, pointer, terminal and an iOS device's screen in
-  the page, and ffmpeg draws no text. Text drawn in the page stays sharp at any scale.
-- The terminal is the engine's own: xterm.js in a page the engine writes, on bash in a
-  pseudo-terminal.
 - Signing in to an app and seeding its data are the caller's, who hands a capture a
   prepared page, and a script's `**Auth:**` line is read and ignored. Vercel's Deployment
-  Protection is the exception: the engine passes it itself, with the bypass key from the
-  environment.
+  Protection is the exception: the engine passes it itself.
 - The proof video and an agent that drives its own browser share one hand-off: frames and
   a `manifest.json`, which `assemble` encodes.
 - The engine keeps `.captures/` out of the git repository it is made in, unless that
