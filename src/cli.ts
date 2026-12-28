@@ -11,6 +11,7 @@ import { runDemo, runScreenshot, type CaptureMode, type RunResult } from './run.
 import { assembleVideo, type AssembleResult } from './assemble.ts';
 import { capturedVideoName } from './capture.ts';
 import { lintCli } from './lint.ts';
+import { lintRequestCli } from './request-lint.ts';
 import { readEvidence } from './evidence.ts';
 import { outputSlug, surfaceOf } from './demo-script.ts';
 import { loadDemo } from './script-file.ts';
@@ -32,6 +33,8 @@ Usage:
   sprintshow evidence <location>               Print what a completed Attest run, or a
                                                directory of runs, recorded, as JSON
   sprintshow lint <demo.md> [--strict]         Check a demo script before capturing
+  sprintshow lint <request.json> [--strict]    Check a showcase request against the
+                                               evidence it names
   sprintshow surface <demo.md>                 Print the surface a demo script drives,
                                                page, terminal or ios, as JSON
   sprintshow provision appium                  Install Appium and its XCUITest driver, and
@@ -431,8 +434,9 @@ async function main(): Promise<number> {
     case 'evidence':
       return evidenceCommand(rest);
     case 'lint': {
-      const { positional: script, values: flags } = collect('lint', rest);
-      return lintCli(script, Boolean(flags.strict));
+      // A showcase request is JSON, and a demo script is Markdown.
+      const { positional: file, values: flags } = collect('lint', rest);
+      return file?.endsWith('.json') ? lintRequestCli(file, Boolean(flags.strict)) : lintCli(file, Boolean(flags.strict));
     }
     case 'surface':
       return surfaceCommand(rest);

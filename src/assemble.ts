@@ -72,7 +72,7 @@ function writeConcat(listPath: string, frames: { abs: string; duration: number }
 }
 
 /** Width and height from a PNG's header, or null for a file that is not a PNG. */
-function pngSize(file: string): { width: number; height: number } | null {
+export function pngSize(file: string): { width: number; height: number } | null {
   const head = Buffer.alloc(24);
   const fd = openSync(file, 'r');
   try {

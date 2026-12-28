@@ -1,0 +1,46 @@
+{
+  "showcase": 1,
+  "label": "Made from Attest runs recorded of sprintshow's sample app at each revision. Nothing was rerun to make it.",
+  "change": {
+    "title": "Clear the board's done tasks, once a confirmation is answered",
+    "summary": [
+      "The board offers Clear done beside its counts.",
+      "Clear done asks before it removes anything, and Remove takes away only the done tasks."
+    ],
+    "why": "Before this change, a done task stayed on the board until it was undone.",
+    "base": { "revision": "a6737817904f5864ba556d24d10c180fa8d4cb98", "label": "the sample app before the change" },
+    "proposed": { "revision": "69e6e4a1dc5ee3a7697ec9e1d5b265c216f4b07e", "label": "the sample app with Clear done and its confirmation" }
+  },
+  "evidence": {
+    "base-run": { "kind": "validation-run", "tool": "attest", "run": "runs/base", "revision": "base" },
+    "proposed-run": { "kind": "validation-run", "tool": "attest", "run": "runs/proposed", "revision": "proposed" },
+    "proposed-again": { "kind": "validation-run", "tool": "attest", "run": "runs/proposed-one-scenario", "revision": "proposed", "role": "repeat" },
+    "dry-run": { "kind": "validation-run", "tool": "attest", "run": "runs/proposed-simulated", "revision": "proposed", "role": "superseded-attempt",
+      "note": "A dry run, whose web outcomes Attest's stub decided, so it shows nothing of the app." }
+  },
+  "absent": [
+    { "kind": "kept-picture", "note": "The repository keeps no reference picture of the board, so nothing here is a visual-test result." }
+  ],
+  "story": [
+    { "caption": "With this change, the board can clear its done tasks.", "change": true },
+    { "caption": "Before, the board offers no Clear done. After, it does.", "compare": {
+      "base": { "from": "base-run", "scenario": "The board offers Clear done", "steps": ["Sam is offered Clear done"],
+        "picture": "web/002-inspect.png", "crop": [0, 220, 390, 270] },
+      "proposed": { "from": "proposed-run", "scenario": "The board offers Clear done", "steps": ["Sam is offered Clear done"],
+        "picture": "web/002-inspect.png", "crop": [0, 220, 390, 270], "callout": [246, 410, 112, 50] } } },
+    { "caption": "Clear done asks before it removes anything.", "compare": {
+      "base": { "from": "base-run", "scenario": "Clearing removes only the done tasks", "steps": ["Sam clears the done tasks"] },
+      "proposed": { "from": "proposed-run", "scenario": "Clearing removes only the done tasks", "steps": ["Sam clears the done tasks"],
+        "picture": "web/007-click.png", "crop": [10, 340, 370, 160], "callout": [24, 362, 342, 120] } } },
+    { "caption": "Remove takes away the done task and keeps the open one.", "evidence": [
+      { "from": "proposed-run", "scenario": "Clearing removes only the done tasks", "steps": ["only the open task is left"],
+        "picture": "web/009-inspect.png", "crop": [0, 220, 390, 240], "recorded": ["count", "done", "first"] } ] },
+    { "caption": "Both scenarios failed before the change and pass with it.",
+      "results": { "runs": ["base-run", "proposed-run"], "repeats": ["proposed-again"] } }
+  ],
+  "limits": [
+    "The runs drove the board in a phone-sized browser, so a desktop layout is not shown.",
+    "Attest records no revision of the app it tested. Each run's revision is the one the request states, the commit of the checkout whose sample app the run staged.",
+    "Cancelling the confirmation is not shown: no scenario recorded it."
+  ]
+}
