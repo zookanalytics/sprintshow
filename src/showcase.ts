@@ -220,10 +220,12 @@ function stepLines(side: ResolvedSide, withChecks: boolean): string {
     .join('');
 }
 
+/** The values a side shows, each with the step that recorded it when the side names more than one. */
 function recordedLine(side: ResolvedSide): string {
   if (!side.recorded.length) return '';
-  const values = side.recorded.map((r) => `<span class="mono">${esc(r.key)}</span> = <span class="mono">${esc(typeof r.value === 'string' ? r.value : JSON.stringify(r.value))}</span>`);
-  return `<div class="recorded">What the step recorded: ${values.join(' · ')}</div>`;
+  const several = side.steps.length > 1;
+  const values = side.recorded.map((r) => `<span class="mono">${esc(r.key)}</span> = <span class="mono">${esc(typeof r.value === 'string' ? r.value : JSON.stringify(r.value))}</span>${several ? ` at ${q(r.step)}` : ''}`);
+  return `<div class="recorded">What the step${several ? 's' : ''} recorded: ${values.join(' · ')}</div>`;
 }
 
 function panel(request: ShowcaseRequest, side: ResolvedSide, body: string): string {

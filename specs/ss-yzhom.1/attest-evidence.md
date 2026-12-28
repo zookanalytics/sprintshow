@@ -119,6 +119,9 @@ run that holds one:
   rows may make, cannot be shown in a compare or an evidence scene. A request names a
   scenario by its name, and lint refuses a name that picks more than one. A results table
   shows each such instance in the run's cell, by its instance id.
+- A picture path or a recorded value that more than one of a side's named steps recorded,
+  as steps of two personas' sessions can, is refused. A request names a picture by its path
+  and a value by its key, so a side that shows one names only the step that recorded it.
 - A picture that is not a PNG is listed by `sprintshow evidence` and refused as a scene's
   picture.
 - A scene, the cover or the closing card that holds more than its still shows is refused,

@@ -3,7 +3,8 @@
 // field, before any evidence is read. Lint then resolves each reference against the
 // committed Attest runs (test/fixtures/attest) and gives an error for each case of the
 // design's failure table a validation run can meet: a location that holds no run it reads,
-// a scenario, step, picture or value the results do not hold, a picture that never landed
+// a scenario, step, picture or value the results do not hold or that more than one named
+// step holds, a picture that never landed
 // or that the run's pull did not refresh, a compare side of the wrong role or of a simulated
 // run, and a pair whose sides name
 // different checks or ran different definitions. It warns of a pair whose corpus hashes do
@@ -146,6 +147,40 @@ describe('lintRequest', () => {
     assert.match(errors(lint((req) => (scene(req, 3).evidence[0].picture = 'web/010-inspect.png')))[0], /the step "only the open task is left" of run .* recorded no picture "web\/010-inspect\.png"; they recorded "web\/009-inspect\.png"/);
     assert.match(errors(lint((req) => (scene(req, 3).evidence[0].recorded = ['count', 'titles'])))[0], /the named steps recorded no value "titles"; their results hold "count", "done", "first", and the bodies their verbs were called with hold none/);
     assert.match(errors(lint((req) => (scene(req, 3).evidence[0].crop = [0, 700, 390, 200])))[0], /crop \[0, 700, 390, 200\] reaches past picture "web\/009-inspect\.png", which is 390×844/);
+  });
+
+  test('a picture path or a value that more than one named step recorded is an error naming each step', () => {
+    // The scenario's first step also records a count, and its last runs in a second persona's
+    // session, whose folder holds a first picture under the same path as Sam's.
+    const run = path.join(scratch.dir, 'recorded-twice-run');
+    cpSync(path.join(FIXTURES, 'runs', 'proposed'), run, { recursive: true });
+    const report = JSON.parse(readFileSync(path.join(run, 'run-report.json'), 'utf8'));
+    const scenario = report.scenarios[1];
+    const [first, , last] = scenario.report.steps;
+    first.operations[0].envelope.data.count = 2;
+    last.persona = 'alex';
+    last.operations[0].evidence.push(structuredClone(first.operations[0].evidence[0]));
+    scenario.report.pulledEvidence.push({ persona: 'alex', path: 'web/001-goto.png' });
+    writeFileSync(path.join(run, 'run-report.json'), JSON.stringify(report));
+    const folder = path.join(run, 'scenarios', scenario.scenarioInstanceId);
+    cpSync(path.join(folder, 'sam', 'web', '001-goto.png'), path.join(folder, 'alex', 'web', '001-goto.png'));
+    const both = ['Sam has a list with one open task and one done task', 'only the open task is left'];
+    const item = (fields: Record<string, unknown>): Resolution =>
+      lint((req) => {
+        req.evidence['proposed-run'].run = run;
+        req.story[3].evidence[0] = { from: 'proposed-run', scenario: 'Clearing removes only the done tasks', ...fields };
+      });
+    assert.deepEqual(errors(item({ steps: both, recorded: ['count'] })), [
+      'scene 4: item 1: the named steps recorded the value "count" 2 times, in their verbs\' results ("Sam has a list with one open task and one done task": 2, "only the open task is left": 1), so the name picks none of them: name only the step whose value it shows',
+    ]);
+    assert.deepEqual(errors(item({ steps: both, picture: 'web/001-goto.png' })), [
+      'scene 4: item 1: the steps "Sam has a list with one open task and one done task", "only the open task is left" of run run_my6tz2cb-56d2c981a5238066 each recorded a picture "web/001-goto.png", so the path picks none of them: name only the step whose picture it is',
+    ]);
+    const one = item({ steps: ['only the open task is left'], picture: 'web/001-goto.png', recorded: ['count'] });
+    assert.deepEqual(errors(one), []);
+    const resolved = one.scenes[3]?.kind === 'evidence' ? one.scenes[3].items[0] : null;
+    assert.equal(path.relative(folder, resolved?.picture?.file ?? ''), path.join('alex', 'web', '001-goto.png'));
+    assert.deepEqual(resolved?.recorded, [{ key: 'count', value: 1, from: 'result', step: 'only the open task is left' }]);
   });
 
   test('a scenario the run did not run is an error saying why it holds no result', () => {

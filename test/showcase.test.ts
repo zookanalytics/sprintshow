@@ -152,9 +152,9 @@ describe('sprintshow showcase --stills', { skip }, () => {
     assert.match(base.ranIn.note, /the checkout attest exec ran in.*dirty flag counts untracked files too, and its commit is not compared with the revision/);
     assert.equal(proposed.runOutcome, 'passed');
     assert.deepEqual(account.scenes[3].items[0].recorded, [
-      { key: 'count', value: 1, from: 'result' },
-      { key: 'done', value: 0, from: 'result' },
-      { key: 'first', value: 'Fix the login bug', from: 'result' },
+      { key: 'count', value: 1, from: 'result', step: 'only the open task is left' },
+      { key: 'done', value: 0, from: 'result', step: 'only the open task is left' },
+      { key: 'first', value: 'Fix the login bug', from: 'result', step: 'only the open task is left' },
     ]);
     assert.deepEqual(account.scenes[4].repeats.map((r: any) => [r.evidence, r.runOutcome, r.runCounts]), [['proposed-again', 'passed', { passed: 1 }]]);
 

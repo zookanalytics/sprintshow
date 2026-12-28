@@ -15,7 +15,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { readAttestRun, type AttestEvidence, type AttestRun, type AttestScenario, type AttestStep } from './attest.ts';
+import { readAttestRun, type AttestEvidence, type AttestOperation, type AttestRun, type AttestScenario, type AttestStep } from './attest.ts';
 import { readEvidence } from './evidence.ts';
 import { pngSize } from './assemble.ts';
 import { parseRequest, isAbsentSide, type AbsentSide, type EvidenceEntry, type Role, type Scene, type ShowcaseRequest, type Side } from './showcase-request.ts';
@@ -50,8 +50,8 @@ export interface ResolvedSide {
   scenario: AttestScenario;
   steps: AttestStep[];
   picture: ResolvedPicture | null;
-  /** Each value the side names, from the verb's result, or else the body the verb was called with. */
-  recorded: { key: string; value: unknown; from: 'result' | 'call' }[];
+  /** Each value the side names, from the verb's result, or else the body the verb was called with, and the text of the step that recorded it. */
+  recorded: { key: string; value: unknown; from: 'result' | 'call'; step: string }[];
 }
 
 /** How a compare's two runs are known to have run the same scenario definitions. */
@@ -129,17 +129,20 @@ function resolveSide(side: Side, item: ResolvedItem & { run: AttestRun }, where:
   if (side.picture !== null) {
     const within = steps.length ? steps : scenario.steps;
     const pictures = picturesOf(within);
-    const found = pictures.find((p) => p.ref.path === side.picture);
+    const found = pictures.filter((p) => p.ref.path === side.picture);
     const whose = steps.length ? `the step${steps.length > 1 ? 's' : ''} ${list(steps.map((s) => s.text))}` : `scenario ${quote(scenario.name)}`;
-    if (!found) {
-      const elsewhere = picturesOf(scenario.steps).find((p) => p.ref.path === side.picture);
+    if (!found.length) {
+      const elsewhere = [...new Set(picturesOf(scenario.steps).filter((p) => p.ref.path === side.picture).map((p) => p.step.text))];
       refuse(
-        elsewhere
-          ? `picture ${quote(side.picture)} is the evidence of step ${quote(elsewhere.step.text)}, not of ${whose}`
+        elsewhere.length
+          ? `picture ${quote(side.picture)} is the evidence of ${elsewhere.length > 1 ? 'the steps' : 'step'} ${list(elsewhere)}, not of ${whose}`
           : `${whose} of run ${run.id} recorded no picture ${quote(side.picture)}; ${steps.length ? 'they' : 'it'} recorded ${list(pictures.map((p) => p.ref.path))}`,
       );
     }
-    const { ref, step } = found as { ref: AttestEvidence; step: AttestStep };
+    // Each session keeps its pictures in a folder of its own, so two steps can record one path.
+    const recordedBy = [...new Set(found.map((p) => p.step))];
+    if (recordedBy.length > 1) refuse(`the steps ${list(recordedBy.map((s) => s.text))} of run ${run.id} each recorded a picture ${quote(side.picture)}, so the path picks none of them: name only the step whose picture it is`);
+    const { ref, step } = found[0];
     if (!ref.landed || ref.file === null) refuse(`picture ${quote(ref.path)} of run ${run.id} never landed in the run's directory${ref.pullFailed ? `: ${ref.pullFailed}` : ''}`);
     if (ref.pullFailed) refuse(`picture ${quote(ref.path)} of run ${run.id} holds bytes an earlier session of the scenario left, which this run's pull did not refresh, so it may not show this run: ${ref.pullFailed}`);
     if (!PICTURE_EXTENSIONS.includes(path.extname(ref.path).toLowerCase())) refuse(`${quote(ref.path)} is ${ref.kind} evidence, and a scene draws a PNG picture`);
@@ -156,12 +159,23 @@ function resolveSide(side: Side, item: ResolvedItem & { run: AttestRun }, where:
 
   const recorded = side.recorded.map((key) => {
     if (steps.length === 0) refuse(`recorded names values of no step: name the steps whose values it shows`);
-    const ops = steps.flatMap((s) => s.operations);
-    for (const o of ops) {
-      if (typeof o.recorded === 'object' && o.recorded !== null && !Array.isArray(o.recorded) && Object.hasOwn(o.recorded, key)) return { key, value: (o.recorded as Record<string, unknown>)[key], from: 'result' as const };
+    const result = (o: AttestOperation): Record<string, unknown> | null => (typeof o.recorded === 'object' && o.recorded !== null && !Array.isArray(o.recorded) ? (o.recorded as Record<string, unknown>) : null);
+    // A value comes from the verbs' results, or else from the bodies they were called with, and only when one operation holds it.
+    for (const [from, valuesOf] of [['result', result], ['call', (o: AttestOperation) => o.sent]] as const) {
+      const holders = steps.flatMap((step) =>
+        step.operations.flatMap((o) => {
+          const values = valuesOf(o);
+          return values !== null && Object.hasOwn(values, key) ? [{ step, value: values[key] }] : [];
+        }),
+      );
+      if (holders.length > 1) {
+        const each = holders.map((h) => `${quote(h.step.text)}: ${JSON.stringify(h.value)}`).join(', ');
+        refuse(`the named steps recorded the value ${quote(key)} ${holders.length} times, in ${from === 'result' ? 'their verbs\' results' : 'the bodies their verbs were called with'} (${each}), so the name picks none of them: name only the step whose value it shows`);
+      }
+      if (holders.length === 1) return { key, value: holders[0].value, from, step: holders[0].step.text };
     }
-    for (const o of ops) if (o.sent !== null && Object.hasOwn(o.sent, key)) return { key, value: o.sent[key], from: 'call' as const };
-    const results = ops.flatMap((o) => (typeof o.recorded === 'object' && o.recorded !== null && !Array.isArray(o.recorded) ? Object.keys(o.recorded) : []));
+    const ops = steps.flatMap((s) => s.operations);
+    const results = ops.flatMap((o) => Object.keys(result(o) ?? {}));
     const calls = ops.flatMap((o) => (o.sent ? Object.keys(o.sent) : []));
     return refuse(`the named steps recorded no value ${quote(key)}; their results hold ${list(results)}, and the bodies their verbs were called with hold ${list(calls)}`);
   });
