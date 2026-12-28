@@ -198,8 +198,8 @@ What a user runs, and the domains each draws on:
   Options given on a run win over the file. A source that brings its app up uses no
   server it did not start. `--port` names the loopback port of each server a run starts,
   whatever the kind of app.
-- sprintshow reads one configuration file of the repository's and runs what it names. It
-  looks in the repository for nothing else, and the file limits nothing.
+- sprintshow reads one configuration file of the repository's and runs what it names, and
+  the file limits nothing.
 - A script names the source it shows. A run brings up one source.
 - Playwright drives Chromium for every capture, and a device a script names is one from
   Playwright's registry.
