@@ -3,7 +3,9 @@
 // first (request-lint.ts), and an error it finds stops the showcase before anything is drawn.
 //
 // Each scene is a page the engine writes and captures in Chromium, with the caption bar and
-// the cover drawn as a proof run draws them (overlay.ts). The stills go to the encoder
+// the cover drawn as a proof run draws them (overlay.ts). A page that holds more than its
+// still shows is refused, never saved cut off, except a results table, which continues on
+// as many stills as its rows need. The stills go to the encoder
 // `assemble` uses, each scene's hold as its duration and its narration apart from its
 // caption. Nothing here decides what an outcome means: an outcome shows in the word a fixed
 // table gives it, beside the recorded words, and the account keeps every word as recorded.
@@ -127,8 +129,8 @@ ul.summary li::before { content: '•'; color: ${ACCENT}; margin-right: 10px; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
 .stack { display: flex; flex-direction: column; gap: 12px; }
 .single { display: grid; grid-template-columns: auto 1fr; gap: 0; align-items: start; }
-table { border-collapse: collapse; width: 100%; font-size: 15.5px; }
-th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid #2a2f3a; vertical-align: top; }
+table { border-collapse: collapse; width: 100%; font-size: 15.5px; table-layout: fixed; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid #2a2f3a; vertical-align: top; overflow-wrap: anywhere; }
 th { color: ${MUTED}; font-weight: 600; font-size: 13px; }
 td .why-not { display: block; color: #ffb4aa; font-size: 13px; margin-top: 3px; }
 td .quiet { display: block; color: ${MUTED}; font-size: 13px; margin-top: 3px; }
@@ -358,12 +360,15 @@ function notRunWords(n: AttestNotRun): string {
   }
 }
 
-function resultsScene(request: ShowcaseRequest, scene: Extract<ResolvedScene, { kind: 'results' }>): string {
+type ResultsScene = Extract<ResolvedScene, { kind: 'results' }>;
+
+/** A results table's head row, and a body row for each scenario name of its runs, in the order the runs give them. */
+function resultsTable(request: ShowcaseRequest, scene: ResultsScene): { head: string; rows: string[] } {
   const columns = scene.runs.map((item) => ({ item, run: item.run as AttestRun }));
   const names: string[] = [];
   for (const { run } of columns) for (const s of [...run.scenarios.map((x) => x.name), ...(run.notRun ?? []).map((x) => x.name)]) if (!names.includes(s)) names.push(s);
   const head = `<tr><th>Scenario</th>${columns.map(({ item, run }) => `<th>${roleTag(request, item)}<br><span class="mono">${esc(run.id)}</span> · ${esc(runLine(run))}</th>`).join('')}</tr>`;
-  const body = names.map((name) => {
+  const rows = names.map((name) => {
     const cells = columns.map(({ run }) => {
       const s = run.scenarios.find((x) => x.name === name);
       if (!s) {
@@ -376,6 +381,11 @@ function resultsScene(request: ShowcaseRequest, scene: Extract<ResolvedScene, { 
     });
     return `<tr><td>${esc(name)}</td>${cells.join('')}</tr>`;
   });
+  return { head, rows };
+}
+
+/** The lines under a results table: its repeats, and the runs it sets aside. */
+function resultsNotes(scene: ResultsScene): string[] {
   const notes: string[] = [];
   for (const revision of [...new Set(scene.repeats.map((r) => r.entry.revision))]) {
     const at = scene.repeats.filter((r) => r.entry.revision === revision);
@@ -387,7 +397,69 @@ function resultsScene(request: ShowcaseRequest, scene: Extract<ResolvedScene, { 
     const run = item.run as AttestRun;
     notes.push(`Set aside: run ${run.id}, the ${ROLE_WORDS[item.entry.role]}${item.entry.revision ? ` at the ${item.entry.revision} revision` : ''}, ${runLine(run)}.${item.entry.note ? ` ${item.entry.note}` : ''}`);
   }
-  return page('The whole run, so the highlights keep their meaning', revisionsHeader(request), `<table>${head}${body.join('')}</table><div class="notes">${notes.map((t) => `<div>${esc(t)}</div>`).join('')}</div>`);
+  return notes;
+}
+
+/** A page of a results table: its head and `rows`, then `notes`. `part` names the page of a table that spans more than one, and such a page holding only notes has no table. */
+function resultsPage(request: ShowcaseRequest, scene: ResultsScene, head: string, rows: string[], notes: string[], part: string): string {
+  const cols = `<colgroup><col style="width:34%">${scene.runs.map(() => '<col>').join('')}</colgroup>`;
+  const table = rows.length || !part ? `<table>${cols}<thead>${head}</thead><tbody>${rows.join('')}</tbody></table>` : '';
+  const lines = notes.length ? `<div class="notes">${notes.map((t) => `<div>${esc(t)}</div>`).join('')}</div>` : '';
+  return page(`The whole run, so the highlights keep their meaning${part}`, revisionsHeader(request), table + lines);
+}
+
+/** Runs in the page: how many of its table's body rows, counted from the first, end inside the scene's area. */
+function rowsInside(): number {
+  const main = document.querySelector('main') as HTMLElement;
+  const bottom = main.getBoundingClientRect().top + main.clientHeight;
+  let n = 0;
+  for (const row of document.querySelectorAll('tbody tr')) {
+    if (row.getBoundingClientRect().bottom > bottom) break;
+    n++;
+  }
+  return n;
+}
+
+/**
+ * The pages of a results table, each as full as the scene's area allows, the notes on the
+ * last. The table lays out its columns by fixed widths, so a row is as tall on its own page
+ * as in the whole table, and each page holds the rows the whole table showed inside the area.
+ */
+async function resultsDocuments(page: Page, request: ShowcaseRequest, scene: ResultsScene): Promise<string[]> {
+  const { head, rows } = resultsTable(request, scene);
+  const notes = resultsNotes(scene);
+  const parts: { rows: string[]; notes: string[] }[] = [];
+  let rest = rows;
+  for (;;) {
+    await page.setContent(resultsPage(request, scene, head, rest, notes, ''));
+    if (!rest.length || (await page.evaluate(inside))) {
+      parts.push({ rows: rest, notes });
+      break;
+    }
+    const n = Math.max(1, await page.evaluate(rowsInside));
+    parts.push({ rows: rest.slice(0, n), notes: [] });
+    rest = rest.slice(n);
+    if (!rest.length && !notes.length) break;
+  }
+  return parts.map((p, i) => resultsPage(request, scene, head, p.rows, p.notes, parts.length > 1 ? ` · ${i + 1} of ${parts.length}` : ''));
+}
+
+/**
+ * The documents scene `scene` is drawn from, one for each still: one for most scenes, and
+ * as many as a results table needs to show every row. `page` lays a results table out.
+ */
+export async function sceneDocuments(page: Page, resolution: Resolution, scene: ResolvedScene): Promise<string[]> {
+  const { request } = resolution;
+  switch (scene.kind) {
+    case 'change':
+      return [changeScene(request, resolution)];
+    case 'compare':
+      return [compareScene(request, scene)];
+    case 'evidence':
+      return [evidenceScene(request, scene)];
+    case 'results':
+      return resultsDocuments(page, request, scene);
+  }
 }
 
 function closingInner(request: ShowcaseRequest): string {
@@ -496,17 +568,26 @@ function clearOutputs(outDir: string, stills: boolean): void {
   if (stills) rmSync(path.join(outDir, VIDEO), { force: true });
 }
 
-async function still(page: Page, html: string, file: string, caption: { idx: number; total: number; text: string } | null): Promise<void> {
+/** Runs in the page: whether everything it holds lies inside the still, in a scene's area above the caption bar or on a card. */
+function inside(): boolean {
+  const box = document.querySelector('main') ?? document.body;
+  return box.scrollHeight <= box.clientHeight && box.scrollWidth <= box.clientWidth;
+}
+
+/** Draw `html` as `what` and save it as `file`. Throws when it holds more than the still shows, so that nothing is saved with part of it cut off. */
+async function still(page: Page, html: string, file: string, what: string, caption: { idx: number; total: number; text: string } | null): Promise<void> {
   await page.setContent(html, { waitUntil: 'load' });
+  if (!(await page.evaluate(inside))) throw new Error(`showcase: ${what} holds more than its still shows, so part of it would be cut off; make it hold less`);
   if (caption) await showCaption(page, caption.idx, caption.total, caption.text, false);
   await page.screenshot({ path: file });
 }
 
 /**
- * Make the showcase `opts.requestPath` asks for into `opts.outDir`: a still of each scene,
+ * Make the showcase `opts.requestPath` asks for into `opts.outDir`: the stills of each scene,
  * account.json and, unless `opts.stills`, showcase.mp4. Throws before drawing anything when
- * the request does not parse or request lint finds an error, and when an output cannot be
- * saved. It saves whatever outcomes the evidence holds.
+ * the request does not parse or request lint finds an error, and when a scene, the cover or
+ * the closing card holds more than its still shows or an output cannot be saved. It saves
+ * whatever outcomes the evidence holds.
  */
 export async function makeShowcase(opts: ShowcaseOptions): Promise<ShowcaseResult> {
   const log = opts.log ?? ((m: string) => console.log(m));
@@ -524,32 +605,33 @@ export async function makeShowcase(opts: ShowcaseOptions): Promise<ShowcaseResul
 
   const closing = request.limits.length > 0 || request.absent.length > 0;
   const total = scenes.length + 1 + (closing ? 1 : 0);
-  const names = [numberedFileName(0, total, 'cover'), ...request.story.map((s, i) => numberedFileName(i + 1, total, s.caption)), ...(closing ? [numberedFileName(scenes.length + 1, total, 'limits')] : [])];
+  // Each still's name, in the order the video shows them; a scene's further pages share its number.
+  const names: string[] = [];
+  const sceneStills: string[][] = [];
   const frames: Frame[] = [];
 
   const browser = await launchChromium();
   try {
     const page = await browser.newPage({ viewport: VIEWPORT });
-    const file = (i: number): string => path.join(outDir, SCENES_DIR, names[i]);
+    const draw = async (html: string, name: string, what: string, caption: Parameters<typeof still>[4], frame: Omit<Frame, 'file'>): Promise<void> => {
+      await still(page, html, path.join(outDir, SCENES_DIR, name), what, caption);
+      names.push(name);
+      frames.push({ file: name, ...frame });
+    };
     const meta = `base ${short(request.change.base.revision)} → proposed ${short(request.change.proposed.revision)} · ${scenes.length} scene${scenes.length === 1 ? '' : 's'} from recorded evidence`;
-    await still(page, cardDocument(coverInnerHtml(BRAND, request.change.title, request.label ?? '', meta)), file(0), null);
-    frames.push({ file: names[0], narration: request.change.title, duration: request.hold.cover ?? COVER_HOLD, observation: null });
+    await draw(cardDocument(coverInnerHtml(BRAND, request.change.title, request.label ?? '', meta)), numberedFileName(0, total, 'cover'), 'the cover', null, { narration: request.change.title, duration: request.hold.cover ?? COVER_HOLD, observation: null });
     for (const [i, scene] of scenes.entries()) {
-      const html =
-        scene.kind === 'change'
-          ? changeScene(request, resolution)
-          : scene.kind === 'compare'
-            ? compareScene(request, scene)
-            : scene.kind === 'evidence'
-              ? evidenceScene(request, scene)
-              : resultsScene(request, scene);
-      await still(page, html, file(i + 1), { idx: i + 1, total: scenes.length, text: scene.scene.caption });
-      frames.push({ file: names[i + 1], narration: scene.scene.narration ?? scene.scene.caption, duration: scene.scene.hold ?? SCENE_HOLD, observation: null });
+      const first = numberedFileName(i + 1, total, scene.scene.caption);
+      const stills = (await sceneDocuments(page, resolution, scene)).map((html, p) => ({ html, name: p === 0 ? first : first.replace(/\.png$/, `-${p + 1}.png`) }));
+      for (const [p, { html, name }] of stills.entries()) {
+        const narration = p === 0 ? (scene.scene.narration ?? scene.scene.caption) : '';
+        await draw(html, name, `scene ${i + 1}`, { idx: i + 1, total: scenes.length, text: scene.scene.caption }, { narration, duration: scene.scene.hold ?? SCENE_HOLD, observation: null });
+      }
+      sceneStills.push(stills.map((s) => s.name));
     }
     if (closing) {
       const items = request.limits.length + request.absent.length;
-      await still(page, cardDocument(closingInner(request)), file(scenes.length + 1), null);
-      frames.push({ file: names[scenes.length + 1], narration: 'What the evidence cannot show', duration: request.hold.limits ?? Math.min(14, Math.max(6, items * 2.5)), observation: null });
+      await draw(cardDocument(closingInner(request)), numberedFileName(scenes.length + 1, total, 'limits'), 'the closing card', null, { narration: 'What the evidence cannot show', duration: request.hold.limits ?? Math.min(14, Math.max(6, items * 2.5)), observation: null });
     }
   } finally {
     await browser.close();
@@ -560,7 +642,7 @@ export async function makeShowcase(opts: ShowcaseOptions): Promise<ShowcaseResul
     madeBy: `sprintshow ${version()}`,
     label: request.label,
     change: request.change,
-    scenes: scenes.map((scene, i) => ({ scene: i + 1, kind: scene.kind, caption: scene.scene.caption, narration: scene.scene.narration, still: `${SCENES_DIR}/${names[i + 1]}`, ...sceneEntry(request, scene) })),
+    scenes: scenes.map((scene, i) => ({ scene: i + 1, kind: scene.kind, caption: scene.scene.caption, narration: scene.scene.narration, stills: sceneStills[i].map((n) => `${SCENES_DIR}/${n}`), ...sceneEntry(request, scene) })),
     evidence: [...resolution.items.values()].map((item) => itemEntry(request, item)),
     setAside: resolution.setAside.map((item) => ({ evidence: item.entry.id, run: item.run?.id ?? null, reason: item.entry.note })),
     absent: request.absent,

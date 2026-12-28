@@ -154,12 +154,14 @@ evidence output:
 
 showcase options:
   -o, --output <dir>          The directory the showcase goes in (required): a still of
-                              each scene as scenes/NN-<slug>.png, account.json, and
-                              showcase.mp4.
+                              each scene as scenes/NN-<slug>.png, with each further page
+                              of a results table as scenes/NN-<slug>-<page>.png,
+                              account.json, and showcase.mp4.
   --stills                    Write the stills and the account, and no video.
   --no-narrate                Force a silent video even with OPENAI_API_KEY set.
-  It exits 0 once the showcase is saved, whatever outcomes it shows, and 1, having drawn
-  nothing, when the request has an error lint reports, or when an output cannot be saved.
+  It exits 0 once the showcase is saved, whatever outcomes it shows. It exits 1, having
+  drawn nothing, when the request has an error lint reports, and 1 when a scene holds more
+  than its still shows or an output cannot be saved.
 
 surface output:
   One JSON object, the only thing on stdout: {"surface":"page"} for a script that

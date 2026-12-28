@@ -120,6 +120,9 @@ run that holds one:
   name that picks more than one.
 - A picture that is not a PNG is listed by `sprintshow evidence` and refused as a scene's
   picture.
+- A scene, the cover or the closing card that holds more than its still shows is refused,
+  naming it, rather than saved with part of it cut off. A results table is the exception:
+  it continues on as many stills as its rows need.
 - A capture, a kept picture and `evidence --revision` are later work. ss-7tg2w.2.2 records a
   capture's steps, ss-7tg2w.2.3 puts captures in a showcase, and ss-jsk5q reads the pictures
   a repository keeps. ss-1pd7m carries the skill that guides an agent through a showcase.

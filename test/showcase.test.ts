@@ -6,7 +6,9 @@
 // what the request declared absent, and its limits. A request lint finds an error in stops
 // the showcase before it draws anything. Without --stills the stills go to the encoder, and
 // a directory holds one showcase's outputs: what an earlier showcase wrote and this one does
-// not is removed.
+// not is removed. A results table too long for one still continues on the next, each page
+// holding whole rows, and a scene or card that holds more than its still shows is refused
+// rather than saved cut off.
 //
 // The tests that draw need a headless Chromium and skip without one (see browser-fixture.ts).
 // The video goes through a stand-in ffmpeg, except where the narration is checked: there the
@@ -15,10 +17,12 @@
 import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { makeShowcase } from '../src/showcase.ts';
+import { makeShowcase, sceneDocuments } from '../src/showcase.ts';
+import { lintRequest, type ResolvedScene } from '../src/request-lint.ts';
+import { VIEWPORT } from '../src/browser.ts';
 import { ffmpegBin } from '../src/ffmpeg.ts';
 import { launchBrowser, pngSize, runCli, scratchDir, stubFfmpeg, REPO } from './browser-fixture.ts';
 
@@ -51,6 +55,28 @@ function files(dir: string): Map<string, Buffer> {
   return out;
 }
 
+/**
+ * A copy of the proposed run whose `count` scenarios are its first one under names of their
+ * own, the last of them the base run's failed first scenario. It keeps no corpus snapshot,
+ * whose scenarios would otherwise be listed as not run.
+ */
+function longRun(count: number): string {
+  const dir = path.join(scratch.dir, `long-run-${count}`);
+  cpSync(path.join(FIXTURES, 'runs', 'proposed'), dir, { recursive: true });
+  rmSync(path.join(dir, 'corpus-snapshot.json'));
+  const report = JSON.parse(readFileSync(path.join(dir, 'run-report.json'), 'utf8'));
+  const failed = JSON.parse(readFileSync(path.join(FIXTURES, 'runs', 'base', 'run-report.json'), 'utf8')).scenarios[0];
+  report.scenarios = Array.from({ length: count }, (_, i) => {
+    const scenario = structuredClone(i === count - 1 ? failed : report.scenarios[0]);
+    scenario.scenarioInstanceId = `${scenario.scenarioInstanceId}-${i + 1}`;
+    scenario.report.scenario = `Scenario ${i + 1} of the long run`;
+    return scenario;
+  });
+  report.finalizeStatus = 'failed';
+  writeFileSync(path.join(dir, 'run-report.json'), JSON.stringify(report));
+  return dir;
+}
+
 /** The sample request written beside its runs' absolute paths, with `change` applied. */
 function requestFile(name: string, change: (r: Record<string, any>) => void = () => {}): string {
   const request = JSON.parse(readFileSync(SAMPLE, 'utf8'));
@@ -79,7 +105,7 @@ describe('sprintshow showcase --stills', { skip }, () => {
     assert.equal(res.code, 0, res.stderr);
     const account = JSON.parse(readFileSync(path.join(out, 'account.json'), 'utf8'));
     assert.match(account.madeBy, /^sprintshow \d+\.\d+\.\d+/);
-    assert.deepEqual(account.scenes.map((s: any) => [s.scene, s.kind, s.still]), STILLS.slice(1, 6).map((s, i) => [i + 1, ['change', 'compare', 'compare', 'evidence', 'results'][i], `scenes/${s}`]));
+    assert.deepEqual(account.scenes.map((s: any) => [s.scene, s.kind, s.stills]), STILLS.slice(1, 6).map((s, i) => [i + 1, ['change', 'compare', 'compare', 'evidence', 'results'][i], [`scenes/${s}`]]));
 
     const [base, proposed] = account.scenes[1].items;
     assert.equal(account.scenes[1].definitions, "the two runs' corpus hashes are not equal or not both recorded; they recorded the same step texts and definition files for the scenario, and the definitions' contents were not compared");
@@ -128,6 +154,43 @@ describe('sprintshow showcase --stills', { skip }, () => {
     assert.equal(account.absent.length, 1);
     assert.equal(account.limits.length, 3);
     assert.deepEqual(account.outcomesNotShown, []);
+  });
+
+  test('a results table too long for one still continues on the next, and each page holds whole rows', async () => {
+    const request = requestFile('long-results', (r) => {
+      r.evidence = { 'long-run': { kind: 'validation-run', tool: 'attest', run: longRun(30), revision: 'proposed' } };
+      r.story = [{ caption: 'Every scenario of the long run.', results: { runs: ['long-run'] } }];
+    });
+    const resolution = lintRequest(request);
+    const page = await (browser as NonNullable<typeof browser>).newPage({ viewport: VIEWPORT });
+    try {
+      const pages = await sceneDocuments(page, resolution, resolution.scenes[0] as ResolvedScene);
+      assert.ok(pages.length > 1, `${pages.length} page(s)`);
+      const rows = (html: string): string[] => [...html.matchAll(/<tr><td>Scenario (\d+) of the long run<\/td>/g)].map((m) => m[1]);
+      assert.deepEqual(pages.flatMap(rows), Array.from({ length: 30 }, (_, i) => String(i + 1)));
+      assert.match(pages[pages.length - 1], /<tr><td>Scenario 30 of the long run<\/td><td><span class="tag failed">/);
+      for (const html of pages) {
+        await page.setContent(html);
+        assert.ok(await page.evaluate(() => { const main = document.querySelector('main') as HTMLElement; return main.scrollHeight <= main.clientHeight; }), 'a page holds more than its still shows');
+      }
+    } finally {
+      await page.close();
+    }
+    const out = path.join(scratch.dir, 'long-results');
+    const res = await makeShowcase({ requestPath: request, outDir: out, stills: true, log: () => {} });
+    const account = JSON.parse(readFileSync(res.account, 'utf8'));
+    const named = account.scenes[0].stills as string[];
+    assert.ok(named.length > 1);
+    assert.deepEqual(named, named.map((_, i) => `scenes/01-every-scenario-of-the-long-run${i === 0 ? '' : `-${i + 1}`}.png`));
+    assert.deepEqual(res.stills.map((s) => path.relative(out, s)), ['scenes/00-cover.png', ...named, 'scenes/02-limits.png']);
+  });
+
+  test('a scene or card that holds more than its still shows is refused, naming it', async () => {
+    const lines = Array.from({ length: 40 }, (_, i) => `Line ${i + 1} of a summary too long for the scene.`);
+    const tooLong = requestFile('too-long-scene', (r) => (r.change.summary = lines));
+    await assert.rejects(makeShowcase({ requestPath: tooLong, outDir: path.join(scratch.dir, 'too-long-scene'), stills: true, log: () => {} }), /^Error: showcase: scene 1 holds more than its still shows, so part of it would be cut off; make it hold less$/);
+    const tooMany = requestFile('too-many-limits', (r) => (r.limits = lines));
+    await assert.rejects(makeShowcase({ requestPath: tooMany, outDir: path.join(scratch.dir, 'too-many-limits'), stills: true, log: () => {} }), /^Error: showcase: the closing card holds more than its still shows/);
   });
 
   test('a request lint finds an error in is refused before anything is drawn', async () => {
