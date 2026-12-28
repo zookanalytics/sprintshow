@@ -101,7 +101,7 @@ package once the version reaches main.
 | [Lint findings](../src/lint.ts) | Report what a capture would ignore or get wrong in a script or a showcase request, before one runs, and the outcomes a request's evidence holds that no scene shows. | The lint rules, and their findings on one script or request. | Start a browser, a server or a shell. |
 | App origin ([server.ts](../src/server.ts), [checkout.ts](../src/checkout.ts), [listeners.ts](../src/listeners.ts)) | Give a page script an origin: a server already running, a dev server it starts and stops, or a static directory it serves. Give an iOS app script its app's simulator URL: an app already running, or one a start command it starts and stops brings up. Say how a run reached its app or shell: one it started, in the checkout it read first, one its caller named, or one it found answering. | The origin or the simulator URL, any server process or start command a run started, and how the run reached it. | Start anything for a terminal script, which runs with no server. Write to a checkout it reads. Count as started an app it cannot tie to what it started. |
 | Page ([browser.ts](../src/browser.ts), [vercel.ts](../src/vercel.ts)) | Open a page script's app in Chromium as the script's device, past Vercel's sign-in when the app is behind it. | The browser context: its device, its viewport, and the cookie that passes Vercel's sign-in. | Send the bypass key beyond the app's origin. |
-| [Terminal session](../src/terminal.ts) | Run a terminal script's bash in a pseudo-terminal, shown by xterm.js in the capture's page. | The shell, the command it was started with and its jobs, the screen and its scrollback, the last command's exit status, and each line its window has shown. | Interpret the shell's output itself: xterm.js reads every escape sequence. |
+| [Terminal session](../src/terminal.ts) | Run a terminal script's shell in a terminal shown in the capture's page. | The shell, the command it was started with and its jobs, the screen and its scrollback, the last command's exit status, and each line its window has shown. | Interpret the shell's output itself: the terminal in the page reads every escape sequence. |
 | iOS app ([ios.ts](../src/ios.ts), [appium.ts](../src/appium.ts), [simulator.ts](../src/simulator.ts), [webdriveragent.ts](../src/webdriveragent.ts)) | Connect to an iOS app script's app through Appium, and show the device's screen in the capture's page. | The Appium server and session a run started, the runner app it installed, and the appearance and status bar it gave the device. | Create, boot or delete a device, or end or remove the app. |
 | Step proof ([browser.ts](../src/browser.ts), [keyboard.ts](../src/keyboard.ts)) | Run one step's actions on the page, the terminal or the iOS app, then check its proof. | Each step's result: its proof held, failed with a reason, or was manual, and how each of its checks came out. | End the capture: an action that does not settle is logged, and the proof decides the step. |
 | Capture ([walkthrough.ts](../src/walkthrough.ts), [capture.ts](../src/capture.ts), [screenshot.ts](../src/screenshot.ts), [overlay.ts](../src/overlay.ts), [capture-text.ts](../src/capture-text.ts), [step-record.ts](../src/step-record.ts)) | Turn a script's steps into a recorded take, a frame per step, a PNG of each step, or one PNG, lay a showcase request's scenes out from its evidence, and draw a video's captions, cards and pointer. | A run's working directory: its frames or its recording, and when each step shows. A run's screenshot directory, which holds that run's PNGs and nothing else. A run's [record of each step's result](../README.md#the-record-of-each-step) beside it. The [text record](../README.md#the-text-a-terminal-capture-shows) of each output of a terminal script. A showcase's account of each item a scene shows and where it came from. | Judge a step: each step's result comes from Step proof. Draw anything of its own into a PNG of the state a step leaves, or show one being taken in a video. Leave out of a terminal capture's text a line the capture shows. Put a command line, an absolute path, or more of a web app's address than its origin, into the record of each step's result. |
@@ -228,18 +228,11 @@ What a user runs, and the domains each draws on:
 - Every kind of app is named through the same options: `--base-url` for one already
   running, and `--serve` for the command that brings one up. `--port` names the loopback
   port of each server a run starts, whatever the kind of app.
-- Playwright drives Chromium for every capture, and a device a script names is one from
-  Playwright's registry.
 - A run takes an iOS app as it stands and never relaunches it, so the arguments it was
   launched with hold.
-- The engine draws its captions, cards, pointer, terminal and an iOS device's screen in
-  the page, and ffmpeg draws no text. Text drawn in the page stays sharp at any scale.
-- The terminal is the engine's own: xterm.js in a page the engine writes, on bash in a
-  pseudo-terminal.
 - Signing in to an app and seeding its data are the caller's, who hands a capture a
   prepared page, and a script's `**Auth:**` line is read and ignored. Vercel's Deployment
-  Protection is the exception: the engine passes it itself, with the bypass key from the
-  environment.
+  Protection is the exception: the engine passes it itself.
 - The proof video and an agent that drives its own browser share one hand-off: frames and
   a `manifest.json`, which `assemble` encodes.
 - The engine keeps `.captures/` out of the git repository it is made in, unless that
