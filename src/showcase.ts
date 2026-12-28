@@ -111,7 +111,7 @@ ul.summary li::before { content: '•'; color: ${ACCENT}; margin-right: 10px; }
 .tag.failed { background: #5a2320; color: #ffb4aa; }
 .tag.skipped { background: #333845; color: #c3c9d4; }
 .tag.no-result, .tag.absent { background: transparent; color: #c3c9d4; border: 1px dashed #6b7384; }
-.panel { border: 1px solid #2a2f3a; border-radius: 10px; background: #151821; overflow: hidden; display: flex; flex-direction: column; }
+.panel { border: 1px solid #2a2f3a; border-radius: 10px; background: #151821; display: flex; flex-direction: column; }
 .panel.broken { border: 2px solid #b8473f; }
 .bar { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; padding: 8px 14px; font-size: 14px; border-bottom: 1px solid #2a2f3a; }
 .bar .scenario { color: #c9ced8; }
@@ -612,7 +612,7 @@ function clearOutputs(outDir: string, stills: boolean): void {
   if (stills) rmSync(path.join(outDir, VIDEO), { force: true });
 }
 
-/** Runs in the page: whether everything it holds lies inside the still, in a scene's area above the caption bar or on a card. */
+/** Runs in the page: whether everything it holds lies inside the still, in a scene's area above the caption bar or on a card. It measures main alone, so no box inside main but a picture's crop hides what overflows it. */
 function inside(): boolean {
   const box = document.querySelector('main') ?? document.body;
   return box.scrollHeight <= box.clientHeight && box.scrollWidth <= box.clientWidth;

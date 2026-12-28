@@ -7,8 +7,8 @@
 // the showcase before it draws anything. Without --stills the stills go to the encoder, and
 // a directory holds one showcase's outputs: what an earlier showcase wrote and this one does
 // not is removed. A results table too long for one still continues on the next, each page
-// holding whole rows, and a scene or card that holds more than its still shows is refused
-// rather than saved cut off. A run that holds one scenario name more than once shows each
+// holding whole rows, and a scene or card that holds more than its still shows, an evidence
+// panel's content included, is refused rather than saved cut off. A run that holds one scenario name more than once shows each
 // instance in its results cell and in the account, by its instance id. A compare matches each
 // check by its place in the named steps, so a sentence recorded twice keeps both outcomes.
 //
@@ -270,6 +270,45 @@ describe('sprintshow showcase --stills', { skip }, () => {
     await assert.rejects(makeShowcase({ requestPath: tooLong, outDir: path.join(scratch.dir, 'too-long-scene'), stills: true, log: () => {} }), /^Error: showcase: scene 1 holds more than its still shows, so part of it would be cut off; make it hold less$/);
     const tooMany = requestFile('too-many-limits', (r) => (r.limits = lines));
     await assert.rejects(makeShowcase({ requestPath: tooMany, outDir: path.join(scratch.dir, 'too-many-limits'), stills: true, log: () => {} }), /^Error: showcase: the closing card holds more than its still shows/);
+  });
+
+  test('an evidence panel that holds more than its still shows is refused: many checks, a long check, a wide value', async () => {
+    const cases: [string, (report: any) => void, Record<string, unknown>][] = [
+      [
+        'many-checks',
+        (report) => {
+          // Attest stops at a step's first failed check, so the failed check is its last.
+          const scenario = report.scenarios[0];
+          const step = scenario.report.steps[1];
+          step.operations[0].checks = Array.from({ length: 32 }, (_, i) => ({ check: `the board shows mark ${i + 1}`, expr: 'true', outcome: i === 31 ? 'failed' : 'passed', actual: i === 31 ? false : null }));
+          step.status = step.operations[0].status = scenario.report.outcome = report.finalizeStatus = 'failed';
+        },
+        { scenario: 'The board offers Clear done', steps: ['Sam is offered Clear done'] },
+      ],
+      [
+        'long-check',
+        (report) => (report.scenarios[1].report.steps[2].operations[0].checks[0].check = `the list holds one task, ${'and this check goes on for a long while '.repeat(160)}`),
+        { scenario: 'Clearing removes only the done tasks', steps: ['only the open task is left'], picture: 'web/009-inspect.png' },
+      ],
+      [
+        'wide-value',
+        (report) => (report.scenarios[1].report.steps[2].operations[0].envelope.data.first = 'x'.repeat(400)),
+        { scenario: 'Clearing removes only the done tasks', steps: ['only the open task is left'], picture: 'web/009-inspect.png', recorded: ['first'] },
+      ],
+    ];
+    for (const [name, edit, side] of cases) {
+      const run = path.join(scratch.dir, `overfull-${name}-run`);
+      cpSync(path.join(FIXTURES, 'runs', 'proposed'), run, { recursive: true });
+      const report = JSON.parse(readFileSync(path.join(run, 'run-report.json'), 'utf8'));
+      edit(report);
+      writeFileSync(path.join(run, 'run-report.json'), JSON.stringify(report));
+      const request = requestFile(`overfull-${name}`, (r) => {
+        r.evidence = { proposed: { kind: 'validation-run', tool: 'attest', run, revision: 'proposed' } };
+        r.story = [{ caption: 'What the run recorded.', evidence: [{ from: 'proposed', ...side }] }];
+      });
+      assert.deepEqual(lintRequest(request).findings.filter((f) => f.severity === 'error'), [], name);
+      await assert.rejects(makeShowcase({ requestPath: request, outDir: path.join(scratch.dir, `overfull-${name}`), stills: true, log: () => {} }), /^Error: showcase: scene 1 holds more than its still shows/, name);
+    }
   });
 
   test('a request lint finds an error in is refused before anything is drawn', async () => {
