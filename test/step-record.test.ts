@@ -16,8 +16,9 @@
 // something already answers on records its app as found, and one at `--base-url` as named,
 // at its origin. A terminal script's run records the checkout its shell started in as it
 // was before the script's commands ran, and its text record's name. Each outcome a step and
-// a check can have is recorded, and a step with no machine check is not passed. The record
-// holds no absolute path, no command line, and no user, password or query of a URL.
+// a check can have is recorded, and a step with no machine check is not passed. A check's
+// words leave out each code span and bold marker its line holds. The record holds no
+// absolute path, no command line, and no user, password or query of a URL.
 //
 // The tests need a headless Chromium and skip without one (see browser-fixture.ts).
 
@@ -32,7 +33,7 @@ import path from 'node:path';
 
 import { parseDemoScript } from '../src/demo-script.ts';
 import { stepScreenshots } from '../src/screenshot.ts';
-import { stepRecordPath, type StepRecord } from '../src/step-record.ts';
+import { stepEntry, stepRecordPath, type StepRecord } from '../src/step-record.ts';
 import type { StepProof } from '../src/browser.ts';
 import { launchBrowser, scratchDir, writeFiles, runCli } from './browser-fixture.ts';
 import { commitAll, git, gitEnv } from './git-fixture.ts';
@@ -86,6 +87,12 @@ const BOARD = `# Demo: The board
 2. **The board reads two**
    _Fail if:_ it still reads one — \`text #app ~ "one"\`
 `;
+
+test("a check's words leave out each code span the line holds, its assertion's and any other, and its bold markers", () => {
+  const [step] = parseDemoScript('# Demo: X\n\n**Terminal:** 60x10\n\n## Steps\n\n1. **Tests pass**\n   `run npm test`\n   _Prove:_ `npm test` reports **no** failures — `screen ~ "passing"`\n').steps;
+  const proof: StepProof = { proved: true, manual: false, reason: '', checks: [{ check: 'prove', outcome: 'passed' }] };
+  assert.deepEqual(stepEntry('shots', step, path.join('shots', '01-tests-pass.png'), proof).checks, [{ check: 'prove', prose: 'reports no failures', assertion: 'screen ~ "passing"', outcome: 'passed' }]);
+});
 
 describe('the claim of a screenshot directory and its record', { skip }, () => {
   const DEMO = parseDemoScript(BOARD);

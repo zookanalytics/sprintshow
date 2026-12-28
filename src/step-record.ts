@@ -13,10 +13,10 @@
 // record would describe other PNGs.
 //
 // A step with no machine check is `manual`, never `passed`: nothing checked it against
-// the app. The record holds no command line, no absolute path and no address beyond an
-// origin, since a capture's record goes wherever its PNGs are published: a `--serve`
-// command can carry a credential, a path names the host's directories, and a URL can
-// carry a user, a password or a token.
+// the app. The record holds no command line, no absolute path and no more of a web app's
+// address than its origin, since a capture's record goes wherever its PNGs are published:
+// a `--serve` command can carry a credential, a path names the host's directories, and a
+// URL can carry a user, a password or a token.
 
 import { createRequire } from 'node:module';
 import { rmSync, writeFileSync } from 'node:fs';
@@ -41,7 +41,7 @@ export interface StepEntry {
   outcome: StepOutcome;
   /** Why the step failed, as the run's log gives it, or '' for one that did not. */
   reason: string;
-  /** The step's `_Prove:_` and `_Fail if:_` lines, in that order, for each it has: its words, and its assertion as the script writes it, or null for a line that has none, and how it came out. */
+  /** The step's `_Prove:_` and `_Fail if:_` lines, in that order, for each it has: its words, less each code span and bold marker the line holds, its assertion as the script writes it, or null for a line that has none, and how it came out. */
   checks: { check: 'prove' | 'fail-if'; prose: string; assertion: string | null; outcome: CheckOutcome }[];
 }
 

@@ -310,7 +310,8 @@ This is the record of `demos/sample.md` run from a clean checkout, cut to its fi
   its assertion or null for a line in words alone, and its `outcome`. That is `passed`,
   `failed`, `error` for a check that could not be checked, `not-reached` for a
   `_Fail if:_` left unchecked because the `_Prove:_` had already failed the step, or
-  `manual`.
+  `manual`. A line's words leave out each code span the line holds, its assertion's and
+  any other, and its bold markers.
 - `text` names the [text record](#the-text-a-terminal-capture-shows) beside it for a
   terminal script, and is null for any other.
 
