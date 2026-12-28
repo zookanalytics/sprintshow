@@ -203,10 +203,14 @@ function failedBefore(scenario: AttestScenario, step: AttestStep): AttestStep | 
   return scenario.steps.slice(0, scenario.steps.indexOf(step)).find((s) => s.status === 'failed');
 }
 
+/** The steps a side shows: the steps it names, or each step of its scenario when it names none. */
+function shownSteps(side: ResolvedSide): AttestStep[] {
+  return side.steps.length ? side.steps : side.scenario.steps;
+}
+
 /** Each named step with its status and the checks it recorded, or each step of the scenario with its status when none is named. */
 function stepLines(side: ResolvedSide, withChecks: boolean): string {
-  const steps = side.steps.length ? side.steps : side.scenario.steps;
-  return steps
+  return shownSteps(side)
     .map((step) => {
       const head = `<div class="step">${esc(step.phase)} · ${q(step.text)} — step ${tag(screenWord(step.status))} as the run recorded it</div>`;
       if (!withChecks || !side.steps.length) return head;
@@ -332,7 +336,7 @@ function compareScene(request: ShowcaseRequest, scene: CompareScene): string {
   const present = [scene.base, scene.proposed].filter((s): s is ResolvedSide => !isAbsentSide(s));
   const checks = checkRows(scene);
   const below = (checks.length ? 34 + 30 * checks.length : 0) + (scene.definitions === 'step-texts-and-files' ? 22 : 0);
-  const stepLinesHeight = LINE * Math.max(...present.map((s) => Math.max(1, s.steps.length))) + 16;
+  const stepLinesHeight = LINE * Math.max(...present.map((s) => Math.max(1, shownSteps(s).length))) + 16;
   const room = layout(present, 2, PANELS_HEIGHT - below - 12, stepLinesHeight);
   const sides = (['base', 'proposed'] as const).map((which) => {
     const side = scene[which];
@@ -360,7 +364,7 @@ function compareScene(request: ShowcaseRequest, scene: CompareScene): string {
 
 /** The height of the lines a side's panel shows beside its picture in an evidence scene: its steps, their checks, its recorded values and its note. */
 function evidenceLinesHeight(side: ResolvedSide): number {
-  const steps = side.steps.length ? side.steps : side.scenario.steps;
+  const steps = shownSteps(side);
   const checks = side.steps.length ? steps.reduce((n, s) => n + Math.max(1, checksOf(s).length), 0) : 0;
   return 16 + LINE * (steps.length + checks) + (side.recorded.length ? 2 * LINE : 0) + (side.side.note ? 2 * LINE : 0);
 }
@@ -553,7 +557,7 @@ function sideEntry(request: ShowcaseRequest, side: ResolvedSide) {
     scenario: side.scenario.name,
     scenarioOutcome: side.scenario.outcome,
     session: side.scenario.session,
-    steps: side.steps.map((s) => ({ text: s.text, status: s.status, checks: checksOf(s).map((c) => ({ check: c.check, outcome: c.outcome, actual: c.actual })) })),
+    steps: shownSteps(side).map((s) => ({ text: s.text, status: s.status, checks: checksOf(s).map((c) => ({ check: c.check, outcome: c.outcome, actual: c.actual })) })),
     recorded: side.recorded,
     picture: side.picture?.ref.path ?? null,
     pictureLabel: side.picture?.ref.label ?? null,

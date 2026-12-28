@@ -3,7 +3,8 @@
 // scene and the account, and the same request and evidence give the same stills and account
 // byte for byte. The account lists every item shown with its maker, revision, outcomes and
 // full results, every scenario of each item, the items set aside with the request's reason,
-// what the request declared absent, and its limits. A request lint finds an error in stops
+// what the request declared absent, and its limits. A side that names no steps shows each
+// step of its scenario, and the account lists the same steps. A request lint finds an error in stops
 // the showcase before it draws anything. Without --stills the stills go to the encoder, and
 // a directory holds one showcase's outputs: what an earlier showcase wrote and this one does
 // not is removed. A results table too long for one still continues on the next, each page
@@ -262,6 +263,25 @@ describe('sprintshow showcase --stills', { skip }, () => {
     const row = (operation: number, base: string): string =>
       `<div class="row"><span>“verb completed” <span class="where">operation ${operation} · <span class="mono">web/tasks/clearDoneOffered</span></span></span> base: <span class="tag ${base}">${base}</span> proposed: <span class="tag passed">passed</span></div>`;
     assert.ok(html.includes(row(1, 'passed') + row(2, 'failed')), html.slice(html.indexOf('WHAT THE RUNS CHECKED')));
+  });
+
+  test('a side that names no steps shows each step of its scenario, and the account lists those steps', async () => {
+    const request = requestFile('every-step', (r) => {
+      r.evidence = { 'proposed-run': r.evidence['proposed-run'] };
+      r.story = [{ caption: 'Every step of the proposed run.', evidence: [{ from: 'proposed-run', scenario: 'The board offers Clear done', picture: 'web/002-inspect.png' }] }];
+    });
+    const resolution = lintRequest(request);
+    const page = await (browser as NonNullable<typeof browser>).newPage({ viewport: VIEWPORT });
+    let html: string;
+    try {
+      [html] = await sceneDocuments(page, resolution, resolution.scenes[0] as ResolvedScene);
+    } finally {
+      await page.close();
+    }
+    const res = await makeShowcase({ requestPath: request, outDir: path.join(scratch.dir, 'every-step'), stills: true, log: () => {} });
+    const steps = JSON.parse(readFileSync(res.account, 'utf8')).scenes[0].items[0].steps;
+    assert.deepEqual(steps.map((s: any) => [s.text, s.status]), [['Sam opens the board', 'passed'], ['Sam is offered Clear done', 'passed']]);
+    for (const s of steps) assert.ok(html.includes(`“${s.text}” — step`), `the scene shows no step “${s.text}”`);
   });
 
   test('a scene or card that holds more than its still shows is refused, naming it', async () => {
