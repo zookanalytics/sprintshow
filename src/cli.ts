@@ -162,6 +162,9 @@ showcase options:
                               account.json, and showcase.mp4.
   --stills                    Write the stills and the account, and no video.
   --no-narrate                Force a silent video even with OPENAI_API_KEY set.
+  account.json names its stills, its runs, their full results and each location the request
+  declared absent by their paths from the directory -o names, and a picture by the path its
+  run records for it, as a request names it.
   It exits 0 once the showcase is saved, whatever outcomes it shows. It exits 1, having
   drawn nothing, when the request has an error lint reports, and 1 when a scene holds more
   than its still shows or an output cannot be saved.

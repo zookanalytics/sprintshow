@@ -11,10 +11,12 @@
 // caption. Nothing here decides what an outcome means: an outcome shows in the word a fixed
 // table gives it, beside the recorded words, and the account keeps every word as recorded.
 //
-// Given the same request and evidence, the stills and the account come out byte for byte the
-// same on one engine version and browser build. The voice comes from the speech service.
+// Given the same request and evidence, the stills come out byte for byte the same on one
+// engine version and browser build. So does the account, written to any directory that
+// reaches the evidence by the same relative path, since each path it holds starts from its
+// own directory. The voice comes from the speech service.
 
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Page } from 'playwright';
@@ -579,8 +581,19 @@ function revisionFacts(request: ShowcaseRequest, item: ResolvedItem): { revision
   return { revision: request.change[item.entry.revision].revision, revisionKnownFrom: `Attest records no revision of the app a run tested; the request states it, the ${item.entry.revision} revision` };
 }
 
-function fullResults(item: ResolvedItem): string[] {
-  return (item.run?.fullResults ?? []).map((f) => path.join(item.entry.run, f));
+/**
+ * The path from the account's directory, `accountDir`, to `target`, which is how the account
+ * names each file and directory it points to. `accountDir` must be a real path, since a `..`
+ * out of a directory reached through a symbolic link, such as /tmp on macOS, climbs out of
+ * the link's target. `target` is taken as its real path where it exists, so that the path
+ * between two places under one such link stays short.
+ */
+function fromAccount(accountDir: string, target: string): string {
+  return path.relative(accountDir, existsSync(target) ? realpathSync(target) : target) || '.';
+}
+
+function fullResults(item: ResolvedItem, accountDir: string): string[] {
+  return (item.run?.fullResults ?? []).map((f) => fromAccount(accountDir, path.join(item.dir, f)));
 }
 
 function runFacts(request: ShowcaseRequest, item: ResolvedItem) {
@@ -598,7 +611,7 @@ function runFacts(request: ShowcaseRequest, item: ResolvedItem) {
   };
 }
 
-function sideEntry(request: ShowcaseRequest, side: ResolvedSide) {
+function sideEntry(request: ShowcaseRequest, side: ResolvedSide, accountDir: string) {
   return {
     ...runFacts(request, side.item),
     scenario: side.scenario.name,
@@ -609,25 +622,25 @@ function sideEntry(request: ShowcaseRequest, side: ResolvedSide) {
     picture: side.picture?.ref.path ?? null,
     pictureLabel: side.picture?.ref.label ?? null,
     note: side.side.note,
-    fullResults: fullResults(side.item),
+    fullResults: fullResults(side.item, accountDir),
   };
 }
 
-function itemEntry(request: ShowcaseRequest, item: ResolvedItem) {
+function itemEntry(request: ShowcaseRequest, item: ResolvedItem, accountDir: string) {
   const run = item.run as AttestRun;
   return {
     ...runFacts(request, item),
-    location: item.entry.run,
+    location: fromAccount(accountDir, item.dir),
     createdAt: run.createdAt,
     corpusHash: run.corpusHash,
     note: item.entry.note,
     scenarios: run.scenarios.map((s) => ({ scenario: s.name, id: s.id, outcome: s.outcome, session: s.session })),
     notRun: run.notRun,
-    fullResults: fullResults(item),
+    fullResults: fullResults(item, accountDir),
   };
 }
 
-function sceneEntry(request: ShowcaseRequest, scene: ResolvedScene) {
+function sceneEntry(request: ShowcaseRequest, scene: ResolvedScene, accountDir: string) {
   switch (scene.kind) {
     case 'change':
       return {};
@@ -641,16 +654,16 @@ function sceneEntry(request: ShowcaseRequest, scene: ResolvedScene) {
               : null,
         items: (['base', 'proposed'] as const).map((which) => {
           const side = scene[which];
-          return isAbsentSide(side) ? { side: which, absent: side.absent } : { side: which, ...sideEntry(request, side) };
+          return isAbsentSide(side) ? { side: which, absent: side.absent } : { side: which, ...sideEntry(request, side, accountDir) };
         }),
       };
     case 'evidence':
-      return { items: scene.items.map((side) => sideEntry(request, side)) };
+      return { items: scene.items.map((side) => sideEntry(request, side, accountDir)) };
     case 'results':
       return {
-        runs: scene.runs.map((item) => ({ ...runFacts(request, item), fullResults: fullResults(item) })),
-        repeats: scene.repeats.map((item) => ({ ...runFacts(request, item), fullResults: fullResults(item) })),
-        excluded: scene.excluded.map((item) => ({ ...runFacts(request, item), reason: item.entry.note, fullResults: fullResults(item) })),
+        runs: scene.runs.map((item) => ({ ...runFacts(request, item), fullResults: fullResults(item, accountDir) })),
+        repeats: scene.repeats.map((item) => ({ ...runFacts(request, item), fullResults: fullResults(item, accountDir) })),
+        excluded: scene.excluded.map((item) => ({ ...runFacts(request, item), reason: item.entry.note, fullResults: fullResults(item, accountDir) })),
       };
   }
 }
@@ -744,15 +757,16 @@ export async function makeShowcase(opts: ShowcaseOptions): Promise<ShowcaseResul
     await browser.close();
   }
 
+  const accountDir = realpathSync(outDir);
   const account = {
     showcase: 1,
     madeBy: `sprintshow ${version()}`,
     label: request.label,
     change: request.change,
-    scenes: scenes.map((scene, i) => ({ scene: i + 1, kind: scene.kind, caption: scene.scene.caption, narration: scene.scene.narration, stills: sceneStills[i].map((n) => `${SCENES_DIR}/${n}`), ...sceneEntry(request, scene) })),
-    evidence: [...resolution.items.values()].map((item) => itemEntry(request, item)),
+    scenes: scenes.map((scene, i) => ({ scene: i + 1, kind: scene.kind, caption: scene.scene.caption, narration: scene.scene.narration, stills: sceneStills[i].map((n) => `${SCENES_DIR}/${n}`), ...sceneEntry(request, scene, accountDir) })),
+    evidence: [...resolution.items.values()].map((item) => itemEntry(request, item, accountDir)),
     setAside: resolution.setAside.map((item) => ({ evidence: item.entry.id, run: item.run?.id ?? null, reason: item.entry.note })),
-    absent: request.absent,
+    absent: request.absent.map((a) => ({ ...a, location: a.location === null ? null : fromAccount(accountDir, path.resolve(resolution.dir, a.location)) })),
     limits: request.limits,
     outcomesNotShown: resolution.notShown,
   };

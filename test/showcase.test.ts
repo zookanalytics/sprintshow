@@ -1,9 +1,12 @@
 // Tests for the showcase (src/showcase.ts), made from the sample-app request over the
 // committed Attest runs (test/fixtures/attest). `showcase --stills` writes a still of each
-// scene and the account, and the same request and evidence give the same stills and account
-// byte for byte. The account lists every item shown with its maker, revision, outcomes and
-// full results, every scenario of each item, the items set aside with the request's reason,
-// what the request declared absent, and its limits. A side that names no steps shows each
+// scene and the account, and the same request and evidence give the same stills byte for
+// byte, and the same account in directories that reach them by the same relative path. The
+// account lists every item shown with its maker, revision, outcomes and full results, every
+// scenario of each item, the items set aside with the request's reason, what the request
+// declared absent, and its limits. Each path the account holds starts from its own
+// directory, so it leads to the evidence wherever the request, the runs and the account are,
+// through a symbolic link too. A side that names no steps shows each
 // step of its scenario, and the account lists the same steps. A request lint finds an error in stops
 // the showcase before it draws anything. Without --stills the stills go to the encoder, and
 // a directory holds one showcase's outputs: what an earlier showcase wrote and this one does
@@ -28,7 +31,7 @@
 import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { makeShowcase, sceneDocuments } from '../src/showcase.ts';
@@ -67,6 +70,18 @@ function files(dir: string): Map<string, Buffer> {
   }
   return out;
 }
+
+/**
+ * Where `ref`, a path the account in `dir` holds, leads from `dir`, as the file system follows
+ * it: a `..` out of a directory reached through a symbolic link climbs out of the link's
+ * target. Throws when it leads nowhere.
+ */
+function follow(dir: string, ref: string): string {
+  return realpathSync.native(`${dir}/${ref}`);
+}
+
+/** The real path of the committed run `name`. */
+const fixtureRun = (name: string): string => realpathSync(path.join(FIXTURES, 'runs', name));
 
 /**
  * A copy of the proposed run whose `count` scenarios are its first one under names of their
@@ -146,7 +161,7 @@ describe('sprintshow showcase --stills', { skip }, () => {
     const [base, proposed] = account.scenes[1].items;
     assert.equal(account.scenes[1].definitions, "the two runs' corpus hashes are not equal or not both recorded; they recorded the same step texts and definition files for the scenario, and the definitions' contents were not compared");
     assert.deepEqual(
-      { ...base, ranIn: { ...base.ranIn, note: undefined } },
+      { ...base, ranIn: { ...base.ranIn, note: undefined }, fullResults: undefined },
       {
         side: 'base',
         evidence: 'base-run',
@@ -167,9 +182,10 @@ describe('sprintshow showcase --stills', { skip }, () => {
         picture: 'web/002-inspect.png',
         pictureLabel: 'failure: Look for Clear done on the board',
         note: null,
-        fullResults: ['runs/base/run-report.json'],
+        fullResults: undefined,
       },
     );
+    assert.deepEqual(base.fullResults.map((ref: string) => follow(out, ref)), [path.join(fixtureRun('base'), 'run-report.json')]);
     assert.match(base.ranIn.note, /the checkout attest exec ran in.*dirty flag counts untracked files too, and its commit is not compared with the revision/);
     assert.equal(proposed.runOutcome, 'passed');
     assert.deepEqual(account.scenes[3].items[0].recorded, [
@@ -179,17 +195,51 @@ describe('sprintshow showcase --stills', { skip }, () => {
     ]);
     assert.deepEqual(account.scenes[4].repeats.map((r: any) => [r.evidence, r.runOutcome, r.runCounts]), [['proposed-again', 'passed', { passed: 1 }]]);
 
-    assert.deepEqual(account.evidence.map((e: any) => [e.evidence, e.location, e.scenarios.length, e.notRun.length]), [
-      ['base-run', 'runs/base', 2, 0],
-      ['proposed-run', 'runs/proposed', 2, 0],
-      ['proposed-again', 'runs/proposed-one-scenario', 1, 1],
-      ['dry-run', 'runs/proposed-simulated', 2, 0],
+    assert.deepEqual(account.evidence.map((e: any) => [e.evidence, follow(out, e.location), e.scenarios.length, e.notRun.length]), [
+      ['base-run', fixtureRun('base'), 2, 0],
+      ['proposed-run', fixtureRun('proposed'), 2, 0],
+      ['proposed-again', fixtureRun('proposed-one-scenario'), 1, 1],
+      ['dry-run', fixtureRun('proposed-simulated'), 2, 0],
     ]);
     assert.equal(account.evidence[3].browser, 'simulated');
     assert.deepEqual(account.setAside, [{ evidence: 'dry-run', run: 'run_my6u20am-02185af9b8af1297', reason: "A dry run, whose web outcomes Attest's stub decided, so it shows nothing of the app." }]);
     assert.equal(account.absent.length, 1);
     assert.equal(account.limits.length, 3);
     assert.deepEqual(account.outcomesNotShown, []);
+  });
+
+  test('the account names each path from its own directory, so it leads to the evidence wherever the request, the runs and the account are', async () => {
+    // The request and the account are named through a symbolic link to a deeper directory, as /tmp is on macOS.
+    const root = path.join(realpathSync(scratch.dir), 'paths');
+    const home = path.join(root, 'real', 'home');
+    const link = path.join(root, 'link');
+    cpSync(path.join(FIXTURES, 'runs'), path.join(home, 'evidence', 'runs'), { recursive: true });
+    mkdirSync(path.join(home, 'request'));
+    mkdirSync(path.join(home, 'pictures'));
+    symlinkSync(home, link);
+    const request = JSON.parse(readFileSync(SAMPLE, 'utf8'));
+    for (const entry of Object.values<any>(request.evidence)) entry.run = path.join('..', 'evidence', entry.run);
+    request.absent[0].location = path.join('..', 'pictures');
+    request.absent.push({ kind: 'capture', note: 'No capture of the board was made.', location: path.join('..', 'captures') });
+    writeFileSync(path.join(home, 'request', 'showcase.json'), JSON.stringify(request, null, 2));
+    const out = path.join(link, 'made', 'here');
+
+    const res = await makeShowcase({ requestPath: path.join(link, 'request', 'showcase.json'), outDir: out, stills: true, log: () => {} });
+    const fullResults: string[] = [];
+    const account = JSON.parse(readFileSync(res.account, 'utf8'), (key, value) => {
+      if (key === 'fullResults') fullResults.push(...value);
+      return value;
+    });
+    const runs = ['base', 'proposed', 'proposed-one-scenario', 'proposed-simulated'];
+    assert.deepEqual(account.evidence.map((e: any) => [e.location, e.fullResults]), runs.map((r) => [`../../evidence/runs/${r}`, [`../../evidence/runs/${r}/run-report.json`]]));
+    const reports = runs.map((r) => path.join(home, 'evidence', 'runs', r, 'run-report.json'));
+    assert.ok(fullResults.length > runs.length, `${fullResults.length} full results`);
+    for (const ref of fullResults) assert.ok(reports.includes(follow(out, ref)), ref);
+    for (const still of account.scenes.flatMap((s: any) => s.stills)) assert.ok(existsSync(`${out}/${still}`), still);
+    assert.equal(account.absent[0].location, '../../pictures');
+    assert.equal(follow(out, account.absent[0].location), path.join(home, 'pictures'));
+    // A location that does not exist leads from the account's directory to where the request names it.
+    assert.equal(path.resolve(realpathSync(out), account.absent[1].location), path.join(link, 'captures'));
   });
 
   test('a results table too long for one still continues on the next, and each page holds whole rows', async () => {
