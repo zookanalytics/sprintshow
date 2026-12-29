@@ -149,8 +149,10 @@ install, run each one through `npx @zookanalytics/sprintshow`.
   each still at its own size, and crop tighter where the text a caption points to cannot
   be read there.
 - **A scene that does not fit.** When `sprintshow showcase <request.json> -o <dir> --stills`
-  refuses a scene as holding more than its still shows, make the scene hold less: fewer
-  steps or recorded values, a tighter crop, or two scenes.
+  refuses a scene as holding more than its still shows, make the scene hold less. A scene of
+  evidence holds fewer steps or recorded values, takes a tighter crop, or becomes two
+  scenes. The change scene shows the summary, the why, and a line for each item of evidence
+  and each absence with its note, so it holds less with shorter notes or fewer summary lines.
 - **A scenario a run holds twice under one name.** When lint refuses a scenario's name
   because it picks more than one scenario of a run, show that scenario in a results scene,
   or name it in the limits.

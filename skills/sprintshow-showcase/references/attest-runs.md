@@ -26,8 +26,10 @@ for each run helps you match it:
   of an app the suite reached at an address, and changes with a file the suite staged into
   its sessions, which a run's `staged` lists.
 
-A run that no record places is evidence of neither revision. Leave it out of the request,
-and say in your hand-off that you could not place it.
+A run that no record places is evidence of neither revision. So is a run your record places
+as a run of something other than the change, such as the tool's own sample, and none of the
+roles below fits it. Leave each such run out of the request, and say in your hand-off which
+runs you left out and why.
 
 ## The roles
 
