@@ -216,6 +216,8 @@ export interface Contract {
    * "carries something that LOOKS like a check but did not parse".
    */
   codes: string[];
+  /** The line as the script writes it, after its `_Prove:_` or `_Fail if:_`. */
+  raw: string;
 }
 
 export interface DemoStep {
@@ -252,6 +254,8 @@ export interface Demo {
   device?: DeviceSpec;
   /** Set when the script declares `**Platform:** iOS`: its steps drive an iOS app on a simulator, not a page. */
   platform?: Platform;
+  /** Set when the demo was read from its script's file (loadDemo in script-file.ts): the file's path and the SHA-256 of the bytes it was parsed from. */
+  scriptFile?: { path: string; sha256: string };
 }
 
 /** A platform a `**Platform:**` line may name. */
@@ -539,7 +543,7 @@ function parseContract(body: string, surface: SurfaceKind): Contract {
       break;
     }
   }
-  return { prose: proseOf(body), assertion, codes };
+  return { prose: proseOf(body), assertion, codes, raw: body };
 }
 
 const H1 = /^#\s+(?:Demo:\s*)?(.+)$/i;

@@ -82,12 +82,12 @@ export function simulatorUrl(app: SimulatorApp): string {
 
 /**
  * The keys the engine holds: the Vercel bypass key, which only the engine uses, and the
- * speech key, which voices the narration. No tool the engine starts for an iOS app needs
- * either.
+ * speech key, which voices the narration. No tool the engine starts, for an iOS app or to
+ * read how a run reached its app, needs either.
  */
 const ENGINE_KEYS = [VERCEL_BYPASS_VAR, 'OPENAI_API_KEY'];
 
-/** The environment of a tool the engine starts for an iOS app: the engine's own, less the keys the engine holds. */
+/** The environment of a tool the engine starts, for an iOS app or to read how a run reached its app: the engine's own, less the keys the engine holds. */
 export function toolEnv(base: NodeJS.ProcessEnv = process.env): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(base)) if (v !== undefined && !ENGINE_KEYS.includes(k)) env[k] = v;

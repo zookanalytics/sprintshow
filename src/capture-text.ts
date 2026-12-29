@@ -5,8 +5,9 @@
 // the capture writes a record of the text each picture or video shows and of the command
 // the script's shell was started with (textRecordPath). Nothing goes into the screenshot
 // directory itself, which holds the run's PNGs alone. A capture of a page or an iOS app
-// writes no record. Before it saves an output, it removes the record an earlier capture
-// left beside it, which would describe what the output held before (dropTextRecord).
+// writes no record of its text. Before it saves an output, it removes the record an
+// earlier capture left beside it, which would describe what the output held before
+// (dropTextRecord).
 //
 // A picture's text is what its window shows (shownLines, terminal.ts). A video's text is
 // each line it shows at any moment, once, in the order it first shows it (videoText): the

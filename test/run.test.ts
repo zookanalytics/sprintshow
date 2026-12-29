@@ -27,7 +27,10 @@
 // the run writes are compared by the places they name, through a link, one to a
 // directory not made yet, or a name the disk spells in another case. A run whose proof
 // fails saves its screenshots and exits 3, and one that saves nothing keeps none of them,
-// nor the directory it made for them.
+// nor the directory it made for them, nor the record of each step it wrote beside it. A
+// proof video's and a walkthrough's record of each step holds each step as the record of a
+// run with no video does, and says how the run reached its app as it does
+// (step-record.test.ts).
 //
 // The tests that drive a page need a headless Chromium and skip without one, and the
 // walkthrough's need a real ffmpeg (see browser-fixture.ts and assemble.test.ts). A proof
@@ -45,7 +48,9 @@ import { afterCuts, captureWalkthrough, screenshotStep, stillCuts, watchRecordin
 import { captureScreenshots, checkScreenshotDir, stepFileName, stepScreenshots } from '../src/screenshot.ts';
 import { ffmpegBin } from '../src/ffmpeg.ts';
 import { markFrame, showCaption } from '../src/overlay.ts';
-import { VIEWPORT, installPointer } from '../src/browser.ts';
+import { VIEWPORT, installPointer, type StepProof } from '../src/browser.ts';
+import type { Reach } from '../src/server.ts';
+import { stepRecordPath, type StepRecord } from '../src/step-record.ts';
 import { launchBrowser, scratchDir, serveSite, writeFiles, runCli, runDirs, stubFfmpeg, pngSize, pixelsApart, alphaAt, patchLuma, firstFrame, REPO } from './browser-fixture.ts';
 
 const { browser, skip } = await launchBrowser();
@@ -58,8 +63,20 @@ const SAMPLE_APP = path.join(REPO, 'examples', 'sample-app');
 const TERMINAL = path.join(REPO, 'demos', 'terminal.md');
 const SAMPLE_CLI = path.join(REPO, 'examples', 'sample-cli');
 const quiet = (): void => {};
+/** The record beside the screenshots in `dir`. */
+const recordOf = (dir: string): StepRecord => JSON.parse(readFileSync(stepRecordPath(dir), 'utf8')) as StepRecord;
+/** A record's steps, each PNG by its name alone, so the records of two directories compare. */
+const stepsOf = (record: StepRecord): unknown[] => record.steps.map((s) => ({ ...s, file: path.basename(s.file) }));
+/** How a record says its run reached its app, less its checkout's counts of what differs, which another test writing into the same checkout can move between two runs. */
+const reachOf = (record: StepRecord): unknown => {
+  const { reach } = record;
+  return reach.how === 'started' && reach.checkout ? { ...reach, checkout: { commit: reach.checkout.commit, dir: reach.checkout.dir } } : reach;
+};
 /** A page's surface, which holds nothing and whose stills the page gives. */
 const PAGE = { settle: async () => {}, close: async () => {} };
+/** How a run reached an app its caller named, and a step whose proof held, for a screenshot taken outside a run. */
+const NAMED: Reach = { how: 'named', address: null };
+const HELD: StepProof = { proved: true, manual: false, reason: '', checks: [{ check: 'prove', outcome: 'passed' }] };
 
 test("a step's screenshot is named for its number, padded so the names sort in step order, and its caption, cut at a word", () => {
   const step = (index: number, narration: string): DemoStep => ({ index, narration, actions: [], description: '', droppedCodes: [] });
@@ -204,6 +221,11 @@ describe('a run of each kind of script returns a PNG of each step', { concurrenc
         const names = demo.steps.map((s) => stepFileName(s, demo.steps.length));
         assert.deepEqual(readdirSync(path.join(dir, 'alone')).sort(), names);
         assert.deepEqual(readdirSync(path.join(dir, 'proof')).sort(), names);
+        const [aloneRecord, proofRecord] = [recordOf(path.join(dir, 'alone')), recordOf(path.join(dir, 'proof'))];
+        assert.deepEqual(reachOf(proofRecord), reachOf(aloneRecord), "the proof run's record says how it reached its app as the one with no video does");
+        assert.equal(aloneRecord.reach.how === 'started' && aloneRecord.reach.by, kind === 'page' ? 'serve-dir' : 'shell');
+        assert.deepEqual(stepsOf(proofRecord), stepsOf(aloneRecord), "the proof run's record holds each step as the one with no video does");
+        assert.deepEqual(aloneRecord.steps.map((s) => [path.basename(s.file), s.outcome]), names.map((name) => [name, 'passed']));
         for (const name of names) {
           const [a, b] = [path.join(dir, 'alone', name), path.join(dir, 'proof', name)];
           assert.deepEqual(pngSize(b), pngSize(a), `${name}: the proof run's PNG is the size of the one with no video`);
@@ -310,6 +332,9 @@ async function walkWithScreenshots(md: string, at: { baseUrl?: string; cwd?: str
     const names = steps.map((s) => stepFileName(s, steps.length));
     assert.deepEqual(walked.screenshots.map((f) => path.basename(f)), names);
     assert.deepEqual(alone.screenshots.map((f) => path.basename(f)), names);
+    const [walkRecord, aloneRecord] = [recordOf(path.join(dir, 'walk')), recordOf(path.join(dir, 'alone'))];
+    assert.deepEqual(reachOf(walkRecord), reachOf(aloneRecord), "the walkthrough's record says how it reached its app as the one with no video does");
+    assert.deepEqual(stepsOf(walkRecord), stepsOf(aloneRecord), "the walkthrough's record holds each step as the one with no video does");
     for (const [i, file] of walked.screenshots.entries()) {
       assert.equal(await pixelsApart(page, readFileSync(file), readFileSync(alone.screenshots[i]), 32), 0, `${path.basename(file)}: the walkthrough's PNG shows what the one with no video shows`);
     }
@@ -439,8 +464,8 @@ describe("a walkthrough's screenshot ends the stretch it can show at a frame the
         new MutationObserver((records) => records.forEach((r) => r.addedNodes.forEach((n) => void ((n as Element).id === '__ss_mark__' && w.__markers++)))).observe(document.body, { childList: true });
       });
       const lines: string[] = [];
-      const shots = stepScreenshots(STEP, path.join(dir, 'shots'), quiet);
-      const shown = await screenshotStep(page, bare, shots, recording, STEP.steps[0], (m) => lines.push(m));
+      const shots = stepScreenshots(STEP, path.join(dir, 'shots'), quiet, NAMED);
+      const shown = await screenshotStep(page, bare, shots, recording, STEP.steps[0], HELD, (m) => lines.push(m));
       assert.ok(shown, "a still the page gives has a stretch of the recording");
       await check(shown, await page.evaluate(() => (window as unknown as { __markers: number }).__markers), lines, page);
     } finally {
@@ -457,9 +482,9 @@ describe("a walkthrough's screenshot ends the stretch it can show at a frame the
       const html = await page.content();
       let settled = 0;
       const own = { settle: async () => void settled++, still: async (file: string) => writeFileSync(file, 'the device screenshot'), close: async () => {} };
-      const shots = stepScreenshots(STEP, path.join(dir, 'shots'), quiet);
+      const shots = stepScreenshots(STEP, path.join(dir, 'shots'), quiet, NAMED);
       const recording: RecordingFrames = { start: () => 0, firstFrom: () => assert.fail('the recording is not asked for a frame') };
-      assert.equal(await screenshotStep(page, own, shots, recording, STEP.steps[0], quiet), null);
+      assert.equal(await screenshotStep(page, own, shots, recording, STEP.steps[0], HELD, quiet), null);
       assert.equal(settled, 1, 'the surface settled before its still');
       assert.deepEqual(shots.saved.map((f) => readFileSync(f, 'utf8')), ['the device screenshot']);
       assert.equal(await page.content(), html, 'the page is as it was');
@@ -512,7 +537,7 @@ describe("a walkthrough's screenshot ends the stretch it can show at a frame the
       );
       assert.ok(refused, 'the page refuses an image from a data: URL');
       const lines: string[] = [];
-      const shown = await screenshotStep(page, bare, stepScreenshots(STEP, path.join(dir, 'shots'), quiet), recording, STEP.steps[0], (m) => lines.push(m));
+      const shown = await screenshotStep(page, bare, stepScreenshots(STEP, path.join(dir, 'shots'), quiet, NAMED), recording, STEP.steps[0], HELD, (m) => lines.push(m));
       assert.ok(shown);
       assert.deepEqual(lines, [], 'it says nothing of a stretch that ends at a frame of the recording');
       assert.equal(recording.firstFrom(shown.to), shown.to, 'the stretch ends at a frame the recording has');
@@ -535,7 +560,7 @@ describe('a still and its marker on a page of their own', { skip }, () => {
       assert.equal(await markFrame(page), null);
       const recording: RecordingFrames = { start: () => 0, firstFrom: (wall) => wall + 1 };
       const bare = { settle: async () => {}, close: async () => {} };
-      const shown = await screenshotStep(page, bare, stepScreenshots(STEP, path.join(dir, 'shots'), quiet), recording, STEP.steps[0], quiet);
+      const shown = await screenshotStep(page, bare, stepScreenshots(STEP, path.join(dir, 'shots'), quiet, NAMED), recording, STEP.steps[0], HELD, quiet);
       assert.ok(shown);
       assert.ok(shown.from < shown.to, 'the stretch ends at a frame the recording has');
     } finally {
@@ -567,7 +592,7 @@ describe('a still and its marker on a page of their own', { skip }, () => {
           (document.querySelector(selector) as Element).animate([{ opacity: 1 }, { opacity: 0.5 }], 10_000).id = id;
         }
       });
-      await stepScreenshots(STEP, path.join(dir, 'shots'), quiet).take(page, PAGE, STEP.steps[0]);
+      await stepScreenshots(STEP, path.join(dir, 'shots'), quiet, NAMED).take(page, PAGE, STEP.steps[0], HELD);
       assert.deepEqual((await page.evaluate(() => (window as unknown as { __waited: string[] }).__waited)).sort(), ['app', 'caption', 'card', 'pointer', 'ripple']);
     } finally {
       await page.close();
@@ -586,8 +611,8 @@ describe('a still and its marker on a page of their own', { skip }, () => {
         await page.route('http://chrome.test/', (r) => r.fulfill({ contentType: 'text/html', body: `<style>${rule}</style><body style="margin:0;background:#fff"><main id="app">app</main></body>` }));
         await page.goto('http://chrome.test/');
         const still = async (name: string): Promise<Buffer> => {
-          const shots = stepScreenshots(STEP, path.join(dir, name), quiet);
-          await shots.take(page, PAGE, STEP.steps[0]);
+          const shots = stepScreenshots(STEP, path.join(dir, name), quiet, NAMED);
+          await shots.take(page, PAGE, STEP.steps[0], HELD);
           return readFileSync(shots.saved[0]);
         };
         const bare = await still('bare');
@@ -619,7 +644,7 @@ describe('a still and its marker on a page of their own', { skip }, () => {
       });
       const recording: RecordingFrames = { start: () => 0, firstFrom: (wall) => wall + 1 };
       const bare = { settle: async () => {}, close: async () => {} };
-      const shown = await screenshotStep(page, bare, stepScreenshots(STEP, path.join(dir, 'shots'), quiet), recording, STEP.steps[0], quiet);
+      const shown = await screenshotStep(page, bare, stepScreenshots(STEP, path.join(dir, 'shots'), quiet, NAMED), recording, STEP.steps[0], HELD, quiet);
       assert.ok(shown);
       const ended = await page.evaluate(() => (window as unknown as { __ended?: number }).__ended);
       assert.ok(ended !== undefined, 'the ripple ran to its end');
@@ -667,7 +692,9 @@ describe('the run command and its screenshots', { concurrency: true, skip }, () 
       for (const res of [made, kept]) {
         assert.equal(res.code, 1, `${res.stdout}${res.stderr}`);
         assert.match(res.stdout, /· screenshot → 01-the-card-shows\.png/, 'the run took the screenshot before its video failed');
+        assert.match(res.stdout, /screenshots: each step's outcome, and how the run reached its app → (shots|kept)\.steps\.json/, 'the run wrote the record of each step before its video failed');
       }
+      for (const shots of ['made/shots', 'kept']) assert.equal(existsSync(stepRecordPath(path.join(dir, shots))), false, `no record beside ${shots}`);
       assert.equal(existsSync(path.join(dir, 'made')), false, 'the run removes the directories it made for its screenshots');
       assert.deepEqual(readdirSync(path.join(dir, 'kept')), [], 'the run leaves a directory it did not make, empty');
       assert.equal(existsSync(path.join(dir, 'made.mp4')) || existsSync(path.join(dir, 'kept.mp4')), false);
