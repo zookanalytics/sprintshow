@@ -20,10 +20,12 @@ import path from 'node:path';
 import type { Page } from 'playwright';
 
 import { encodeVideo, type Frame, type Manifest } from './assemble.ts';
+import { dropTextRecord } from './capture-text.ts';
 import { requireFfmpeg } from './ffmpeg.ts';
 import { launchChromium, VIEWPORT } from './browser.ts';
 import { showCaption, coverInnerHtml, cardDocument, esc, ACCENT, BG, FG, FONT, MUTED } from './overlay.ts';
 import { numberedFileName } from './screenshot.ts';
+import { dropStepRecord } from './step-record.ts';
 import { outcomeCounts, type OutcomeCounts } from './evidence.ts';
 import { isAbsentSide, type AbsentSide, type Rect, type ShowcaseRequest } from './showcase-request.ts';
 import { lintRequest, ROLE_WORDS, type Resolution, type ResolvedItem, type ResolvedScene, type ResolvedSide } from './request-lint.ts';
@@ -653,12 +655,24 @@ function sceneEntry(request: ShowcaseRequest, scene: ResolvedScene) {
   }
 }
 
-/** Remove the stills, the account and the video an earlier showcase left in `outDir`, before this showcase writes any of its own, so that the directory never holds an earlier showcase's outputs beside this one's, even when this one fails. */
+/**
+ * Remove the stills, the account and the video an earlier showcase left in `outDir`, before
+ * this showcase writes any of its own, so that the directory never holds an earlier
+ * showcase's outputs beside this one's, even when this one fails. A showcase writes no record
+ * beside its video, its stills' directory or a still, so it also removes each record an
+ * earlier capture left there, which would describe what that output held before: a text
+ * record (capture-text.ts), and the record of each step beside a directory of screenshots
+ * (step-record.ts). Throws when one cannot be removed.
+ */
 function clearOutputs(outDir: string): void {
   const scenes = path.join(outDir, SCENES_DIR);
-  if (existsSync(scenes)) for (const name of readdirSync(scenes)) if (/^\d+-[a-z0-9-]*\.png$/.test(name)) rmSync(path.join(scenes, name));
+  const video = path.join(outDir, VIDEO);
+  dropTextRecord(video);
+  dropTextRecord(scenes);
+  dropStepRecord(scenes);
+  if (existsSync(scenes)) for (const name of readdirSync(scenes)) if (/^\d+-[a-z0-9-]*\.png(\.text\.json)?$/.test(name)) rmSync(path.join(scenes, name));
   rmSync(path.join(outDir, ACCOUNT), { force: true });
-  rmSync(path.join(outDir, VIDEO), { force: true });
+  rmSync(video, { force: true });
 }
 
 /** Runs in the page: whether everything it holds lies inside the still, in a scene's area above the caption bar or on a card. It measures main alone, so no box inside main but a picture's crop hides what overflows it. */

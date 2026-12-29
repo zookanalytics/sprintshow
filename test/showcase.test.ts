@@ -8,7 +8,9 @@
 // the showcase before it draws anything. Without --stills the stills go to the encoder, and
 // a directory holds one showcase's outputs: what an earlier showcase wrote and this one does
 // not is removed, and a showcase that fails while it draws leaves none of an earlier one's
-// outputs. A results table too long for one still continues on the next, each page
+// outputs. No record a terminal capture left beside the showcase's video, its stills'
+// directory or a still outlasts the showcase, and one that cannot be removed stops the
+// showcase before it draws. A results table too long for one still continues on the next, each page
 // holding whole rows. A scene's pictures take the room its text leaves them, so the README's
 // example request, whose compare shows two whole phone-sized pictures, draws, and a scene or
 // card that holds more than its still shows even so, an evidence panel's content included,
@@ -26,13 +28,15 @@
 import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { makeShowcase, sceneDocuments } from '../src/showcase.ts';
 import { lintRequest, type ResolvedScene } from '../src/request-lint.ts';
 import { VIEWPORT } from '../src/browser.ts';
 import { ffmpegBin } from '../src/ffmpeg.ts';
+import { textRecordPath } from '../src/capture-text.ts';
+import { stepRecordPath } from '../src/step-record.ts';
 import { launchBrowser, pngSize, readmeRequest, runCli, scratchDir, stubFfmpeg, REPO } from './browser-fixture.ts';
 
 const { browser, skip } = await launchBrowser();
@@ -444,6 +448,39 @@ describe('sprintshow showcase', { skip }, () => {
     assert.equal(existsSync(path.join(out, 'showcase.mp4')), false, "the earlier request's video is removed");
     assert.equal(existsSync(path.join(out, 'account.json')), false, "the earlier request's account is removed");
     assert.deepEqual(readdirSync(path.join(out, 'scenes')), ['00-cover.png']);
+  });
+
+  test("removes each record a terminal capture left beside its video, its stills' directory or a still", async () => {
+    const out = path.join(scratch.dir, 'over-a-capture');
+    const env = { ...quiet, FFMPEG_BIN: stubFfmpeg(scratch.dir) };
+    const script = path.join(scratch.dir, 'terminal.md');
+    writeFileSync(script, '# Demo: A terminal\n\n**Terminal:** 40x6\n\n## Steps\n\n1. **One step**\n   `run echo one`\n');
+    const video = path.join(out, 'showcase.mp4');
+    const scenes = path.join(out, 'scenes');
+    const cover = path.join(scenes, '00-cover.png');
+    const run = await runCli(['run', script, '--cwd', scratch.dir, '--mode', 'proof', '--no-narrate', '-o', video, '--screenshots', scenes], { cwd: scratch.dir, env });
+    assert.equal(run.code, 0, run.stdout + run.stderr);
+    const shot = await runCli(['screenshot', script, '--cwd', scratch.dir, '-o', cover], { cwd: scratch.dir, env });
+    assert.equal(shot.code, 0, shot.stdout + shot.stderr);
+    const records = [textRecordPath(video), textRecordPath(scenes), stepRecordPath(scenes), textRecordPath(cover)];
+    for (const record of records) assert.ok(existsSync(record), `the capture wrote ${path.basename(record)}`);
+
+    const res = await runCli(['showcase', path.relative(REPO, SAMPLE), '-o', out], { env });
+    assert.equal(res.code, 0, res.stdout + res.stderr);
+    for (const record of records) assert.equal(existsSync(record), false, `${path.basename(record)} is removed`);
+    assert.deepEqual(readdirSync(scenes).sort(), STILLS);
+  });
+
+  test('a record beside its video that cannot be removed stops the showcase before it draws', async () => {
+    const out = path.join(scratch.dir, 'record-held');
+    const env = { ...quiet, FFMPEG_BIN: stubFfmpeg(scratch.dir) };
+    mkdirSync(textRecordPath(path.join(out, 'showcase.mp4')), { recursive: true });
+    const res = await runCli(['showcase', path.relative(REPO, SAMPLE), '-o', out], { env });
+    assert.equal(res.code, 1, res.stdout + res.stderr);
+    assert.match(res.stderr, /showcase\.mp4\.text\.json/);
+    assert.deepEqual(readdirSync(path.join(out, 'scenes')), [], 'no still');
+    assert.equal(existsSync(path.join(out, 'account.json')), false, 'no account');
+    assert.equal(existsSync(path.join(out, 'showcase.mp4')), false, 'no video');
   });
 
   test('voices each frame\'s narration: the title, each scene\'s narration or caption, and the closing card', { skip: needsFfmpeg }, async () => {

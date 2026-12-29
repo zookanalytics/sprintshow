@@ -540,7 +540,7 @@ The record's name is the output path plus `.text.json`:
 
 This applies to walkthroughs, proof videos and screenshots, including `--full-page`
 and `--no-video`. The screenshots directory contains only PNGs; its record sits beside
-it. Page and iOS captures do not produce text records, and neither does `assemble`.
+it. Page and iOS captures, `assemble` and `showcase` do not produce text records.
 Before saving, they remove a record that an earlier capture left beside the same output.
 
 ```json
