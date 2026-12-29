@@ -56,6 +56,10 @@ export { provisionFfmpeg } from './ffmpeg.ts';
 
 export { copySamples } from './samples.ts';
 
+// Where this copy of the package keeps the skill an agent follows to make a showcase, which
+// `sprintshow skill` prints.
+export { skillDir } from './skill.ts';
+
 // Browser primitives for the seed-test bootstrap and custom drivers. A custom driver that
 // runs its steps through `runStep` checks each proof as the built-in captures do, and one
 // that brings its script up with `openSurface` drives a terminal or iOS app script as they

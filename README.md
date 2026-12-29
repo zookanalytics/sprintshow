@@ -34,7 +34,9 @@ turned up unplanned, read the pictures a repository keeps, or read a setup file 
 it what to start and where to look. A page script can
 `goto` a screenshot that a repository's tests already take, when the app's server or
 `--serve-dir` serves it, but no action yet reads an image file into a demo.
-Beyond this README and its examples, the package ships no know-how for an agent.
+For a showcase from Attest runs, the package ships a skill that guides an agent through it
+(see [The skill an agent follows](#the-skill-an-agent-follows)). For a demo script, an agent
+has this README and its examples.
 
 Over [`@playwright/mcp`](https://github.com/microsoft/playwright-mcp), which drives a
 browser, `sprintshow` adds the produced-video layer: a demo-script DSL and linter,
@@ -720,6 +722,23 @@ returns the same object. A checkout's
 [`test/fixtures/attest`](test/fixtures/attest) holds real Attest runs of the sample app's
 Clear done change, at the change and at its parent, and `showcase.json` beside them is a
 request over them.
+
+### The skill an agent follows
+
+The package ships a skill, in the open
+[Agent Skills format](https://agentskills.io/specification), that guides an agent through
+making a showcase with these commands. `sprintshow skill` prints its directory, in a
+project's install and in a copy npx installs alike:
+
+```bash
+# where this copy of the package keeps its skill
+sprintshow skill
+```
+
+Point your agent at it once: link or copy the directory into the one your agent loads skills
+from, or name its `SKILL.md` in your agent's instructions. A link follows the package when it
+is upgraded. A copy keeps the version it was copied from, and a later version's commands can
+differ from the ones that copy names.
 
 ### The request
 
