@@ -28,8 +28,14 @@ import { parseDemoScript, deviceName, keysIosLacks, unknownDevice, ACTION_VERBS,
 /** Step-count window from the demo-authoring contract: under 5 is thin, over 12 spans too much. */
 const MIN_STEPS = 5;
 const MAX_STEPS = 12;
-/** A caption is one line on screen; past this it wraps or clips. */
-const MAX_NARRATION = 80;
+/** A caption is one line on screen; past this many characters it wraps or clips. A script's captions and a showcase request's are held to it. */
+export const MAX_CAPTION = 80;
+
+/** The length of `caption` in characters, each code point counted once as the screen draws it, when it is past MAX_CAPTION; null when it fits. */
+export function overlongCaption(caption: string): number | null {
+  const length = [...caption].length;
+  return length > MAX_CAPTION ? length : null;
+}
 
 export type Severity = 'error' | 'warn' | 'info';
 
@@ -202,9 +208,8 @@ export function lintDemo(demo: Demo, env: LintEnv): Finding[] {
 
   // ── Per step ──
   for (const step of demo.steps) {
-    if (step.narration.length > MAX_NARRATION) {
-      add('warn', step.index, `caption is ${step.narration.length} chars (max ${MAX_NARRATION}) — it will wrap or clip on screen.`);
-    }
+    const long = overlongCaption(step.narration);
+    if (long !== null) add('warn', step.index, `caption is ${long} chars (max ${MAX_CAPTION}) — it will wrap or clip on screen.`);
 
     if (!step.prove) {
       add('warn', step.index, `no \`_Prove:_\` line — this step shows a screen without claiming anything about it.`);

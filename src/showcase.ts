@@ -1,0 +1,791 @@
+// The showcase vertical: a request and the evidence it names, made into a still of each scene,
+// the account of everything shown, and a narrated video. Request lint resolves the request
+// first (request-lint.ts), and an error it finds stops the showcase before anything is drawn.
+//
+// Each scene is a page the engine writes and captures in Chromium, with the caption bar and
+// the cover drawn as a proof run draws them (overlay.ts). A scene's pictures take the room
+// that the text around them leaves, as Chromium lays that text out. A page that holds more
+// than its still shows even so is refused, never saved cut off, except a results table,
+// which continues on as many stills as its rows need. The stills go to the encoder
+// `assemble` uses, each scene's hold as its duration and its narration apart from its
+// caption. Nothing here decides what an outcome means: an outcome shows in the word a fixed
+// table gives it, beside the recorded words, and the account keeps every word as recorded.
+//
+// Given the same request and evidence, the stills come out byte for byte the same on one
+// engine version and browser build. So does the account, written to any directory that
+// reaches the evidence by the same relative path, since each path it holds starts from its
+// own directory. The voice comes from the speech service.
+
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import type { Page } from 'playwright';
+
+import { encodeVideo, type Frame, type Manifest } from './assemble.ts';
+import { dropTextRecord } from './capture-text.ts';
+import { requireFfmpeg } from './ffmpeg.ts';
+import { launchChromium, VIEWPORT } from './browser.ts';
+import { showCaption, coverInnerHtml, cardDocument, esc, ACCENT, BG, FG, FONT, MUTED } from './overlay.ts';
+import { numberedFileName } from './screenshot.ts';
+import { dropStepRecord } from './step-record.ts';
+import { outcomeCounts, type OutcomeCounts } from './evidence.ts';
+import { isAbsentSide, type AbsentSide, type Rect, type ShowcaseRequest } from './showcase-request.ts';
+import { lintRequest, ROLE_WORDS, type Resolution, type ResolvedItem, type ResolvedScene, type ResolvedSide } from './request-lint.ts';
+import type { AttestCheck, AttestNotRun, AttestRun, AttestScenario, AttestStep } from './attest.ts';
+
+const BRAND = 'sprintshow · showcase';
+const SCENES_DIR = 'scenes';
+const ACCOUNT = 'account.json';
+const VIDEO = 'showcase.mp4';
+/** Seconds each frame holds when the request gives no hold, before narration stretches it. */
+const COVER_HOLD = 5;
+const SCENE_HOLD = 6;
+/** The height of the page under the caption bar that a scene lays its content out in. */
+const CONTENT_HEIGHT = VIEWPORT.height - 76;
+
+export interface ShowcaseOptions {
+  /** The request's file. */
+  requestPath: string;
+  /** The directory the stills, the account and the video go in. */
+  outDir: string;
+  /** Write the stills and the account, and no video. */
+  stills?: boolean;
+  /** Make a silent video even when a speech key is set. */
+  noNarrate?: boolean;
+  log?: (m: string) => void;
+}
+
+export interface ShowcaseResult {
+  stills: string[];
+  account: string;
+  /** The video's path, or null with `stills`. */
+  video: string | null;
+  narrated: boolean;
+  /** The warnings request lint gave, which the account's outcomesNotShown lists in part. */
+  warnings: string[];
+}
+
+/** The four words a scenario, step, check or picture shows on screen in, by the table the showcase holds to. */
+type ScreenWord = 'passed' | 'failed' | 'skipped' | 'no result';
+
+function screenWord(recorded: string | null): ScreenWord {
+  return recorded === 'passed' || recorded === 'failed' || recorded === 'skipped' ? recorded : 'no result';
+}
+
+const tag = (word: string, cls = word.replace(/\s+/g, '-')): string => `<span class="tag ${cls}">${esc(word)}</span>`;
+const q = (s: string): string => `“${esc(s)}”`;
+
+/** A commit shortened as git shortens one, or a revision that is not a commit as written. */
+function short(revision: string): string {
+  return /^[0-9a-f]{7,40}$/i.test(revision) ? revision.slice(0, 7) : revision;
+}
+
+function version(): string {
+  try {
+    return (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version?: string }).version ?? '0.0.0';
+  } catch {
+    return '0.0.0';
+  }
+}
+
+const CSS = `
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: ${VIEWPORT.width}px; height: ${VIEWPORT.height}px; background: ${BG}; color: ${FG}; font: 17px/1.45 ${FONT}; overflow: hidden; }
+main { position: absolute; left: 0; right: 0; top: 0; height: ${CONTENT_HEIGHT}px; padding: 24px 40px 0; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+header { display: flex; justify-content: space-between; align-items: baseline; color: ${MUTED}; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
+header .revs { letter-spacing: normal; text-transform: none; font-size: 14px; }
+.mono { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: .92em; }
+h1 { font-size: 34px; line-height: 1.2; font-weight: 700; }
+ul.summary { list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 21px; }
+ul.summary li::before { content: '•'; color: ${ACCENT}; margin-right: 10px; }
+.why { font-size: 18px; color: #c9ced8; }
+.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.side { border: 1px solid #2a2f3a; border-radius: 10px; padding: 10px 16px; background: #151821; font-size: 16px; }
+.side b { display: block; font-size: 13px; letter-spacing: .08em; color: ${MUTED}; }
+.rows { display: flex; flex-direction: column; gap: 6px; font-size: 15.5px; color: #c9ced8; }
+.rows .title { color: ${MUTED}; font-size: 13px; letter-spacing: .08em; font-weight: 700; }
+.rows .row { display: flex; gap: 10px; align-items: baseline; }
+.rows .where { color: ${MUTED}; font-size: 13px; }
+.tag { display: inline-block; border-radius: 6px; padding: 1px 8px; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; white-space: nowrap; }
+.tag.base { background: #2b3550; color: #b9c8f5; }
+.tag.proposed { background: #24453a; color: #a9e9c5; }
+.tag.other { background: #3a3550; color: #d6cdf5; }
+.tag.broken { background: repeating-linear-gradient(45deg, #5a2320, #5a2320 6px, #3d1a18 6px, #3d1a18 12px); color: #ffd2cc; }
+.tag.simulated { background: #4d3d12; color: #ffe199; }
+.tag.passed { background: #1f4d33; color: #8ff0b4; }
+.tag.failed { background: #5a2320; color: #ffb4aa; }
+.tag.skipped { background: #333845; color: #c3c9d4; }
+.tag.no-result, .tag.absent { background: transparent; color: #c3c9d4; border: 1px dashed #6b7384; }
+.panel { border: 1px solid #2a2f3a; border-radius: 10px; background: #151821; display: flex; flex-direction: column; }
+.panel.broken { border: 2px solid #b8473f; }
+.bar { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; padding: 8px 14px; font-size: 14px; border-bottom: 1px solid #2a2f3a; }
+.bar .scenario { color: #c9ced8; }
+.bar .run { margin-left: auto; color: ${MUTED}; font-size: 13px; }
+.lines { display: flex; flex-direction: column; gap: 5px; padding: 8px 14px; font-size: 15px; }
+.lines .step { color: ${MUTED}; font-size: 13.5px; }
+.lines .row { display: flex; gap: 10px; align-items: baseline; }
+.lines .quiet { color: ${MUTED}; font-size: 13.5px; }
+.shot { position: relative; overflow: hidden; background: #fff; align-self: center; }
+.shot img { position: absolute; display: block; max-width: none; }
+.callout { position: absolute; border: 4px solid #f5b83d; border-radius: 8px; }
+.origin { color: #8b93a3; font-size: 12.5px; padding: 6px 14px 8px; }
+.recorded { padding: 0 14px 8px; font-size: 14.5px; color: #c9ced8; }
+.note { padding: 0 14px 8px; font-size: 14.5px; color: #f5c97a; }
+.counterpart { padding: 18px 14px; font-size: 16px; color: #c9ced8; display: flex; flex-direction: column; gap: 8px; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.single { display: grid; grid-template-columns: auto 1fr; gap: 0; align-items: start; }
+table { border-collapse: collapse; width: 100%; font-size: 15.5px; table-layout: fixed; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid #2a2f3a; vertical-align: top; overflow-wrap: anywhere; }
+th { color: ${MUTED}; font-weight: 600; font-size: 13px; }
+td .why-not { display: block; color: #ffb4aa; font-size: 13px; margin-top: 3px; }
+td .quiet { display: block; color: ${MUTED}; font-size: 13px; margin-top: 3px; }
+td .instance + .instance { margin-top: 8px; }
+.notes { display: flex; flex-direction: column; gap: 6px; color: #c9ced8; font-size: 15px; }
+`;
+
+function page(label: string, revisions: string, body: string): string {
+  return `<!doctype html><html><head><meta charset="utf-8"><style>${CSS}</style></head><body><main><header><span>${esc(label)}</span><span class="revs">${revisions}</span></header>${body}</main></body></html>`;
+}
+
+/** The facts of one run that every mention of it on screen carries, as HTML: its result, its counts and, when Attest's stub decided its web outcomes, a tag that says so. */
+function runLine(run: AttestRun): string {
+  const counts = outcomeCounts(run.scenarios);
+  const simulated = run.browser === 'simulated' ? ` ${tag('simulated browser', 'simulated')}` : '';
+  return `${esc(`run ${run.outcome} · ${counts.passed ?? 0} of ${run.scenarios.length} scenario${run.scenarios.length === 1 ? '' : 's'} passed`)}${simulated}`;
+}
+
+/** The tag that says which side of the change an item is evidence of, and what it is. */
+function roleTag(request: ShowcaseRequest, item: ResolvedItem): string {
+  const { role, revision } = item.entry;
+  if (role === 'deliberately-broken-copy') return tag('deliberately broken copy', 'broken');
+  const at = revision === null ? 'no revision' : `${revision} ${short(request.change[revision].revision)}`;
+  if (role === 'base') return `<span class="tag base">before · base <span class="mono">${esc(short(request.change.base.revision))}</span></span>`;
+  if (role === 'proposed') return `<span class="tag proposed">after · proposed <span class="mono">${esc(short(request.change.proposed.revision))}</span></span>`;
+  return tag(`${ROLE_WORDS[role]} · ${at}`, 'other');
+}
+
+function sessionNote(scenario: AttestScenario): string {
+  return scenario.session === 'completed' ? '' : ` <span class="quiet">session ${scenario.session === 'timeout' ? 'timed out' : 'failed'}</span>`;
+}
+
+function scenarioOutcome(scenario: AttestScenario): string {
+  return `${tag(screenWord(scenario.outcome))}${sessionNote(scenario)}`;
+}
+
+/** The scale and placement of a picture in a box at most `boxW` by `boxH`: its crop, fitted, at its zoom when that fits. */
+function framing(side: ResolvedSide, boxW: number, boxH: number): { crop: Rect; scale: number } {
+  const picture = side.picture as NonNullable<ResolvedSide['picture']>;
+  const crop: Rect = side.side.crop ?? [0, 0, picture.width, picture.height];
+  const fit = Math.min(boxW / crop[2], boxH / crop[3]);
+  const scale = side.side.zoom === null ? Math.min(fit, 2) : Math.min(side.side.zoom, fit);
+  return { crop, scale: Math.round(scale * 10000) / 10000 };
+}
+
+function shot(side: ResolvedSide, boxW: number, boxH: number): string {
+  if (side.picture === null) return '';
+  const { crop, scale } = framing(side, boxW, boxH);
+  const px = (n: number): string => `${Math.round(n * scale * 100) / 100}px`;
+  const data = readFileSync(side.picture.file).toString('base64');
+  const callout = side.side.callout ? `<div class="callout" style="left:${px(side.side.callout[0] - crop[0])};top:${px(side.side.callout[1] - crop[1])};width:${px(side.side.callout[2])};height:${px(side.side.callout[3])}"></div>` : '';
+  return (
+    `<div class="shot" style="width:${px(crop[2])};height:${px(crop[3])}">` +
+    `<img alt="" src="data:image/png;base64,${data}" style="left:${px(-crop[0])};top:${px(-crop[1])};width:${px(side.picture.width)};height:${px(side.picture.height)}">${callout}</div>`
+  );
+}
+
+function origin(side: ResolvedSide): string {
+  const run = side.item.run;
+  return `<div class="origin">Recorded by Attest ${esc(run.engine.version)}, run <span class="mono">${esc(run.id)}</span> · scenario ${q(side.scenario.name)} · ${side.picture ? `picture <span class="mono">${esc(side.picture.ref.path)}</span>` : 'no picture'}</div>`;
+}
+
+function checksOf(step: AttestStep): AttestCheck[] {
+  return step.operations.flatMap((o) => o.checks);
+}
+
+/** The step the run recorded as failed before `step`, which a skipped step follows. */
+function failedBefore(scenario: AttestScenario, step: AttestStep): AttestStep | undefined {
+  return scenario.steps.slice(0, scenario.steps.indexOf(step)).find((s) => s.status === 'failed');
+}
+
+/** The steps a side shows: the steps it names, or each step of its scenario when it names none. */
+function shownSteps(side: ResolvedSide): AttestStep[] {
+  return side.steps.length ? side.steps : side.scenario.steps;
+}
+
+/** Each named step with its status and the checks it recorded, or each step of the scenario with its status when none is named. */
+function stepLines(side: ResolvedSide, withChecks: boolean): string {
+  return shownSteps(side)
+    .map((step) => {
+      const head = `<div class="step">${esc(step.phase)} · ${q(step.text)} — step ${tag(screenWord(step.status))} as the run recorded it</div>`;
+      if (!withChecks || !side.steps.length) return head;
+      if (step.status === 'skipped') {
+        const before = failedBefore(side.scenario, step);
+        return `${head}<div class="quiet">The run did not run this step${before ? `, after ${q(before.text)} failed` : ''}.</div>`;
+      }
+      const checks = checksOf(step).map((c) => `<div class="row">${tag(screenWord(c.outcome))}<span>${esc(c.check)}</span></div>`);
+      return head + (checks.length ? checks.join('') : `<div class="quiet">The step recorded no check.</div>`);
+    })
+    .join('');
+}
+
+/** The values a side shows, each with the step that recorded it when the side names more than one. */
+function recordedLine(side: ResolvedSide): string {
+  if (!side.recorded.length) return '';
+  const several = side.steps.length > 1;
+  const values = side.recorded.map((r) => `<span class="mono">${esc(r.key)}</span> = <span class="mono">${esc(typeof r.value === 'string' ? r.value : JSON.stringify(r.value))}</span>${several ? ` at ${q(r.step)}` : ''}`);
+  return `<div class="recorded">What the step${several ? 's' : ''} recorded: ${values.join(' · ')}</div>`;
+}
+
+/** The lines a side's panel shows with its picture: its steps, with their checks when `withChecks`, and the values it names. */
+function sideLines(side: ResolvedSide, withChecks: boolean): string {
+  return `<div class="lines">${stepLines(side, withChecks)}</div>${recordedLine(side)}`;
+}
+
+function panel(request: ShowcaseRequest, side: ResolvedSide, body: string): string {
+  const broken = side.item.entry.role === 'deliberately-broken-copy';
+  const what = broken && side.item.entry.note ? `<div class="note" style="padding-top:8px;color:#ffd2cc">${esc(side.item.entry.note)}</div>` : '';
+  return (
+    `<section class="panel${broken ? ' broken' : ''}"><div class="bar">${roleTag(request, side.item)}<span class="scenario">${q(side.scenario.name)}</span>${scenarioOutcome(side.scenario)}<span class="run">${runLine(side.item.run)}</span></div>` +
+    `${what}${body}${side.side.note ? `<div class="note">${esc(side.side.note)}</div>` : ''}${origin(side)}</section>`
+  );
+}
+
+function revisionsHeader(request: ShowcaseRequest): string {
+  return `base <span class="mono">${esc(short(request.change.base.revision))}</span> → proposed <span class="mono">${esc(short(request.change.proposed.revision))}</span>`;
+}
+
+function counterpart(request: ShowcaseRequest, which: 'base' | 'proposed', side: AbsentSide): string {
+  const label = which === 'base' ? `before · base <span class="mono">${esc(short(request.change.base.revision))}</span>` : `after · proposed <span class="mono">${esc(short(request.change.proposed.revision))}</span>`;
+  return `<section class="panel"><div class="bar"><span class="tag ${which}">${label}</span></div><div class="counterpart">${tag('no counterpart', 'absent')}<span>${esc(side.absent)}</span></div></section>`;
+}
+
+function changeScene(request: ShowcaseRequest, resolution: Resolution): string {
+  const { change } = request;
+  const row = (item: ResolvedItem): string =>
+    `<div class="row">${roleTag(request, item)}<span>Attest ${esc((item.run as AttestRun).engine.version)} ${runLine(item.run as AttestRun)}${item.entry.note ? ` — ${esc(item.entry.note)}` : ''}</span></div>`;
+  const from = [...resolution.items.values()].filter((item) => !resolution.setAside.includes(item)).map(row);
+  const setAside = resolution.setAside.length ? `<span class="title">SET ASIDE</span>${resolution.setAside.map(row).join('')}` : '';
+  const absent = request.absent.length ? `<span class="title">LOOKED FOR AND NOT FOUND</span>${request.absent.map((a) => `<div class="row">${tag('absent')}<span>${esc(a.note)}</span></div>`).join('')}` : '';
+  const sideBox = (which: 'base' | 'proposed'): string =>
+    `<div class="side"><b>${which === 'base' ? 'BEFORE · BASE' : 'AFTER · PROPOSED'} <span class="mono">${esc(short(change[which].revision))}</span></b>${esc(change[which].label ?? change[which].revision)}</div>`;
+  return page(
+    'What changed',
+    revisionsHeader(request),
+    `<h1>${esc(change.title)}</h1><ul class="summary">${change.summary.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` +
+      (change.why ? `<p class="why"><b>Why it matters.</b> ${esc(change.why)}</p>` : '') +
+      `<div class="sides">${sideBox('base')}${sideBox('proposed')}</div><div class="rows"><span class="title">SHOWN FROM</span>${from.join('')}${setAside}${absent}</div>`,
+  );
+}
+
+/** The room a scene's pictures get: side by side, two to a row, or stacked, one to a row. */
+interface Layout {
+  stacked: boolean;
+  boxW: number;
+  boxH: number;
+}
+
+/** The height of the page a scene's panels share, under its header. */
+const PANELS_HEIGHT = CONTENT_HEIGHT - 24 - 30;
+/** The height of a panel's own lines around its picture: its bar and the line naming where it was recorded. */
+const PANEL_CHROME = 44 + 44;
+const LINE = 27;
+/** The smallest height a scene gives a picture's box. */
+const MIN_BOX = 120;
+
+/** The height of the lines a side's panel shows with its picture: its sideLines, and its note. */
+function linesHeight(side: ResolvedSide, withChecks: boolean): number {
+  const steps = shownSteps(side);
+  const checks = withChecks && side.steps.length ? steps.reduce((n, s) => n + Math.max(1, checksOf(s).length), 0) : 0;
+  return 16 + LINE * (steps.length + checks) + (side.recorded.length ? 2 * LINE : 0) + (side.side.note ? 2 * LINE : 0);
+}
+
+/**
+ * Lay `count` panels out side by side or stacked, whichever shows the smallest of `sides`'
+ * pictures larger. `room` is the height the panels share and `lines` the height of each
+ * panel's text beside its picture. A wide crop shows larger stacked, and a tall one side by
+ * side.
+ */
+function layout(sides: ResolvedSide[], count: number, room: number, lines: number): Layout {
+  const sideBySide = { stacked: false, boxW: 590, boxH: Math.max(MIN_BOX, Math.floor((room - 12 * (Math.ceil(count / 2) - 1)) / Math.ceil(count / 2)) - PANEL_CHROME - lines) };
+  const stacked = { stacked: true, boxW: 1198, boxH: Math.floor((room - 12 * (count - 1)) / count) - PANEL_CHROME - lines };
+  const pictured = sides.filter((s) => s.picture !== null);
+  if (!pictured.length || stacked.boxH < MIN_BOX) return sideBySide;
+  const smallest = (l: Layout): number => Math.min(...pictured.map((s) => framing(s, l.boxW, l.boxH).scale));
+  return smallest(stacked) > smallest(sideBySide) ? stacked : sideBySide;
+}
+
+/** A scene of panels around pictures: the room its layout gives the pictures, how many rows of pictures it stacks, and the scene drawn with its pictures in a given room. */
+interface Panels {
+  room: Layout;
+  pictureRows: number;
+  draw: (room: Layout) => string;
+}
+
+type CompareScene = Extract<ResolvedScene, { kind: 'compare' }>;
+
+/** One check a compare shows: where it sits in the named steps, its sentence, the verb that recorded it, and each side's outcome there. */
+interface CheckRow {
+  step: number;
+  operation: number;
+  check: number;
+  sentence: string;
+  call: string;
+  outcomes: Partial<Record<'base' | 'proposed', AttestCheck['outcome']>>;
+}
+
+/**
+ * Each check the two sides recorded at their named steps, matched by its place: the same
+ * step, the same operation in it and the same check of that operation, with the same
+ * sentence. Lint holds the two sides to the same steps of one scenario definition, so a place
+ * names one check on both; a place whose sentences differ gives a row to each.
+ */
+function checkRows(scene: CompareScene): CheckRow[] {
+  const rows: CheckRow[] = [];
+  for (const which of ['base', 'proposed'] as const) {
+    const side = scene[which];
+    if (isAbsentSide(side)) continue;
+    side.steps.forEach((step, si) =>
+      step.operations.forEach((op, oi) =>
+        op.checks.forEach((c, ci) => {
+          let row = rows.find((r) => r.step === si && r.operation === oi && r.check === ci && r.sentence === c.check);
+          if (!row) rows.push((row = { step: si, operation: oi, check: ci, sentence: c.check, call: op.call, outcomes: {} }));
+          row.outcomes[which] = c.outcome;
+        }),
+      ),
+    );
+  }
+  return rows.sort((a, b) => a.step - b.step || a.operation - b.operation || a.check - b.check);
+}
+
+function compareScene(request: ShowcaseRequest, scene: CompareScene): Panels {
+  const present = [scene.base, scene.proposed].filter((s): s is ResolvedSide => !isAbsentSide(s));
+  const checks = checkRows(scene);
+  const below = (checks.length ? 34 + 30 * checks.length : 0) + (scene.definitions === 'step-texts-and-files' ? 22 : 0);
+  const room = layout(present, 2, PANELS_HEIGHT - below - 12, Math.max(...present.map((s) => linesHeight(s, false))));
+  // A sentence that more than one row shows is told apart by the step and operation it sits in.
+  const repeated = new Set(checks.filter((r, i) => checks.findIndex((x) => x.sentence === r.sentence) !== i).map((r) => r.sentence));
+  const stepTexts = present[0].steps.map((step) => step.text);
+  const rows = checks.map((row) => {
+    const cells = (['base', 'proposed'] as const).map((which) => `${which}: ${tag(screenWord(row.outcomes[which] ?? null))}`);
+    const where = repeated.has(row.sentence) ? ` <span class="where">${stepTexts.length > 1 ? `${q(stepTexts[row.step])}, ` : ''}operation ${row.operation + 1} · <span class="mono">${esc(row.call)}</span></span>` : '';
+    return `<div class="row"><span>${q(row.sentence)}${where}</span> ${cells.join(' ')}</div>`;
+  });
+  const definitions =
+    scene.definitions === 'step-texts-and-files'
+      ? `<div class="row" style="color:${MUTED};font-size:13px">The two runs recorded the same step texts and definition files for this scenario; the definitions' contents were not compared.</div>`
+      : '';
+  const checked = rows.length || definitions ? `<div class="rows"><span class="title">WHAT THE RUNS CHECKED AT ${present[0].steps.length > 1 ? 'THESE STEPS' : 'THIS STEP'}</span>${rows.join('')}${definitions}</div>` : '';
+  const draw = (room: Layout): string => {
+    const sides = (['base', 'proposed'] as const).map((which) => {
+      const side = scene[which];
+      if (isAbsentSide(side)) return counterpart(request, which, side);
+      return panel(request, side, `${sideLines(side, false)}${shot(side, room.boxW, room.boxH)}`);
+    });
+    return page('Before and after: the same scenario and step, one run at each revision', revisionsHeader(request), `<div class="${room.stacked ? 'stack' : 'grid'}">${sides.join('')}</div>${checked}`);
+  };
+  return { room, pictureRows: room.stacked ? 2 : 1, draw };
+}
+
+function evidenceScene(request: ShowcaseRequest, scene: Extract<ResolvedScene, { kind: 'evidence' }>): Panels {
+  const sides = scene.items;
+  const label = sides.length === 1 ? 'What the run recorded' : 'What the runs recorded';
+  if (sides.length === 1) {
+    const side = sides[0];
+    const lines = sideLines(side, true);
+    // Beside its lines, or above them across the panel, whichever shows the picture larger.
+    const beside = { stacked: false, boxW: 560, boxH: PANELS_HEIGHT - PANEL_CHROME - 20 };
+    const above = { stacked: true, boxW: 1170, boxH: PANELS_HEIGHT - PANEL_CHROME - 20 - linesHeight(side, true) };
+    const room = side.picture !== null && above.boxH >= MIN_BOX && framing(side, above.boxW, above.boxH).scale > framing(side, beside.boxW, beside.boxH).scale ? above : beside;
+    const draw = (room: Layout): string => {
+      const body = room.stacked
+        ? `<div style="padding:10px 14px 0;display:flex;justify-content:center">${shot(side, room.boxW, room.boxH)}</div>${lines}`
+        : `<div class="single"><div style="padding:10px 14px">${shot(side, room.boxW, room.boxH)}</div><div>${lines}</div></div>`;
+      return page(label, revisionsHeader(request), panel(request, side, body));
+    };
+    return { room, pictureRows: 1, draw };
+  }
+  const room = layout(sides, sides.length, PANELS_HEIGHT, Math.max(...sides.map((s) => linesHeight(s, true))));
+  const draw = (room: Layout): string =>
+    page(label, revisionsHeader(request), `<div class="${room.stacked ? 'stack' : 'grid'}">${sides.map((side) => panel(request, side, `${shot(side, room.boxW, room.boxH)}${sideLines(side, true)}`)).join('')}</div>`);
+  return { room, pictureRows: room.stacked ? sides.length : Math.ceil(sides.length / 2), draw };
+}
+
+/** Why a scenario of the corpus has no result in a run, in words the screen shows. */
+function notRunWords(n: AttestNotRun): string {
+  switch (n.reason) {
+    case 'not-selected':
+      return 'not selected by this run';
+    case 'excluded-tag':
+      return `excluded by tag ${n.detail ?? ''}`.trim();
+    case 'unmatched-step':
+      return `not compiled: no definition matches ${n.detail === null ? 'a step' : `“${n.detail}”`}`;
+    default:
+      return `not compiled${n.detail ? `: ${n.detail}` : ''}`;
+  }
+}
+
+type ResultsScene = Extract<ResolvedScene, { kind: 'results' }>;
+
+/** A results table's head row, and a body row for each scenario name of its runs, in the order the runs give them. A run's cell holds each instance of the name it ran or did not run, each named by its instance id when there is more than one. */
+function resultsTable(request: ShowcaseRequest, scene: ResultsScene): { head: string; rows: string[] } {
+  const columns = scene.runs.map((item) => ({ item, run: item.run as AttestRun }));
+  const names: string[] = [];
+  for (const { run } of columns) for (const s of [...run.scenarios.map((x) => x.name), ...(run.notRun ?? []).map((x) => x.name)]) if (!names.includes(s)) names.push(s);
+  const head = `<tr><th>Scenario</th>${columns.map(({ item, run }) => `<th>${roleTag(request, item)}<br><span class="mono">${esc(run.id)}</span> · ${runLine(run)}</th>`).join('')}</tr>`;
+  const rows = names.map((name) => {
+    const cells = columns.map(({ run }) => {
+      const ran = run.scenarios.filter((x) => x.name === name);
+      const missing = (run.notRun ?? []).filter((x) => x.name === name);
+      if (!ran.length && !missing.length) return `<td>${tag('no result')}<span class="quiet">not in this run</span></td>`;
+      const lines = [
+        ...ran.map((s) => {
+          const failed = s.steps.find((st) => st.status === 'failed');
+          const check = failed ? checksOf(failed).find((c) => c.outcome === 'failed') : undefined;
+          return { id: s.id as string | null, html: `${scenarioOutcome(s)}${failed ? `<span class="why-not">at ${q(failed.text)}${check ? `: ${esc(check.check)}` : ''}</span>` : ''}` };
+        }),
+        ...missing.map((m) => ({ id: m.id, html: `${tag('no result')}<span class="quiet">${esc(notRunWords(m))}</span>` })),
+      ];
+      if (lines.length === 1) return `<td>${lines[0].html}</td>`;
+      return `<td>${lines.map((l) => `<div class="instance"><span class="quiet mono">${esc(l.id ?? 'no instance id')}</span>${l.html}</div>`).join('')}</td>`;
+    });
+    return `<tr><td>${esc(name)}</td>${cells.join('')}</tr>`;
+  });
+  return { head, rows };
+}
+
+/** The lines under a results table, as HTML: its repeats, and the runs it sets aside. */
+function resultsNotes(scene: ResultsScene): string[] {
+  const notes: string[] = [];
+  for (const revision of [...new Set(scene.repeats.map((r) => r.entry.revision))]) {
+    const at = scene.repeats.filter((r) => r.entry.revision === revision);
+    const lines = [...new Set(at.map((r) => runLine(r.run as AttestRun)))];
+    const each = lines.length > 1 ? lines.join('; ') : at.length > 1 ? `each ${lines[0]}` : lines[0];
+    notes.push(`Repeated at the ${revision} revision: ${at.length} more run${at.length > 1 ? 's' : ''}, ${each}.`);
+  }
+  for (const item of scene.excluded) {
+    const run = item.run as AttestRun;
+    notes.push(`Set aside: run ${esc(run.id)}, the ${ROLE_WORDS[item.entry.role]}${item.entry.revision ? ` at the ${item.entry.revision} revision` : ''}, ${runLine(run)}.${item.entry.note ? ` ${esc(item.entry.note)}` : ''}`);
+  }
+  return notes;
+}
+
+/** A page of a results table: its head and `rows`, then `notes`, each as HTML. `part` names the page of a table that spans more than one, and such a page holding only notes has no table. */
+function resultsPage(request: ShowcaseRequest, scene: ResultsScene, head: string, rows: string[], notes: string[], part: string): string {
+  const cols = `<colgroup><col style="width:34%">${scene.runs.map(() => '<col>').join('')}</colgroup>`;
+  const table = rows.length || !part ? `<table>${cols}<thead>${head}</thead><tbody>${rows.join('')}</tbody></table>` : '';
+  const lines = notes.length ? `<div class="notes">${notes.map((t) => `<div>${t}</div>`).join('')}</div>` : '';
+  return page(`The whole run, so the highlights keep their meaning${part}`, revisionsHeader(request), table + lines);
+}
+
+/** Runs in the page: how many of its table's body rows, counted from the first, end inside the scene's area. */
+function rowsInside(): number {
+  const main = document.querySelector('main') as HTMLElement;
+  const bottom = main.getBoundingClientRect().top + main.clientHeight;
+  let n = 0;
+  for (const row of document.querySelectorAll('tbody tr')) {
+    if (row.getBoundingClientRect().bottom > bottom) break;
+    n++;
+  }
+  return n;
+}
+
+/**
+ * The pages of a results table, each as full as the scene's area allows, the notes on the
+ * last. The table lays out its columns by fixed widths, so a row is as tall on its own page
+ * as in the whole table, and each page holds the rows the whole table showed inside the area.
+ */
+async function resultsDocuments(page: Page, request: ShowcaseRequest, scene: ResultsScene): Promise<string[]> {
+  const { head, rows } = resultsTable(request, scene);
+  const notes = resultsNotes(scene);
+  const parts: { rows: string[]; notes: string[] }[] = [];
+  let rest = rows;
+  for (;;) {
+    await page.setContent(resultsPage(request, scene, head, rest, notes, ''));
+    if (!rest.length || (await page.evaluate(inside))) {
+      parts.push({ rows: rest, notes });
+      break;
+    }
+    const n = Math.max(1, await page.evaluate(rowsInside));
+    parts.push({ rows: rest.slice(0, n), notes: [] });
+    rest = rest.slice(n);
+    if (!rest.length && !notes.length) break;
+  }
+  return parts.map((p, i) => resultsPage(request, scene, head, p.rows, p.notes, parts.length > 1 ? ` · ${i + 1} of ${parts.length}` : ''));
+}
+
+/** Runs in the page: how far its content runs past the scene's area, and the height of its tallest picture. */
+function overrun(): { over: number; tallest: number } {
+  const box = document.querySelector('main') ?? document.body;
+  const heights = [...document.querySelectorAll('.shot')].map((shot) => shot.getBoundingClientRect().height);
+  return { over: box.scrollHeight - box.clientHeight, tallest: Math.max(0, ...heights) };
+}
+
+/**
+ * Draw `panels` with its pictures in the room its layout gives them, which rests on estimates
+ * of the text around them, and while the page runs past the scene's area, draw it again with
+ * its pictures shorter by as much, split over the rows of pictures it stacks, at most three
+ * times. No picture's box is made shorter than MIN_BOX, so a scene that runs over even then is
+ * left for `still` to refuse.
+ */
+async function fitted(page: Page, panels: Panels): Promise<string> {
+  let html = panels.draw(panels.room);
+  for (let tries = 0; tries < 3; tries++) {
+    await page.setContent(html, { waitUntil: 'load' });
+    const { over, tallest } = await page.evaluate(overrun);
+    const boxH = Math.floor(tallest) - Math.ceil(over / panels.pictureRows);
+    if (over <= 0 || boxH < MIN_BOX) break;
+    html = panels.draw({ ...panels.room, boxH });
+  }
+  return html;
+}
+
+/**
+ * The documents scene `scene` is drawn from, one for each still: one for most scenes, and
+ * as many as a results table needs to show every row. `page` lays a results table out, and
+ * fits a scene's pictures to the room its text leaves them.
+ */
+export async function sceneDocuments(page: Page, resolution: Resolution, scene: ResolvedScene): Promise<string[]> {
+  const { request } = resolution;
+  switch (scene.kind) {
+    case 'change':
+      return [changeScene(request, resolution)];
+    case 'compare':
+      return [await fitted(page, compareScene(request, scene))];
+    case 'evidence':
+      return [await fitted(page, evidenceScene(request, scene))];
+    case 'results':
+      return resultsDocuments(page, request, scene);
+  }
+}
+
+function closingInner(request: ShowcaseRequest): string {
+  const items = [...request.limits, ...request.absent.map((a) => `Absent: ${a.note}${a.location ? ` (looked in ${a.location})` : ''}`)];
+  return (
+    `<div style="color:${ACCENT};font-size:14px;letter-spacing:0.14em;text-transform:uppercase;font-weight:700;">limits — what the evidence cannot show</div>` +
+    `<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:14px;font-size:${items.length > 6 ? 19 : 22}px;line-height:1.4;max-width:72ch;">` +
+    items.map((s) => `<li style="display:flex;gap:14px;"><span style="color:${ACCENT};">·</span><span>${esc(s)}</span></li>`).join('') +
+    `</ul>`
+  );
+}
+
+// The account: every item shown, with its maker, revision, outcomes and the location of its
+// full results, as the evidence recorded them.
+
+function counts(run: AttestRun): OutcomeCounts {
+  return outcomeCounts(run.scenarios);
+}
+
+function revisionFacts(request: ShowcaseRequest, item: ResolvedItem): { revision: string | null; revisionKnownFrom: string } {
+  if (item.entry.revision === null) return { revision: null, revisionKnownFrom: `the request names it evidence of no revision of the change: a ${ROLE_WORDS[item.entry.role]}` };
+  return { revision: request.change[item.entry.revision].revision, revisionKnownFrom: `Attest records no revision of the app a run tested; the request states it, the ${item.entry.revision} revision` };
+}
+
+/**
+ * The path from the account's directory, `accountDir`, to `target`, which is how the account
+ * names each file and directory it points to. `accountDir` must be a real path, since a `..`
+ * out of a directory reached through a symbolic link, such as /tmp on macOS, climbs out of
+ * the link's target. `target` is taken as its real path where it exists, so that the path
+ * between two places under one such link stays short.
+ */
+function fromAccount(accountDir: string, target: string): string {
+  return path.relative(accountDir, existsSync(target) ? realpathSync(target) : target) || '.';
+}
+
+function fullResults(item: ResolvedItem, accountDir: string): string[] {
+  return (item.run?.fullResults ?? []).map((f) => fromAccount(accountDir, path.join(item.dir, f)));
+}
+
+function runFacts(request: ShowcaseRequest, item: ResolvedItem) {
+  const run = item.run as AttestRun;
+  return {
+    evidence: item.entry.id,
+    role: ROLE_WORDS[item.entry.role],
+    ...revisionFacts(request, item),
+    tool: `Attest ${run.engine.version}`,
+    run: run.id,
+    runOutcome: run.outcome,
+    runCounts: counts(run),
+    browser: run.browser,
+    ranIn: run.checkout === null ? null : { ...run.checkout, note: 'the checkout attest exec ran in, which holds the scenarios; its dirty flag counts untracked files too, and its commit is not compared with the revision' },
+  };
+}
+
+function sideEntry(request: ShowcaseRequest, side: ResolvedSide, accountDir: string) {
+  return {
+    ...runFacts(request, side.item),
+    scenario: side.scenario.name,
+    scenarioOutcome: side.scenario.outcome,
+    session: side.scenario.session,
+    steps: shownSteps(side).map((s) => ({ text: s.text, status: s.status, checks: checksOf(s).map((c) => ({ check: c.check, outcome: c.outcome, actual: c.actual })) })),
+    recorded: side.recorded,
+    picture: side.picture?.ref.path ?? null,
+    pictureLabel: side.picture?.ref.label ?? null,
+    note: side.side.note,
+    fullResults: fullResults(side.item, accountDir),
+  };
+}
+
+function itemEntry(request: ShowcaseRequest, item: ResolvedItem, accountDir: string) {
+  const run = item.run as AttestRun;
+  return {
+    ...runFacts(request, item),
+    location: fromAccount(accountDir, item.dir),
+    createdAt: run.createdAt,
+    corpusHash: run.corpusHash,
+    note: item.entry.note,
+    scenarios: run.scenarios.map((s) => ({ scenario: s.name, id: s.id, outcome: s.outcome, session: s.session })),
+    notRun: run.notRun,
+    fullResults: fullResults(item, accountDir),
+  };
+}
+
+function sceneEntry(request: ShowcaseRequest, scene: ResolvedScene, accountDir: string) {
+  switch (scene.kind) {
+    case 'change':
+      return {};
+    case 'compare':
+      return {
+        definitions:
+          scene.definitions === 'corpus-hash'
+            ? "the two runs' corpus hashes are equal"
+            : scene.definitions === 'step-texts-and-files'
+              ? "the two runs' corpus hashes are not equal or not both recorded; they recorded the same step texts and definition files for the scenario, and the definitions' contents were not compared"
+              : null,
+        items: (['base', 'proposed'] as const).map((which) => {
+          const side = scene[which];
+          return isAbsentSide(side) ? { side: which, absent: side.absent } : { side: which, ...sideEntry(request, side, accountDir) };
+        }),
+      };
+    case 'evidence':
+      return { items: scene.items.map((side) => sideEntry(request, side, accountDir)) };
+    case 'results':
+      return {
+        runs: scene.runs.map((item) => ({ ...runFacts(request, item), fullResults: fullResults(item, accountDir) })),
+        repeats: scene.repeats.map((item) => ({ ...runFacts(request, item), fullResults: fullResults(item, accountDir) })),
+        excluded: scene.excluded.map((item) => ({ ...runFacts(request, item), reason: item.entry.note, fullResults: fullResults(item, accountDir) })),
+      };
+  }
+}
+
+/**
+ * Remove the stills, the account and the video an earlier showcase left in `outDir`, before
+ * this showcase writes any of its own, so that the directory never holds an earlier
+ * showcase's outputs beside this one's, even when this one fails. A showcase writes no record
+ * beside its video, its stills' directory or a still, so it also removes each record an
+ * earlier capture left there, which would describe what that output held before: a text
+ * record (capture-text.ts), and the record of each step beside a directory of screenshots
+ * (step-record.ts). Throws when one cannot be removed.
+ */
+function clearOutputs(outDir: string): void {
+  const scenes = path.join(outDir, SCENES_DIR);
+  const video = path.join(outDir, VIDEO);
+  dropTextRecord(video);
+  dropTextRecord(scenes);
+  dropStepRecord(scenes);
+  if (existsSync(scenes)) for (const name of readdirSync(scenes)) if (/^\d+-[a-z0-9-]*\.png(\.text\.json)?$/.test(name)) rmSync(path.join(scenes, name));
+  rmSync(path.join(outDir, ACCOUNT), { force: true });
+  rmSync(video, { force: true });
+}
+
+/** Runs in the page: whether everything it holds lies inside the still, in a scene's area above the caption bar or on a card. It measures main alone, so no box inside main but a picture's crop hides what overflows it. */
+function inside(): boolean {
+  const box = document.querySelector('main') ?? document.body;
+  return box.scrollHeight <= box.clientHeight && box.scrollWidth <= box.clientWidth;
+}
+
+/** Draw `html` as `what` and save it as `file`. Throws when it holds more than the still shows, so that nothing is saved with part of it cut off. */
+async function still(page: Page, html: string, file: string, what: string, caption: { idx: number; total: number; text: string } | null): Promise<void> {
+  await page.setContent(html, { waitUntil: 'load' });
+  if (!(await page.evaluate(inside))) throw new Error(`showcase: ${what} holds more than its still shows, so part of it would be cut off; make it hold less`);
+  if (caption) await showCaption(page, caption.idx, caption.total, caption.text, false);
+  await page.screenshot({ path: file });
+}
+
+/**
+ * Make the showcase `opts.requestPath` asks for into `opts.outDir`: the stills of each scene,
+ * account.json and, unless `opts.stills`, showcase.mp4. Throws before drawing anything when
+ * the request does not parse or request lint finds an error, and when a scene, the cover or
+ * the closing card holds more than its still shows or an output cannot be saved. It saves
+ * whatever outcomes the evidence holds.
+ */
+export async function makeShowcase(opts: ShowcaseOptions): Promise<ShowcaseResult> {
+  const log = opts.log ?? ((m: string) => console.log(m));
+  const resolution = lintRequest(opts.requestPath);
+  const errors = resolution.findings.filter((f) => f.severity === 'error');
+  if (errors.length) {
+    throw new Error(`showcase: request lint found ${errors.length} error(s), so nothing was drawn:\n${errors.map((f) => `  ✖ ${f.step === null ? 'request' : `scene ${f.step}`}: ${f.message}`).join('\n')}`);
+  }
+  if (!opts.stills) requireFfmpeg();
+  const { request } = resolution;
+  const scenes = resolution.scenes as ResolvedScene[];
+  const outDir = path.resolve(opts.outDir);
+  mkdirSync(path.join(outDir, SCENES_DIR), { recursive: true });
+  clearOutputs(outDir);
+
+  const closing = request.limits.length > 0 || request.absent.length > 0;
+  const total = scenes.length + 1 + (closing ? 1 : 0);
+  // Each still's name, in the order the video shows them; a scene's further pages share its number.
+  const names: string[] = [];
+  const sceneStills: string[][] = [];
+  const frames: Frame[] = [];
+
+  const browser = await launchChromium();
+  try {
+    const page = await browser.newPage({ viewport: VIEWPORT });
+    const draw = async (html: string, name: string, what: string, caption: Parameters<typeof still>[4], frame: Omit<Frame, 'file'>): Promise<void> => {
+      await still(page, html, path.join(outDir, SCENES_DIR, name), what, caption);
+      names.push(name);
+      frames.push({ file: name, ...frame });
+    };
+    const meta = `base ${short(request.change.base.revision)} → proposed ${short(request.change.proposed.revision)} · ${scenes.length} scene${scenes.length === 1 ? '' : 's'} from recorded evidence`;
+    await draw(cardDocument(coverInnerHtml(BRAND, request.change.title, request.label ?? '', meta)), numberedFileName(0, total, 'cover'), 'the cover', null, { narration: request.change.title, duration: request.hold.cover ?? COVER_HOLD, observation: null });
+    for (const [i, scene] of scenes.entries()) {
+      const first = numberedFileName(i + 1, total, scene.scene.caption);
+      const stills = (await sceneDocuments(page, resolution, scene)).map((html, p) => ({ html, name: p === 0 ? first : first.replace(/\.png$/, `-${p + 1}.png`) }));
+      for (const [p, { html, name }] of stills.entries()) {
+        const narration = p === 0 ? (scene.scene.narration ?? scene.scene.caption) : '';
+        await draw(html, name, `scene ${i + 1}`, { idx: i + 1, total: scenes.length, text: scene.scene.caption }, { narration, duration: scene.scene.hold ?? SCENE_HOLD, observation: null });
+      }
+      sceneStills.push(stills.map((s) => s.name));
+    }
+    if (closing) {
+      const items = request.limits.length + request.absent.length;
+      await draw(cardDocument(closingInner(request)), numberedFileName(scenes.length + 1, total, 'limits'), 'the closing card', null, { narration: 'What the evidence cannot show', duration: request.hold.limits ?? Math.min(14, Math.max(6, items * 2.5)), observation: null });
+    }
+  } finally {
+    await browser.close();
+  }
+
+  const accountDir = realpathSync(outDir);
+  const account = {
+    showcase: 1,
+    madeBy: `sprintshow ${version()}`,
+    label: request.label,
+    change: request.change,
+    scenes: scenes.map((scene, i) => ({ scene: i + 1, kind: scene.kind, caption: scene.scene.caption, narration: scene.scene.narration, stills: sceneStills[i].map((n) => `${SCENES_DIR}/${n}`), ...sceneEntry(request, scene, accountDir) })),
+    evidence: [...resolution.items.values()].map((item) => itemEntry(request, item, accountDir)),
+    setAside: resolution.setAside.map((item) => ({ evidence: item.entry.id, run: item.run?.id ?? null, reason: item.entry.note })),
+    absent: request.absent.map((a) => ({ ...a, location: a.location === null ? null : fromAccount(accountDir, path.resolve(resolution.dir, a.location)) })),
+    limits: request.limits,
+    outcomesNotShown: resolution.notShown,
+  };
+  const accountPath = path.join(outDir, ACCOUNT);
+  writeFileSync(accountPath, JSON.stringify(account, null, 2) + '\n');
+  const stills = names.map((n) => path.join(outDir, SCENES_DIR, n));
+  const warnings = resolution.findings.filter((f) => f.severity === 'warn').map((f) => `${f.step === null ? 'request' : `scene ${f.step}`}: ${f.message}`);
+  log(`showcase: ${stills.length} stills and the account → ${path.relative(process.cwd(), outDir) || '.'}`);
+  if (opts.stills) return { stills, account: accountPath, video: null, narrated: false, warnings };
+
+  const work = mkdtempSync(path.join(tmpdir(), 'sprintshow-showcase-'));
+  try {
+    for (const n of names) copyFileSync(path.join(outDir, SCENES_DIR, n), path.join(work, n));
+    const manifest: Manifest = { title: request.change.title, frames };
+    writeFileSync(path.join(work, 'manifest.json'), JSON.stringify(manifest, null, 2));
+    const video = path.join(outDir, VIDEO);
+    const result = await encodeVideo({ capturesDir: work, outputPath: video, noNarrate: opts.noNarrate, log });
+    return { stills, account: accountPath, video: result.outputPath, narrated: result.narrated, warnings };
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}

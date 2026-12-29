@@ -1,0 +1,1181 @@
+{
+  "version": 4,
+  "runId": "run_my6tz2cb-56d2c981a5238066",
+  "engine": {
+    "name": "@sageox/attest",
+    "version": "0.5.2",
+    "corpusHash": "sha256:e3350f802d0f799d7687bc3efa1f0ee4348e3b792e08358a83ecf10f111f1d02",
+    "fixtures": [
+      {
+        "location": "/fixtures/sample-app/index.html",
+        "size": 6987,
+        "sha256": "5e04045d7430b97350a3275565513bdc420e1666ae1f18262bc22fac74084227"
+      }
+    ],
+    "corpusRoot": "acceptance"
+  },
+  "createdAt": "2026-12-28T05:22:31.595Z",
+  "durationMs": 104333,
+  "finalizeStatus": "passed",
+  "scenarios": [
+    {
+      "scenarioInstanceId": "features-clear-done-the-board-offers-clear-done-i0-d59ba8dc",
+      "feature": "features/clear-done.feature",
+      "report": {
+        "version": 2,
+        "scenario": "The board offers Clear done",
+        "rule": null,
+        "outcome": "passed",
+        "sessionStatus": "completed",
+        "startedAt": "2026-12-28T05:22:31.596Z",
+        "durationMs": 99950,
+        "sessions": [
+          {
+            "persona": "sam",
+            "sessionId": "sid_my6tz2gc-d29fcd13baa44e0f",
+            "baseRelease": "985189021f0c0c7f"
+          }
+        ],
+        "steps": [
+          {
+            "stepText": "Sam opens the board",
+            "phase": "given",
+            "persona": "sam",
+            "source": {
+              "l2File": "business-actions/open-board.md",
+              "kind": "action"
+            },
+            "status": "passed",
+            "startedAt": "2026-12-28T05:24:09.716Z",
+            "durationMs": 1370,
+            "operations": [
+              {
+                "call": {
+                  "surface": "web",
+                  "module": "tasks",
+                  "verb": "openBoard"
+                },
+                "status": "passed",
+                "durationMs": 1338,
+                "diagnostics": [
+                  {
+                    "severity": "info",
+                    "code": "attest.web.dispatch",
+                    "message": "web goto → file://fixtures/sample-app/index.html (timeout 30000ms)",
+                    "detail": {
+                      "action": "goto",
+                      "effectiveTimeoutMs": 30000
+                    }
+                  },
+                  {
+                    "severity": "info",
+                    "code": "attest.web.cache-decision",
+                    "message": "web cache bypass for web-goto",
+                    "detail": {
+                      "action": "goto",
+                      "slug": "web-goto",
+                      "status": "bypass",
+                      "cacheRoot": ".attest/cache/web",
+                      "promoted": false
+                    }
+                  }
+                ],
+                "evidence": [
+                  {
+                    "kind": "screenshot",
+                    "path": "web/001-goto.png",
+                    "label": "after: Open the sample app"
+                  }
+                ],
+                "envelope": {
+                  "version": 1,
+                  "status": "completed",
+                  "data": {
+                    "opened": true
+                  },
+                  "diagnostics": [
+                    {
+                      "severity": "info",
+                      "code": "attest.web.dispatch",
+                      "message": "web goto → file://fixtures/sample-app/index.html (timeout 30000ms)",
+                      "detail": {
+                        "action": "goto",
+                        "effectiveTimeoutMs": 30000
+                      }
+                    },
+                    {
+                      "severity": "info",
+                      "code": "attest.web.cache-decision",
+                      "message": "web cache bypass for web-goto",
+                      "detail": {
+                        "action": "goto",
+                        "slug": "web-goto",
+                        "status": "bypass",
+                        "cacheRoot": ".attest/cache/web",
+                        "promoted": false
+                      }
+                    }
+                  ],
+                  "evidence": [
+                    {
+                      "kind": "screenshot",
+                      "path": "web/001-goto.png",
+                      "label": "after: Open the sample app"
+                    }
+                  ],
+                  "llm": [],
+                  "subActions": [
+                    {
+                      "seq": 1,
+                      "executor": "web",
+                      "kind": "goto",
+                      "label": "Open the sample app",
+                      "status": "completed",
+                      "durationMs": 1338,
+                      "failureMessage": null,
+                      "cacheStatus": "bypass",
+                      "llm": null,
+                      "evidence": [
+                        {
+                          "kind": "screenshot",
+                          "path": "web/001-goto.png",
+                          "label": "after: Open the sample app"
+                        }
+                      ],
+                      "page": {
+                        "scheme": "file",
+                        "route": "/fixtures/sample-app/index.html",
+                        "title": "Sprint Board",
+                        "viewport": {
+                          "width": 390,
+                          "height": 844
+                        },
+                        "alert": false,
+                        "structHash": "a2973e44fcd12a72"
+                      }
+                    }
+                  ],
+                  "verbTitle": "Open the board",
+                  "timing": {
+                    "startedAt": "2026-12-28T05:24:09.941Z",
+                    "durationMs": 1338
+                  }
+                },
+                "checks": [
+                  {
+                    "check": "the board opened",
+                    "expr": ".data.opened == true",
+                    "outcome": "passed",
+                    "actual": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "stepText": "Sam is offered Clear done",
+            "phase": "then",
+            "persona": "sam",
+            "source": {
+              "l2File": "verifications/clear-done-offered.md",
+              "kind": "verification"
+            },
+            "status": "passed",
+            "startedAt": "2026-12-28T05:24:11.086Z",
+            "durationMs": 273,
+            "operations": [
+              {
+                "call": {
+                  "surface": "web",
+                  "module": "tasks",
+                  "verb": "clearDoneOffered"
+                },
+                "status": "passed",
+                "durationMs": 264,
+                "diagnostics": [
+                  {
+                    "severity": "info",
+                    "code": "attest.web.dispatch",
+                    "message": "web inspect → Inspect #clear-done (timeout 3000ms)",
+                    "detail": {
+                      "action": "inspect",
+                      "effectiveTimeoutMs": 3000
+                    }
+                  }
+                ],
+                "evidence": [
+                  {
+                    "kind": "screenshot",
+                    "path": "web/002-inspect.png",
+                    "label": "after: Look for Clear done on the board"
+                  }
+                ],
+                "envelope": {
+                  "version": 1,
+                  "status": "completed",
+                  "data": {
+                    "offered": true
+                  },
+                  "diagnostics": [
+                    {
+                      "severity": "info",
+                      "code": "attest.web.dispatch",
+                      "message": "web inspect → Inspect #clear-done (timeout 3000ms)",
+                      "detail": {
+                        "action": "inspect",
+                        "effectiveTimeoutMs": 3000
+                      }
+                    }
+                  ],
+                  "evidence": [
+                    {
+                      "kind": "screenshot",
+                      "path": "web/002-inspect.png",
+                      "label": "after: Look for Clear done on the board"
+                    }
+                  ],
+                  "llm": [],
+                  "subActions": [
+                    {
+                      "seq": 1,
+                      "executor": "web",
+                      "kind": "inspect",
+                      "label": "Look for Clear done on the board",
+                      "status": "completed",
+                      "durationMs": 264,
+                      "failureMessage": null,
+                      "cacheStatus": "bypass",
+                      "llm": null,
+                      "evidence": [
+                        {
+                          "kind": "screenshot",
+                          "path": "web/002-inspect.png",
+                          "label": "after: Look for Clear done on the board"
+                        }
+                      ],
+                      "page": {
+                        "scheme": "file",
+                        "route": "/fixtures/sample-app/index.html",
+                        "title": "Sprint Board",
+                        "viewport": {
+                          "width": 390,
+                          "height": 844
+                        },
+                        "alert": false,
+                        "structHash": "a2973e44fcd12a72"
+                      },
+                      "highlight": [
+                        {
+                          "selector": "#clear-done",
+                          "matched": 1
+                        }
+                      ]
+                    }
+                  ],
+                  "verbTitle": "Look for Clear done on the board",
+                  "timing": {
+                    "startedAt": "2026-12-28T05:24:11.293Z",
+                    "durationMs": 264
+                  }
+                },
+                "checks": [
+                  {
+                    "check": "the board shows a Clear done button",
+                    "expr": ".data.offered == true",
+                    "outcome": "passed",
+                    "actual": null
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "pulledEvidence": [
+          {
+            "persona": "sam",
+            "path": "web/001-goto.png"
+          },
+          {
+            "persona": "sam",
+            "path": "web/002-inspect.png"
+          },
+          {
+            "persona": "sam",
+            "path": "web/network.jsonl"
+          }
+        ],
+        "diagnostics": [
+          {
+            "severity": "warning",
+            "code": "attest.session.boot-retried",
+            "message": "session sid_my6tz2gc-d29fcd13baa44e0f (sam) failed to boot and was retried once; first failure: the session VM exited (code 1, signal null) before its daemon answered. Guest output:\nshuru: booting VM (2cpus, 4096MB RAM, 4096MB disk)...\nshuru: forwarding 127.0.0.1:49426 -> guest:8642\nWarning: Ignoring extra certs from `/etc/ssl/certs/shuru-proxy.pem`, load failed: error:80000002:system library::No such file or directory\nattest session daemon failed to start: ConnectionTimeoutError: Connection timeout: Timed out waiting for CDP websocket to accept connections at ws://127.0.0.1:35645/devtools/browser/6cb6516b-cf54-4b6e-a1c5-a256bda5e74a\n",
+            "detail": {
+              "sessionId": "sid_my6tz2gc-d29fcd13baa44e0f",
+              "persona": "sam"
+            }
+          },
+          {
+            "severity": "info",
+            "code": "attest.backend.shuru.substrate-version",
+            "message": "session substrate: shuru 0.13.0 (`shuru --version`, captured at spawn)"
+          }
+        ],
+        "llm": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "reasoningTokens": 0,
+          "cachedInputTokens": 0,
+          "inferenceTimeMs": 0,
+          "costUsd": 0,
+          "verbCallCount": 0,
+          "meteredCallCount": 0,
+          "llmCallCount": 0
+        }
+      }
+    },
+    {
+      "scenarioInstanceId": "features-clear-done-clearing-removes-only-the-done-tasks-i1-d59ba8dc",
+      "feature": "features/clear-done.feature",
+      "report": {
+        "version": 2,
+        "scenario": "Clearing removes only the done tasks",
+        "rule": null,
+        "outcome": "passed",
+        "sessionStatus": "completed",
+        "startedAt": "2026-12-28T05:22:31.596Z",
+        "durationMs": 104186,
+        "sessions": [
+          {
+            "persona": "sam",
+            "sessionId": "sid_my6tz2gc-1a880df8c90e7acf",
+            "baseRelease": "985189021f0c0c7f"
+          }
+        ],
+        "steps": [
+          {
+            "stepText": "Sam has a list with one open task and one done task",
+            "phase": "given",
+            "persona": "sam",
+            "source": {
+              "l2File": "business-actions/list-with-one-done.md",
+              "kind": "action"
+            },
+            "status": "passed",
+            "startedAt": "2026-12-28T05:24:10.120Z",
+            "durationMs": 4082,
+            "operations": [
+              {
+                "call": {
+                  "surface": "web",
+                  "module": "tasks",
+                  "verb": "listWithOneDone"
+                },
+                "status": "passed",
+                "durationMs": 4064,
+                "diagnostics": [
+                  {
+                    "severity": "info",
+                    "code": "attest.web.dispatch",
+                    "message": "web goto → file://fixtures/sample-app/index.html (timeout 30000ms)",
+                    "detail": {
+                      "action": "goto",
+                      "effectiveTimeoutMs": 30000
+                    }
+                  },
+                  {
+                    "severity": "info",
+                    "code": "attest.web.cache-decision",
+                    "message": "web cache bypass for web-goto",
+                    "detail": {
+                      "action": "goto",
+                      "slug": "web-goto",
+                      "status": "bypass",
+                      "cacheRoot": ".attest/cache/web",
+                      "promoted": false
+                    }
+                  },
+                  {
+                    "severity": "info",
+                    "code": "attest.web.dispatch",
+                    "message": "web fill → Fill #new-task (timeout 29999ms)",
+                    "detail": {
+                      "action": "fill",
+                      "effectiveTimeoutMs": 29999
+                    }
+                  },
+                  {
+                    "severity": "info",
+                    "code": "attest.web.dispatch",
+                    "message": "web click → Click #add (timeout 3000ms)",
+                    "detail": {
+                      "action": "click",
+                      "effectiveTimeoutMs": 3000
+                    }
+                  },
+                  {
+                    "severity": "info",
+                    "code": "attest.web.dispatch",
+                    "message": "web fill → Fill #new-task (timeout 30000ms)",
+                    "detail": {
+                      "action": "fill",
+                      "effectiveTimeoutMs": 30000
+                    }
+                  },
+                  {
+                    "severity": "info",
+                    "code": "attest.web.dispatch",
+                    "message": "web click → Click #add (timeout 3000ms)",
+                    "detail": {
+                      "action": "click",
+                      "effectiveTimeoutMs": 3000
+                    }
+                  },
+                  {
+                    "severity": "info",
+                    "code": "attest.web.dispatch",
+                    "message": "web click → Click #tasks > li:nth-child(1) .done-btn (timeout 3000ms)",
+                    "detail": {
+                      "action": "click",
+                      "effectiveTimeoutMs": 3000
+                    }
+                  }
+                ],
+                "evidence": [
+                  {
+                    "kind": "screenshot",
+                    "path": "web/001-goto.png",
+                    "label": "after: Open the sample app"
+                  },
+                  {
+                    "kind": "screenshot",
+                    "path": "web/002-fill.png",
+                    "label": "after: Type \"Write the release notes\""
+                  },
+                  {
+                    "kind": "screenshot",
+                    "path": "web/003-click.png",
+                    "label": "after: Add \"Write the release notes\""
+                  },
+                  {
+                    "kind": "screenshot",
+                    "path": "web/004-fill.png",
+                    "label": "after: Type \"Fix the login bug\""
+                  },
+                  {
+                    "kind": "screenshot",
+                    "path": "web/005-click.png",
+                    "label": "after: Add \"Fix the login bug\""
+                  },
+                  {
+                    "kind": "screenshot",
+                    "path": "web/006-click.png",
+                    "label": "after: Mark \"Write the release notes\" done"
+                  }
+                ],
+                "envelope": {
+                  "version": 1,
+                  "status": "completed",
+                  "data": {
+                    "added": 2,
+                    "markedDone": true
+                  },
+                  "diagnostics": [
+                    {
+                      "severity": "info",
+                      "code": "attest.web.dispatch",
+                      "message": "web goto → file://fixtures/sample-app/index.html (timeout 30000ms)",
+                      "detail": {
+                        "action": "goto",
+                        "effectiveTimeoutMs": 30000
+                      }
+                    },
+                    {
+                      "severity": "info",
+                      "code": "attest.web.cache-decision",
+                      "message": "web cache bypass for web-goto",
+                      "detail": {
+                        "action": "goto",
+                        "slug": "web-goto",
+                        "status": "bypass",
+                        "cacheRoot": ".attest/cache/web",
+                        "promoted": false
+                      }
+                    },
+                    {
+                      "severity": "info",
+                      "code": "attest.web.dispatch",
+                      "message": "web fill → Fill #new-task (timeout 29999ms)",
+                      "detail": {
+                        "action": "fill",
+                        "effectiveTimeoutMs": 29999
+                      }
+                    },
+                    {
+                      "severity": "info",
+                      "code": "attest.web.dispatch",
+                      "message": "web click → Click #add (timeout 3000ms)",
+                      "detail": {
+                        "action": "click",
+                        "effectiveTimeoutMs": 3000
+                      }
+                    },
+                    {
+                      "severity": "info",
+                      "code": "attest.web.dispatch",
+                      "message": "web fill → Fill #new-task (timeout 30000ms)",
+                      "detail": {
+                        "action": "fill",
+                        "effectiveTimeoutMs": 30000
+                      }
+                    },
+                    {
+                      "severity": "info",
+                      "code": "attest.web.dispatch",
+                      "message": "web click → Click #add (timeout 3000ms)",
+                      "detail": {
+                        "action": "click",
+                        "effectiveTimeoutMs": 3000
+                      }
+                    },
+                    {
+                      "severity": "info",
+                      "code": "attest.web.dispatch",
+                      "message": "web click → Click #tasks > li:nth-child(1) .done-btn (timeout 3000ms)",
+                      "detail": {
+                        "action": "click",
+                        "effectiveTimeoutMs": 3000
+                      }
+                    }
+                  ],
+                  "evidence": [
+                    {
+                      "kind": "screenshot",
+                      "path": "web/001-goto.png",
+                      "label": "after: Open the sample app"
+                    },
+                    {
+                      "kind": "screenshot",
+                      "path": "web/002-fill.png",
+                      "label": "after: Type \"Write the release notes\""
+                    },
+                    {
+                      "kind": "screenshot",
+                      "path": "web/003-click.png",
+                      "label": "after: Add \"Write the release notes\""
+                    },
+                    {
+                      "kind": "screenshot",
+                      "path": "web/004-fill.png",
+                      "label": "after: Type \"Fix the login bug\""
+                    },
+                    {
+                      "kind": "screenshot",
+                      "path": "web/005-click.png",
+                      "label": "after: Add \"Fix the login bug\""
+                    },
+                    {
+                      "kind": "screenshot",
+                      "path": "web/006-click.png",
+                      "label": "after: Mark \"Write the release notes\" done"
+                    }
+                  ],
+                  "llm": [],
+                  "subActions": [
+                    {
+                      "seq": 1,
+                      "executor": "web",
+                      "kind": "goto",
+                      "label": "Open the sample app",
+                      "status": "completed",
+                      "durationMs": 1418,
+                      "failureMessage": null,
+                      "cacheStatus": "bypass",
+                      "llm": null,
+                      "evidence": [
+                        {
+                          "kind": "screenshot",
+                          "path": "web/001-goto.png",
+                          "label": "after: Open the sample app"
+                        }
+                      ],
+                      "page": {
+                        "scheme": "file",
+                        "route": "/fixtures/sample-app/index.html",
+                        "title": "Sprint Board",
+                        "viewport": {
+                          "width": 390,
+                          "height": 844
+                        },
+                        "alert": false,
+                        "structHash": "a2973e44fcd12a72"
+                      }
+                    },
+                    {
+                      "seq": 2,
+                      "executor": "web",
+                      "kind": "fill",
+                      "label": "Type \"Write the release notes\"",
+                      "status": "completed",
+                      "durationMs": 403,
+                      "failureMessage": null,
+                      "cacheStatus": "bypass",
+                      "llm": null,
+                      "evidence": [
+                        {
+                          "kind": "screenshot",
+                          "path": "web/002-fill.png",
+                          "label": "after: Type \"Write the release notes\""
+                        }
+                      ],
+                      "page": {
+                        "scheme": "file",
+                        "route": "/fixtures/sample-app/index.html",
+                        "title": "Sprint Board",
+                        "viewport": {
+                          "width": 390,
+                          "height": 844
+                        },
+                        "alert": false,
+                        "structHash": "a2973e44fcd12a72"
+                      }
+                    },
+                    {
+                      "seq": 3,
+                      "executor": "web",
+                      "kind": "click",
+                      "label": "Add \"Write the release notes\"",
+                      "status": "completed",
+                      "durationMs": 512,
+                      "failureMessage": null,
+                      "cacheStatus": "bypass",
+                      "llm": null,
+                      "evidence": [
+                        {
+                          "kind": "screenshot",
+                          "path": "web/003-click.png",
+                          "label": "after: Add \"Write the release notes\""
+                        }
+                      ],
+                      "page": {
+                        "scheme": "file",
+                        "route": "/fixtures/sample-app/index.html",
+                        "title": "Sprint Board",
+                        "viewport": {
+                          "width": 390,
+                          "height": 844
+                        },
+                        "alert": false,
+                        "structHash": "7f024df6ad63f1f2"
+                      }
+                    },
+                    {
+                      "seq": 4,
+                      "executor": "web",
+                      "kind": "fill",
+                      "label": "Type \"Fix the login bug\"",
+                      "status": "completed",
+                      "durationMs": 356,
+                      "failureMessage": null,
+                      "cacheStatus": "bypass",
+                      "llm": null,
+                      "evidence": [
+                        {
+                          "kind": "screenshot",
+                          "path": "web/004-fill.png",
+                          "label": "after: Type \"Fix the login bug\""
+                        }
+                      ],
+                      "page": {
+                        "scheme": "file",
+                        "route": "/fixtures/sample-app/index.html",
+                        "title": "Sprint Board",
+                        "viewport": {
+                          "width": 390,
+                          "height": 844
+                        },
+                        "alert": false,
+                        "structHash": "7f024df6ad63f1f2"
+                      }
+                    },
+                    {
+                      "seq": 5,
+                      "executor": "web",
+                      "kind": "click",
+                      "label": "Add \"Fix the login bug\"",
+                      "status": "completed",
+                      "durationMs": 440,
+                      "failureMessage": null,
+                      "cacheStatus": "bypass",
+                      "llm": null,
+                      "evidence": [
+                        {
+                          "kind": "screenshot",
+                          "path": "web/005-click.png",
+                          "label": "after: Add \"Fix the login bug\""
+                        }
+                      ],
+                      "page": {
+                        "scheme": "file",
+                        "route": "/fixtures/sample-app/index.html",
+                        "title": "Sprint Board",
+                        "viewport": {
+                          "width": 390,
+                          "height": 844
+                        },
+                        "alert": false,
+                        "structHash": "7f024df6ad63f1f2"
+                      }
+                    },
+                    {
+                      "seq": 6,
+                      "executor": "web",
+                      "kind": "click",
+                      "label": "Mark \"Write the release notes\" done",
+                      "status": "completed",
+                      "durationMs": 934,
+                      "failureMessage": null,
+                      "cacheStatus": "bypass",
+                      "llm": null,
+                      "evidence": [
+                        {
+                          "kind": "screenshot",
+                          "path": "web/006-click.png",
+                          "label": "after: Mark \"Write the release notes\" done"
+                        }
+                      ],
+                      "page": {
+                        "scheme": "file",
+                        "route": "/fixtures/sample-app/index.html",
+                        "title": "Sprint Board",
+                        "viewport": {
+                          "width": 390,
+                          "height": 844
+                        },
+                        "alert": false,
+                        "structHash": "7f024df6ad63f1f2"
+                      }
+                    }
+                  ],
+                  "verbTitle": "Start a list with one open task and one done task",
+                  "timing": {
+                    "startedAt": "2026-12-28T05:24:10.358Z",
+                    "durationMs": 4064
+                  }
+                },
+                "checks": [
+                  {
+                    "check": "both tasks were added",
+                    "expr": ".data.added == 2",
+                    "outcome": "passed",
+                    "actual": null
+                  },
+                  {
+                    "check": "the first task was marked done",
+                    "expr": ".data.markedDone == true",
+                    "outcome": "passed",
+                    "actual": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "stepText": "Sam clears the done tasks",
+            "phase": "when",
+            "persona": "sam",
+            "source": {
+              "l2File": "business-actions/clear-done.md",
+              "kind": "action"
+            },
+            "status": "passed",
+            "startedAt": "2026-12-28T05:24:14.202Z",
+            "durationMs": 706,
+            "operations": [
+              {
+                "call": {
+                  "surface": "web",
+                  "module": "tasks",
+                  "verb": "clearDone"
+                },
+                "status": "passed",
+                "durationMs": 691,
+                "diagnostics": [
+                  {
+                    "severity": "info",
+                    "code": "attest.web.dispatch",
+                    "message": "web click → Click #clear-done (timeout 3000ms)",
+                    "detail": {
+                      "action": "click",
+                      "effectiveTimeoutMs": 3000
+                    }
+                  },
+                  {
+                    "severity": "info",
+                    "code": "attest.web.dispatch",
+                    "message": "web click → Click #confirm-remove (timeout 3000ms)",
+                    "detail": {
+                      "action": "click",
+                      "effectiveTimeoutMs": 3000
+                    }
+                  }
+                ],
+                "evidence": [
+                  {
+                    "kind": "screenshot",
+                    "path": "web/007-click.png",
+                    "label": "after: Choose Clear done"
+                  },
+                  {
+                    "kind": "screenshot",
+                    "path": "web/008-click.png",
+                    "label": "after: Answer the confirmation with Remove"
+                  }
+                ],
+                "envelope": {
+                  "version": 1,
+                  "status": "completed",
+                  "data": {
+                    "asked": true,
+                    "confirmed": true
+                  },
+                  "diagnostics": [
+                    {
+                      "severity": "info",
+                      "code": "attest.web.dispatch",
+                      "message": "web click → Click #clear-done (timeout 3000ms)",
+                      "detail": {
+                        "action": "click",
+                        "effectiveTimeoutMs": 3000
+                      }
+                    },
+                    {
+                      "severity": "info",
+                      "code": "attest.web.dispatch",
+                      "message": "web click → Click #confirm-remove (timeout 3000ms)",
+                      "detail": {
+                        "action": "click",
+                        "effectiveTimeoutMs": 3000
+                      }
+                    }
+                  ],
+                  "evidence": [
+                    {
+                      "kind": "screenshot",
+                      "path": "web/007-click.png",
+                      "label": "after: Choose Clear done"
+                    },
+                    {
+                      "kind": "screenshot",
+                      "path": "web/008-click.png",
+                      "label": "after: Answer the confirmation with Remove"
+                    }
+                  ],
+                  "llm": [],
+                  "subActions": [
+                    {
+                      "seq": 1,
+                      "executor": "web",
+                      "kind": "click",
+                      "label": "Choose Clear done",
+                      "status": "completed",
+                      "durationMs": 386,
+                      "failureMessage": null,
+                      "cacheStatus": "bypass",
+                      "llm": null,
+                      "evidence": [
+                        {
+                          "kind": "screenshot",
+                          "path": "web/007-click.png",
+                          "label": "after: Choose Clear done"
+                        }
+                      ],
+                      "page": {
+                        "scheme": "file",
+                        "route": "/fixtures/sample-app/index.html",
+                        "title": "Sprint Board",
+                        "viewport": {
+                          "width": 390,
+                          "height": 844
+                        },
+                        "alert": false,
+                        "structHash": "57a938de2cc4090a"
+                      }
+                    },
+                    {
+                      "seq": 2,
+                      "executor": "web",
+                      "kind": "click",
+                      "label": "Answer the confirmation with Remove",
+                      "status": "completed",
+                      "durationMs": 305,
+                      "failureMessage": null,
+                      "cacheStatus": "bypass",
+                      "llm": null,
+                      "evidence": [
+                        {
+                          "kind": "screenshot",
+                          "path": "web/008-click.png",
+                          "label": "after: Answer the confirmation with Remove"
+                        }
+                      ],
+                      "page": {
+                        "scheme": "file",
+                        "route": "/fixtures/sample-app/index.html",
+                        "title": "Sprint Board",
+                        "viewport": {
+                          "width": 390,
+                          "height": 844
+                        },
+                        "alert": false,
+                        "structHash": "7f024df6ad63f1f2"
+                      }
+                    }
+                  ],
+                  "verbTitle": "Clear the done tasks",
+                  "timing": {
+                    "startedAt": "2026-12-28T05:24:14.448Z",
+                    "durationMs": 691
+                  }
+                },
+                "checks": [
+                  {
+                    "check": "Clear done asked for a confirmation",
+                    "expr": ".data.asked == true",
+                    "outcome": "passed",
+                    "actual": null
+                  },
+                  {
+                    "check": "Remove answered the confirmation",
+                    "expr": ".data.confirmed == true",
+                    "outcome": "passed",
+                    "actual": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "stepText": "only the open task is left",
+            "phase": "then",
+            "persona": "sam",
+            "source": {
+              "l2File": "verifications/only-open-left.md",
+              "kind": "verification"
+            },
+            "status": "passed",
+            "startedAt": "2026-12-28T05:24:14.908Z",
+            "durationMs": 540,
+            "operations": [
+              {
+                "call": {
+                  "surface": "web",
+                  "module": "tasks",
+                  "verb": "listedTasks"
+                },
+                "status": "passed",
+                "durationMs": 532,
+                "diagnostics": [
+                  {
+                    "severity": "info",
+                    "code": "attest.web.dispatch",
+                    "message": "web inspect → Inspect #tasks (timeout 3000ms)",
+                    "detail": {
+                      "action": "inspect",
+                      "effectiveTimeoutMs": 3000
+                    }
+                  }
+                ],
+                "evidence": [
+                  {
+                    "kind": "screenshot",
+                    "path": "web/009-inspect.png",
+                    "label": "after: Read the tasks the list shows"
+                  }
+                ],
+                "envelope": {
+                  "version": 1,
+                  "status": "completed",
+                  "data": {
+                    "count": 1,
+                    "done": 0,
+                    "first": "Fix the login bug"
+                  },
+                  "diagnostics": [
+                    {
+                      "severity": "info",
+                      "code": "attest.web.dispatch",
+                      "message": "web inspect → Inspect #tasks (timeout 3000ms)",
+                      "detail": {
+                        "action": "inspect",
+                        "effectiveTimeoutMs": 3000
+                      }
+                    }
+                  ],
+                  "evidence": [
+                    {
+                      "kind": "screenshot",
+                      "path": "web/009-inspect.png",
+                      "label": "after: Read the tasks the list shows"
+                    }
+                  ],
+                  "llm": [],
+                  "subActions": [
+                    {
+                      "seq": 1,
+                      "executor": "web",
+                      "kind": "inspect",
+                      "label": "Read the tasks the list shows",
+                      "status": "completed",
+                      "durationMs": 532,
+                      "failureMessage": null,
+                      "cacheStatus": "bypass",
+                      "llm": null,
+                      "evidence": [
+                        {
+                          "kind": "screenshot",
+                          "path": "web/009-inspect.png",
+                          "label": "after: Read the tasks the list shows"
+                        }
+                      ],
+                      "page": {
+                        "scheme": "file",
+                        "route": "/fixtures/sample-app/index.html",
+                        "title": "Sprint Board",
+                        "viewport": {
+                          "width": 390,
+                          "height": 844
+                        },
+                        "alert": false,
+                        "structHash": "7f024df6ad63f1f2"
+                      },
+                      "highlight": [
+                        {
+                          "selector": "#tasks",
+                          "matched": 1
+                        }
+                      ]
+                    }
+                  ],
+                  "verbTitle": "Read the tasks the list shows",
+                  "timing": {
+                    "startedAt": "2026-12-28T05:24:15.146Z",
+                    "durationMs": 532
+                  }
+                },
+                "checks": [
+                  {
+                    "check": "the list holds one task",
+                    "expr": ".data.count == 1",
+                    "outcome": "passed",
+                    "actual": null
+                  },
+                  {
+                    "check": "no done task is listed",
+                    "expr": ".data.done == 0",
+                    "outcome": "passed",
+                    "actual": null
+                  },
+                  {
+                    "check": "the task left is the open one",
+                    "expr": ".data.first == \"Fix the login bug\"",
+                    "outcome": "passed",
+                    "actual": null
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "pulledEvidence": [
+          {
+            "persona": "sam",
+            "path": "web/001-goto.png"
+          },
+          {
+            "persona": "sam",
+            "path": "web/002-fill.png"
+          },
+          {
+            "persona": "sam",
+            "path": "web/003-click.png"
+          },
+          {
+            "persona": "sam",
+            "path": "web/004-fill.png"
+          },
+          {
+            "persona": "sam",
+            "path": "web/005-click.png"
+          },
+          {
+            "persona": "sam",
+            "path": "web/006-click.png"
+          },
+          {
+            "persona": "sam",
+            "path": "web/007-click.png"
+          },
+          {
+            "persona": "sam",
+            "path": "web/008-click.png"
+          },
+          {
+            "persona": "sam",
+            "path": "web/009-inspect.png"
+          },
+          {
+            "persona": "sam",
+            "path": "web/network.jsonl"
+          }
+        ],
+        "diagnostics": [
+          {
+            "severity": "warning",
+            "code": "attest.session.boot-retried",
+            "message": "session sid_my6tz2gc-1a880df8c90e7acf (sam) failed to boot and was retried once; first failure: the session VM exited (code 1, signal null) before its daemon answered. Guest output:\nshuru: booting VM (2cpus, 4096MB RAM, 4096MB disk)...\nshuru: forwarding 127.0.0.1:49423 -> guest:8642\nWarning: Ignoring extra certs from `/etc/ssl/certs/shuru-proxy.pem`, load failed: error:80000002:system library::No such file or directory\nattest session daemon failed to start: ConnectionTimeoutError: Connection timeout: Timed out waiting for CDP websocket to accept connections at ws://127.0.0.1:38401/devtools/browser/754c1c67-eb37-4092-90a9-d5f2a984441f\n",
+            "detail": {
+              "sessionId": "sid_my6tz2gc-1a880df8c90e7acf",
+              "persona": "sam"
+            }
+          },
+          {
+            "severity": "info",
+            "code": "attest.backend.shuru.substrate-version",
+            "message": "session substrate: shuru 0.13.0 (`shuru --version`, captured at spawn)"
+          }
+        ],
+        "llm": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "reasoningTokens": 0,
+          "cachedInputTokens": 0,
+          "inferenceTimeMs": 0,
+          "costUsd": 0,
+          "verbCallCount": 0,
+          "meteredCallCount": 0,
+          "llmCallCount": 0
+        }
+      }
+    }
+  ],
+  "network": {
+    "allowHosts": [],
+    "enforced": true,
+    "unrestricted": false
+  },
+  "browser": {
+    "mode": "real"
+  },
+  "diagnostics": [],
+  "llmTotals": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "reasoningTokens": 0,
+    "cachedInputTokens": 0,
+    "inferenceTimeMs": 0,
+    "costUsd": 0,
+    "verbCallCount": 0,
+    "meteredCallCount": 0,
+    "llmCallCount": 0
+  }
+}

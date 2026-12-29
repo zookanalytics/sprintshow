@@ -19,12 +19,17 @@ import { requireFfmpeg, run, buildNarration, mixMusicBed, muxOrCopy, type Narrat
 import { dropTextRecord } from './capture-text.ts';
 
 export interface Frame {
+  /** The frame's PNG, relative to the captures directory. */
   file: string;
+  /** The line the voice speaks over the frame. */
   narration: string;
+  /** The seconds the frame shows, which baseDuration and the length of its narration can lengthen. */
   duration: number;
+  /** A note the frame carries, such as a failed proof's reason, which baseDuration counts. */
   observation: string | null;
-  proof: 'passed' | 'adapted' | 'failed';
-  severity: 'warning' | 'error' | null;
+  /** A proof frame's verdict. A frame that proves nothing, such as a showcase's, has none. Assembly reads neither this nor severity. */
+  proof?: 'passed' | 'adapted' | 'failed';
+  severity?: 'warning' | 'error' | null;
 }
 
 export interface Manifest {
@@ -72,7 +77,7 @@ function writeConcat(listPath: string, frames: { abs: string; duration: number }
 }
 
 /** Width and height from a PNG's header, or null for a file that is not a PNG. */
-function pngSize(file: string): { width: number; height: number } | null {
+export function pngSize(file: string): { width: number; height: number } | null {
   const head = Buffer.alloc(24);
   const fd = openSync(file, 'r');
   try {

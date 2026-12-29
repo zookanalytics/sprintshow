@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// The `sprintshow` command: run / screenshot / assemble / lint / surface / provision /
-// samples. Thin — it parses flags and calls the library, which is where the behaviour
-// lives.
+// The `sprintshow` command: run / screenshot / assemble / evidence / showcase / lint /
+// surface / provision / samples. Thin — it parses flags and calls the library, which is
+// where the behaviour lives.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -11,6 +11,9 @@ import { runDemo, runScreenshot, type CaptureMode, type RunResult } from './run.
 import { assembleVideo, type AssembleResult } from './assemble.ts';
 import { capturedVideoName } from './capture.ts';
 import { lintCli } from './lint.ts';
+import { lintRequestCli } from './request-lint.ts';
+import { readEvidence } from './evidence.ts';
+import { makeShowcase } from './showcase.ts';
 import { outputSlug, surfaceOf } from './demo-script.ts';
 import { loadDemo } from './script-file.ts';
 import { provisionAppium } from './appium.ts';
@@ -28,7 +31,14 @@ Usage:
                                                Drive a demo script and save the state its
                                                last step leaves as one PNG
   sprintshow assemble <captures-dir> [options]  Frames + manifest.json → narrated mp4
+  sprintshow evidence <location>               Print what a completed Attest run, or a
+                                               directory of runs, recorded, as JSON
+  sprintshow showcase <request.json> -o <dir> [--stills] [--no-narrate]
+                                               Make a showcase of a change from the
+                                               evidence its request names
   sprintshow lint <demo.md> [--strict]         Check a demo script before capturing
+  sprintshow lint <request.json> [--strict]    Check a showcase request against the
+                                               evidence it names
   sprintshow surface <demo.md>                 Print the surface a demo script drives,
                                                page, terminal or ios, as JSON
   sprintshow provision appium                  Install Appium and its XCUITest driver, and
@@ -134,6 +144,31 @@ assemble options:
   --music <file>              Mix a background-music bed under the narration.
   --no-narrate                Force a silent video.
 
+evidence output:
+  One JSON object, the only thing on stdout. For a completed Attest run's directory, the
+  one that holds its run-report.json: its kind, its maker, its revision facts, the
+  checkout Attest ran in, the run's result, and each scenario, step, check and picture in
+  the order the run recorded them, each outcome as recorded, with the scenarios of its
+  corpus it did not run and the files of its full results. For a directory of runs, such
+  as an Attest project's .attest/runs: each run's location, id, time, result, maker,
+  browser mode, corpus hash and checkout, in the order the runs were created. It exits 1,
+  with nothing on stdout, when the location holds neither, or a run written by an Attest
+  version this sprintshow does not read.
+
+showcase options:
+  -o, --output <dir>          The directory the showcase goes in (required): a still of
+                              each scene as scenes/NN-<slug>.png, with each further page
+                              of a results table as scenes/NN-<slug>-<page>.png,
+                              account.json, and showcase.mp4.
+  --stills                    Write the stills and the account, and no video.
+  --no-narrate                Force a silent video even with OPENAI_API_KEY set.
+  account.json names its stills, its runs, their full results and each location the request
+  declared absent by their paths from the directory -o names, and a picture by the path its
+  run records for it, as a request names it.
+  It exits 0 once the showcase is saved, whatever outcomes it shows. It exits 1, having
+  drawn nothing, when the request has an error lint reports, and 1 when a scene holds more
+  than its still shows or an output cannot be saved.
+
 surface output:
   One JSON object, the only thing on stdout: {"surface":"page"} for a script that
   drives an app in a browser page, {"surface":"terminal"} for one that declares
@@ -186,6 +221,8 @@ const FLAGS = {
   },
   assemble: { ...OUTPUT_FLAG, music: { type: 'string' }, 'no-narrate': { type: 'boolean' } },
   lint: { strict: { type: 'boolean' } },
+  evidence: {},
+  showcase: { ...OUTPUT_FLAG, stills: { type: 'boolean' }, 'no-narrate': { type: 'boolean' } },
 } as const satisfies Record<string, ParseArgsOptionsConfig>;
 
 /**
@@ -327,6 +364,35 @@ async function assembleCommand(rest: string[]): Promise<number> {
 }
 
 /**
+ * Print what the location holds as the evidence domain reads it (readEvidence). Callers
+ * parse stdout, so it carries that object alone, and a refusal leaves it empty and exits 1.
+ */
+function evidenceCommand(rest: string[]): number {
+  const { positional: location } = collect('evidence', rest);
+  if (!location) {
+    console.error('evidence: name a location: a completed Attest run\'s directory, or a directory of runs');
+    return 1;
+  }
+  console.log(JSON.stringify(readEvidence(location), null, 2));
+  return 0;
+}
+
+async function showcaseCommand(rest: string[]): Promise<number> {
+  const { positional: request, values: flags } = collect('showcase', rest);
+  if (!request || !flags.output) {
+    console.error(`showcase: ${request ? 'an output directory (-o <dir>)' : 'a showcase request'} is required.\n`);
+    console.log(HELP);
+    return 1;
+  }
+  const res = await makeShowcase({ requestPath: request, outDir: flags.output, stills: Boolean(flags.stills), noNarrate: Boolean(flags['no-narrate']) });
+  console.log('');
+  for (const w of res.warnings) console.log(`⚠ ${w}`);
+  if (res.video) console.log(`✅ ${res.narrated ? 'narrated' : 'silent'} showcase → ${path.relative(process.cwd(), res.video)}`);
+  console.log(`✅ ${res.stills.length} stills → ${path.relative(process.cwd(), path.dirname(res.stills[0]))}, account → ${path.relative(process.cwd(), res.account)}`);
+  return 0;
+}
+
+/**
  * Print `{"surface": <surfaceOf>}` for one demo script, so a caller learns what the script
  * drives from the parser and never from the script's lines. Callers parse stdout, so it
  * carries that object alone, and a refusal leaves it empty and exits 1.
@@ -402,9 +468,14 @@ async function main(): Promise<number> {
       return screenshotCommand(rest);
     case 'assemble':
       return assembleCommand(rest);
+    case 'evidence':
+      return evidenceCommand(rest);
+    case 'showcase':
+      return showcaseCommand(rest);
     case 'lint': {
-      const { positional: script, values: flags } = collect('lint', rest);
-      return lintCli(script, Boolean(flags.strict));
+      // A showcase request is JSON, and a demo script is Markdown.
+      const { positional: file, values: flags } = collect('lint', rest);
+      return file?.endsWith('.json') ? lintRequestCli(file, Boolean(flags.strict)) : lintCli(file, Boolean(flags.strict));
     }
     case 'surface':
       return surfaceCommand(rest);
