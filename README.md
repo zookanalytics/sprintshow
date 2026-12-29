@@ -799,9 +799,10 @@ each outcome, check and recorded value from the run.
   by default, or `repeat`, `deliberately-broken-copy` or `superseded-attempt`, with a
   `note` that says what it is. An item no scene shows is set aside, and its `note` says
   why.
-- `absent` lists evidence looked for and not found, each with its `kind`, a `note` and,
-  when it was looked for in one place that holds none of that kind, its `location`,
-  relative to the request's directory as a run's path is.
+- `absent` lists evidence looked for and not found, each with its `kind`
+  (`validation-run`, `capture` or `kept-picture`), a `note` and, when it was looked for in
+  one place that holds none of that kind, its `location`, relative to the request's
+  directory as a run's path is.
 - `story` is the scenes in order. Each has a `caption`, an optional `narration` that the
   voice speaks in place of the caption, an optional `hold` in seconds, and one of
   `change: true`, `compare` (a `base` and a `proposed` side, or `{ "absent": "<why>" }`

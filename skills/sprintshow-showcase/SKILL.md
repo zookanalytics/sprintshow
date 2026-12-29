@@ -106,8 +106,8 @@ install, run each one through `npx @zookanalytics/sprintshow`.
    Match each run to your record of it, and give it a revision and a role
    ([references/attest-runs.md](references/attest-runs.md)). Copy each scenario name, step
    text and picture path from what `sprintshow evidence <run-dir>` prints, never from memory.
-3. Write the request, a JSON file, by the README's section "The request". Each path to a run
-   is relative to the request's directory.
+3. Write the request, a JSON file, by the README's section "The request". Each path in it,
+   to a run or to an absence's location, is relative to the request's directory.
 4. Check the request against the runs it names, and fix each error until it reports none:
 
    ```bash
@@ -178,4 +178,4 @@ Each item is a judgment, made from the stills and the account.
 - The video, the stills and the account, by their paths.
 - What the showcase shows, in a few sentences.
 - Where it shows a failure or a contradiction, and what its limits say it cannot show.
-- What you could not find or decide, such as a run that no record places.
+- What you could not find or decide, and each run you left out of the request, with why.
