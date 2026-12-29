@@ -150,9 +150,9 @@ assemble options:
 
 skill output:
   One line, the only thing on stdout: the directory of the skill in this copy of the
-  package, which holds its SKILL.md and the files that links. An agent reads it there, or
-  a user links or copies it into the directory their agent loads skills from. It exits 1
-  when this copy holds no skill.
+  package, which holds its SKILL.md and the files SKILL.md links. An agent reads it
+  there, or a user links or copies it into the directory their agent loads skills from.
+  It exits 1 when this copy holds no skill.
 
 evidence output:
   One JSON object, the only thing on stdout. For a completed Attest run's directory, the

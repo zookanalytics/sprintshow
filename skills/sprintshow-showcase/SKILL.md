@@ -29,7 +29,8 @@ not guide.
   README is two directories above it. The README's section "The request" says what each
   field of a request means, and its section "A showcase from validation runs" shows the
   commands together.
-- `sprintshow --help` says what each command prints and when it exits 1.
+- `sprintshow --help` lists each command and its options, and says what `evidence` and
+  `showcase` print and when each exits 1.
 - [references/attest-runs.md](references/attest-runs.md) says how to read completed Attest
   runs for a showcase. Read it before step 2.
 

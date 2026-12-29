@@ -194,7 +194,7 @@ It met two other gaps:
 Where the skill leaves a choice open, run 2 chose differently from run 1. It kept each
 caption under 80 characters and put the longer wording in `narration`, which a silent
 video does not voice. It read the package's type declarations for the request's exact
-shape. Its limits add a point run 1's do not make: the copy broken to send the wrong bead
+shape. Its limits add a point run 1's do not make: the copy broken to send the wrong item
 got the same answer text, so the answer's words do not show that the question itself was
 answered.
 
@@ -221,7 +221,7 @@ after drew the row at full size.
 
 Its limits went furthest of the three. Beside the points the earlier runs made, it found
 that the scenario in which the recommended work goes ahead passed against the copy broken
-to send the wrong bead, since its steps never check which bead was sent. Its hand-off adds
+to send the wrong item, since its steps never check which item was sent. Its hand-off adds
 that Accept itself sets the work going, where the work order asked for the asker to carry
 it out.
 
