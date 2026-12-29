@@ -13,6 +13,14 @@
 // start command prints: the app's simulator URL on a line of its standard output once the
 // app is up. test/ios-live.test.ts runs the sample's real one. The ports an iOS app run's
 // servers listen on are checked before the app is brought up.
+//
+// Each handle says how the run reached its app. One at `--base-url` is named, at its
+// origin alone, or at its simulator URL. The built-in server and an iOS app's `--serve`
+// command are started, in the checkout read before they run, or in none outside one. A
+// page's `--serve` command is started once its process group alone listens on its port.
+// Its app is found when something answered on the port before the command was started,
+// which then never runs, or when the command does not listen there and another process
+// answers, which the log says.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,6 +31,7 @@ import { networkInterfaces, tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { ensureServer, ensureIosApp } from '../src/server.ts';
+import { commitAll, git, gitEnv } from './git-fixture.ts';
 
 const quiet = (): void => {};
 
@@ -382,5 +391,126 @@ test("an iOS app's --serve command that exits, or prints no URL in time, fails t
     assert.ok(lines.indexOf('building the app') < lines.indexOf('xcodebuild exited 65'), failed);
     await assert.rejects(ensureIosApp({ serve: `node start.mjs ${record} silent`, cwd: dir, readyTimeout: 1500, log: quiet }), /printed no simulator URL, ios-simulator:\/\/<device UDID>\/<bundle id>, within 1.5s/);
     await appears(`${record}.stopped`);
+  });
+});
+
+/** A dev server, as a `--serve` command starts one: it notes in its directory that it started, and serves a page on the port it is given. */
+const DEV_SERVER = `import { writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+writeFileSync('started.txt', '');
+createServer((req, res) => res.end('<main id="app">app</main>')).listen(Number(process.argv[2]));
+`;
+
+/** A port nothing listened on a moment ago, on any address. */
+async function freePort(): Promise<number> {
+  const probe = createServer();
+  await new Promise<void>((resolve) => probe.listen(0, resolve));
+  const { port } = probe.address() as AddressInfo;
+  await new Promise<void>((resolve) => probe.close(() => resolve()));
+  return port;
+}
+
+/** Run `fn` with a repository holding `files`, committed once, and its commit, in the environment of a git that reads none of the host's configuration. */
+async function withRepo(files: Record<string, string>, fn: (dir: string, commit: string) => Promise<void>): Promise<void> {
+  const dir = mkdtempSync(path.join(tmpdir(), 'sprintshow-test-'));
+  const saved = { ...process.env };
+  // The engine reads the checkout in its own environment.
+  Object.assign(process.env, gitEnv(dir));
+  try {
+    for (const [name, body] of Object.entries(files)) writeFileSync(path.join(dir, name), body);
+    git(dir, process.env, 'init', '--quiet', '--initial-branch', 'main');
+    await fn(dir, commitAll(dir, process.env, 'the app'));
+  } finally {
+    for (const name of Object.keys(process.env)) if (!(name in saved)) delete process.env[name];
+    Object.assign(process.env, saved);
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10 });
+  }
+}
+
+const listeners = process.platform === 'darwin' || process.platform === 'linux' ? false : 'only macOS and Linux say who listens on a port';
+
+test("an app at --base-url is one the run's caller named, at its origin alone, and an iOS app at its simulator URL", async () => {
+  const page = await ensureServer({ baseUrl: 'http://tester:secret@127.0.0.1:4173/board/?token=abc', log: quiet });
+  assert.deepEqual(page.reach, { how: 'named', address: 'http://127.0.0.1:4173' });
+  const app = await ensureIosApp({ baseUrl: APP_URL, log: quiet });
+  assert.deepEqual(app.reach, { how: 'named', address: APP_URL });
+});
+
+test("serve-dir's server is one the run started, in the checkout it read, which says whether the directory holds a file git does not track, and in none outside one", async () => {
+  await withRepo({ 'index.html': '<p>hello</p>' }, async (dir, commit) => {
+    const server = await ensureServer({ serveDir: dir, log: quiet });
+    await server.stop();
+    assert.deepEqual(server.reach, { how: 'started', by: 'serve-dir', checkout: { commit, changed: false, untracked: 0, dir: '', servedUntracked: false } });
+  });
+  await withSite(async (dir) => {
+    const server = await ensureServer({ serveDir: dir, log: quiet });
+    await server.stop();
+    assert.deepEqual(server.reach, { how: 'started', by: 'serve-dir', checkout: null, noCheckout: 'not-a-checkout' });
+  });
+});
+
+test("a --serve command whose process group alone listens on its port is one the run started, in the checkout it read before the command ran", { skip: listeners }, async () => {
+  await withRepo({ 'server.mjs': DEV_SERVER }, async (dir, commit) => {
+    const port = await freePort();
+    const server = await ensureServer({ serve: `node server.mjs ${port}`, port, cwd: dir, log: quiet });
+    try {
+      assert.ok(existsSync(path.join(dir, 'started.txt')), 'the command wrote into its checkout as it started');
+      assert.deepEqual(server.reach, { how: 'started', by: 'serve', checkout: { commit, changed: false, untracked: 0, dir: '' } });
+    } finally {
+      await server.stop();
+    }
+  });
+});
+
+test('a --serve port something already answers on is one the run found, and the command is not started', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'sprintshow-test-'));
+  const running = createHttpServer((_req, res) => res.end('running'));
+  await new Promise<void>((resolve) => running.listen(0, resolve));
+  try {
+    const { port } = running.address() as AddressInfo;
+    const marker = path.join(dir, 'spawned');
+    const server = await ensureServer({ serve: `touch ${JSON.stringify(marker)}`, port, cwd: dir, log: quiet });
+    await server.stop();
+    assert.deepEqual(server.reach, { how: 'found', address: `http://localhost:${port}`, why: 'already-answering' });
+    assert.equal(existsSync(marker), false, 'no serve command was spawned');
+  } finally {
+    running.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a --serve command that does not listen on its port, where another process answers once it has started, is one the run found, and the log says so', { skip: listeners }, async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'sprintshow-test-'));
+  const port = await freePort();
+  const other = createHttpServer((_req, res) => res.end('another server'));
+  try {
+    const lines: string[] = [];
+    const command = `node -e "require('node:fs').writeFileSync('started', ''); setInterval(() => {}, 1000)"`;
+    const pending = ensureServer({ serve: command, port, cwd: dir, log: (m) => lines.push(m) });
+    await appears(path.join(dir, 'started'));
+    await new Promise<void>((resolve) => other.listen(port, resolve));
+    const server = await pending;
+    await server.stop();
+    assert.deepEqual(server.reach, { how: 'found', address: `http://localhost:${port}`, why: 'other-listener' });
+    assert.ok(lines.includes(`server: \`${command}\` does not listen on :${port}, or another process listens there too, so what answers may not be the app it started`), lines.join('\n'));
+  } finally {
+    other.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("an iOS app's --serve command is one the run started, in the checkout it read before the command ran", async () => {
+  await withStandIn(async (dir, record) => {
+    Object.assign(process.env, gitEnv(dir));
+    try {
+      git(dir, process.env, 'init', '--quiet', '--initial-branch', 'main');
+      const commit = commitAll(dir, process.env, 'the start command');
+      const app = await ensureIosApp({ serve: `node start.mjs ${record} ready`, cwd: dir, log: quiet });
+      await app.stop();
+      assert.ok(existsSync(`${record}.env`), 'the command wrote into its checkout as it started');
+      assert.deepEqual(app.reach, { how: 'started', by: 'serve', checkout: { commit, changed: false, untracked: 0, dir: '' } });
+    } finally {
+      for (const name of ['GIT_CONFIG_GLOBAL', 'GIT_CONFIG_NOSYSTEM', 'XDG_CONFIG_HOME', 'GIT_AUTHOR_NAME', 'GIT_AUTHOR_EMAIL', 'GIT_COMMITTER_NAME', 'GIT_COMMITTER_EMAIL']) delete process.env[name];
+    }
   });
 });

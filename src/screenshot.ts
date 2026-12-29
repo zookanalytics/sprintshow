@@ -44,17 +44,26 @@
 // first waits for the animations running in the page to end, the engine's, such as a
 // click's ripple, as well as the app's, so it shows the state they settle in. A
 // walkthrough cuts the stretch in which a still is taken from its video (walkthrough.ts).
+//
+// Beside the directory, a run's screenshots are written with the record of each step
+// they show, of how the step came out, and of how the run reached its app or shell
+// (step-record.ts). A driver whose caller does not say how its run reached its app
+// records a terminal script's shell as one it started, in the checkout it reads before
+// the shell starts, and any other app as one its caller named at its base URL
+// (driverReach).
 
 import { existsSync, mkdirSync, readdirSync, readlinkSync, realpathSync, rmdirSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
-import type { Locator, Page, PageScreenshotOptions } from 'playwright';
+import type { Browser, Locator, Page, PageScreenshotOptions } from 'playwright';
 
 import { slugify, surfaceOf, type Demo, type DemoStep, type ViewportSize } from './demo-script.ts';
 import { loadDemo } from './script-file.ts';
-import { runStep, openSurface, contextOptions, lastViewport, ACTION_TIMEOUT, POINTER_CHROME, type Surface } from './browser.ts';
-import { expandToSession, shownLines, TERMINAL_WINDOW, TERMINAL_STILL_CSS } from './terminal.ts';
+import { runStep, openSurface, contextOptions, lastViewport, ACTION_TIMEOUT, POINTER_CHROME, type StepProof, type Surface } from './browser.ts';
+import { expandToSession, shellDir, shownLines, TERMINAL_WINDOW, TERMINAL_STILL_CSS } from './terminal.ts';
 import { OVERLAY_CHROME } from './overlay.ts';
 import { dropTextRecord, pictureText, saveTextBeside, writeTextRecord } from './capture-text.ts';
+import { dropStepRecord, makerOf, stepEntry, stepRecord, writeStepRecord, type StepEntry } from './step-record.ts';
+import { namedReach, startedReach, type Reach } from './server.ts';
 
 /** Run `act` with a terminal's output held back from its page (Surface.holdOutput), or as it is on another surface. */
 export function withOutputHeld<T>(surface: Surface, act: () => Promise<T>): Promise<T> {
@@ -438,12 +447,12 @@ interface DriveOptions {
 /**
  * Drive `demo`'s steps in `page` for a screenshot, at the viewport `start` the script
  * starts at and on a surface the engine draws nothing on, checking each step's proof.
- * Given `each`, it hands it each step and the surface once the step's proof is checked
- * and the surface shows everything it was sent. Once every step has run and the surface
- * has settled, it resolves with what `end` makes of the number of steps whose proof
- * failed, and then closes the surface.
+ * Given `each`, it hands it each step, the surface and what the step's proof came to, once
+ * the proof is checked and the surface shows everything it was sent. Once every step has
+ * run and the surface has settled, it resolves with what `end` makes of the number of
+ * steps whose proof failed, and then closes the surface.
  */
-async function driveSteps<T>(opts: DriveOptions, start: ViewportSize, each: ((step: DemoStep, surface: Surface) => Promise<unknown>) | null, end: (failures: number, surface: Surface) => Promise<T>): Promise<T> {
+async function driveSteps<T>(opts: DriveOptions, start: ViewportSize, each: ((step: DemoStep, surface: Surface, proof: StepProof) => Promise<unknown>) | null, end: (failures: number, surface: Surface) => Promise<T>): Promise<T> {
   const { page, demo, baseUrl, log } = opts;
   await page.setViewportSize(start).catch(() => {});
   const surface = await openSurface(page, demo, { baseUrl, cwd: opts.cwd, port: opts.port, backdrop: false, log });
@@ -451,11 +460,11 @@ async function driveSteps<T>(opts: DriveOptions, start: ViewportSize, each: ((st
     await opts.ready?.();
     let failures = 0;
     for (const step of demo.steps) {
-      const { proved } = await runStep(page, baseUrl ?? '', step, demo.steps.length, false, log);
-      if (!proved) failures++;
+      const proof = await runStep(page, baseUrl ?? '', step, demo.steps.length, false, log);
+      if (!proof.proved) failures++;
       if (each) {
         await surface.settle();
-        await each(step, surface);
+        await each(step, surface, proof);
       }
     }
     await surface.settle();
@@ -608,34 +617,49 @@ async function saveStill(page: Page, surface: Surface, demo: Demo, file: string,
 /** What saves a capture's screenshots, and the ones it has saved. */
 export interface StepScreenshots {
   /**
-   * Save what `surface` shows now in `page` as the screenshot of `step`, once the
-   * animations running in the page have ended and, given `quietMs`, once the browser has
-   * drawn their end and `quietMs` more has passed. Resolves with the wall-clock time in ms
-   * at which it began the capture: until then, the page shows nothing the capture changes.
-   * A surface that takes its own stills saves it, and changes nothing in the page.
+   * Save what `surface` shows now in `page` as the screenshot of `step`, whose proof came
+   * to `proof`, once the animations running in the page have ended and, given `quietMs`,
+   * once the browser has drawn their end and `quietMs` more has passed. Resolves with the
+   * wall-clock time in ms at which it began the capture: until then, the page shows
+   * nothing the capture changes. A surface that takes its own stills saves it, and changes
+   * nothing in the page.
    */
-  take(page: Page, surface: Surface, step: DemoStep, quietMs?: number): Promise<number>;
+  take(page: Page, surface: Surface, step: DemoStep, proof: StepProof, quietMs?: number): Promise<number>;
   /** The screenshots saved, in step order. */
   readonly saved: string[];
   /**
-   * For a terminal script, write the record of the text each screenshot shows and of its
-   * shell's command beside the directory (capture-text.ts), once every step's screenshot
-   * is saved. Throws when it cannot be written.
+   * Once every step's screenshot is saved, write beside the directory the record of each
+   * step (step-record.ts), and for a terminal script, first the record of the text each
+   * screenshot shows and of its shell's command (capture-text.ts). Throws when either
+   * cannot be written.
    */
-  saveText(): void;
-  /** Remove every screenshot saved, the record of their text, and the directory for them if the claim made it, for a capture that ends saving nothing. */
+  saveRecords(): void;
+  /** Remove every screenshot saved, the records beside them, and the directory for them if the claim made it, for a capture that ends saving nothing. */
   discard(): void;
 }
 
 /**
- * Claim `dir` for the screenshots of a capture of `demo`, which writes `writes` besides
- * them (checkScreenshotDir), and return what saves them: a PNG of the state each step
- * leaves, named for the step (stepFileName), with nothing the engine draws on it. For a
- * script other than a terminal script, whose run writes no record of the screenshots'
- * text, the claim removes the record an earlier run left beside `dir` (capture-text.ts),
- * and throws when it cannot be removed.
+ * How a driver's run of `demo` reached what it drives, when its caller does not say in
+ * `reach`: a terminal script's shell is one the driver starts in `cwd`, read before it
+ * starts there, and any other app one its caller named at `baseUrl`.
  */
-export function stepScreenshots(demo: Demo, dir: string, log: (m: string) => void, writes: string[] = []): StepScreenshots {
+export async function driverReach(demo: Demo, opts: { baseUrl?: string; cwd?: string; reach?: Reach }): Promise<Reach> {
+  if (opts.reach) return opts.reach;
+  if (demo.terminal) return startedReach('shell', shellDir(opts.cwd));
+  return namedReach(opts.baseUrl ?? '');
+}
+
+/**
+ * Claim `dir` for the screenshots of a capture of `demo`, whose run reached its app or
+ * shell by `reach` and writes `writes` besides them (checkScreenshotDir), and return what
+ * saves them: a PNG of the state each step leaves, named for the step (stepFileName), with
+ * nothing the engine draws on it, and the record of each step beside them. The claim
+ * removes the record of each step an earlier run left beside `dir` (step-record.ts), and
+ * for a script other than a terminal script, whose run writes no record of the
+ * screenshots' text, the text record an earlier run left there (capture-text.ts). It
+ * throws when one cannot be removed.
+ */
+export function stepScreenshots(demo: Demo, dir: string, log: (m: string) => void, reach: Reach, writes: string[] = []): StepScreenshots {
   checkScreenshotDir(dir, writes);
   if (!demo.terminal) {
     try {
@@ -643,6 +667,11 @@ export function stepScreenshots(demo: Demo, dir: string, log: (m: string) => voi
     } catch (e) {
       throw new Error(`screenshots: could not remove the text record an earlier run left beside ${dir}: ${(e as Error).message.split('\n')[0]}`);
     }
+  }
+  try {
+    dropStepRecord(dir);
+  } catch (e) {
+    throw new Error(`screenshots: could not remove the record of each step an earlier run left beside ${dir}: ${(e as Error).message.split('\n')[0]}`);
   }
   // The directories the claim makes, the screenshots' own first, which discard removes.
   const made: string[] = [];
@@ -655,11 +684,14 @@ export function stepScreenshots(demo: Demo, dir: string, log: (m: string) => voi
   }
   const saved: string[] = [];
   const texts: string[] = [];
+  const entries: StepEntry[] = [];
   let shell: readonly string[] | undefined;
-  let record: string | null = null;
+  // What drew the screenshots: the page's browser, or the device for a surface that takes its own stills.
+  let drawnBy: Browser | null | undefined;
+  const records: string[] = [];
   return {
     saved,
-    async take(page, surface, step, quietMs) {
+    async take(page, surface, step, proof, quietMs) {
       const file = path.join(dir, stepFileName(step, demo.steps.length));
       let still: { began: number; text: string | null };
       try {
@@ -668,24 +700,38 @@ export function stepScreenshots(demo: Demo, dir: string, log: (m: string) => voi
         throw new Error(`screenshot: could not capture step ${step.index}: ${(e as Error).message.split('\n')[0]}`);
       }
       saved.push(file);
+      entries.push(stepEntry(dir, step, file, proof));
       if (still.text !== null) texts.push(still.text);
       shell ??= surface.shell;
+      if (drawnBy === undefined) drawnBy = surface.still ? null : page.context().browser();
       log(`  · screenshot → ${path.basename(file)}`);
       return still.began;
     },
-    saveText() {
-      if (!shell) return;
-      try {
-        record = writeTextRecord(dir, shell, saved.map((file, i) => ({ path: file, text: texts[i] })));
-      } catch (e) {
-        throw new Error(`screenshots: could not write the text the screenshots show beside ${dir}: ${(e as Error).message.split('\n')[0]}`);
+    saveRecords() {
+      let text: string | null = null;
+      if (shell) {
+        try {
+          text = writeTextRecord(dir, shell, saved.map((file, i) => ({ path: file, text: texts[i] })));
+        } catch (e) {
+          throw new Error(`screenshots: could not write the text the screenshots show beside ${dir}: ${(e as Error).message.split('\n')[0]}`);
+        }
+        records.push(text);
+        log(`screenshots: the text each shows and its shell's command → ${path.basename(text)}`);
       }
-      log(`screenshots: the text each shows and its shell's command → ${path.basename(record)}`);
+      const record = stepRecord(demo, surfaceOf(demo), makerOf(drawnBy ?? null), reach, entries, text && path.basename(text));
+      let steps: string;
+      try {
+        steps = writeStepRecord(dir, record);
+      } catch (e) {
+        throw new Error(`screenshots: could not write the record of each step beside ${dir}: ${(e as Error).message.split('\n')[0]}`);
+      }
+      records.push(steps);
+      log(`screenshots: each step's outcome, and how the run reached its app → ${path.basename(steps)}`);
     },
     discard() {
-      if (record) rmSync(record, { force: true });
-      record = null;
+      for (const record of records.splice(0)) rmSync(record, { force: true });
       texts.splice(0);
+      entries.splice(0);
       for (const file of saved.splice(0)) rmSync(file, { force: true });
       // A directory the claim made goes too, unless something else has been put in it since.
       for (const d of made.splice(0)) {
@@ -717,6 +763,13 @@ export interface CaptureScreenshotsOptions {
   demo: Demo | string;
   /** The directory each step's screenshot goes into: a new or empty one. */
   screenshotDir: string;
+  /**
+   * How the run reached the app or shell, for the record of each step beside the
+   * directory, as the server seam says for an app it brings up (ServerHandle.reach). By
+   * default, a terminal script's shell is one the driver started in `cwd`, and any other
+   * app one its caller named at `baseUrl` (driverReach).
+   */
+  reach?: Reach;
   log?: (m: string) => void;
 }
 
@@ -729,23 +782,25 @@ export interface ScreenshotsResult {
 
 /**
  * Drive `demo` against `page`, checking each step's proof, and save a PNG of the state
- * each step leaves into `screenshotDir`, with no video. For a terminal script, it writes
- * the record of the text each PNG shows beside the directory, and for any other, it
- * removes the record an earlier run left there (capture-text.ts). Throws, keeping no
- * screenshot, when the script names a device Playwright does not describe, the directory
- * is a file or holds files, the page cannot be driven, a screenshot or the record cannot
- * be taken or written, or an earlier record cannot be removed.
+ * each step leaves into `screenshotDir`, with no video. Beside the directory, it writes the
+ * record of each step (step-record.ts), and for a terminal script, the record of the text
+ * each PNG shows, and for any other, it removes the text record an earlier run left there
+ * (capture-text.ts). Throws, keeping no screenshot, when the script names a device
+ * Playwright does not describe, the directory is a file or holds files, the page cannot be
+ * driven, a screenshot or a record cannot be taken or written, or an earlier record cannot
+ * be removed.
  */
 export async function captureScreenshots(opts: CaptureScreenshotsOptions): Promise<ScreenshotsResult> {
   const log = opts.log ?? ((m: string) => console.log(m));
   const demo = loadDemo(opts.demo);
   // Read before anything is written: a device the registry does not hold throws here.
   const start = contextOptions(demo).viewport as ViewportSize;
-  const shots = stepScreenshots(demo, opts.screenshotDir, log);
+  // Read before a terminal script's shell starts, which can write into its checkout.
+  const shots = stepScreenshots(demo, opts.screenshotDir, log, await driverReach(demo, opts));
   const { page } = opts;
   try {
-    const result = await driveSteps({ page, baseUrl: opts.baseUrl, cwd: opts.cwd, port: opts.port, demo, log }, start, (step, surface) => shots.take(page, surface, step), async (failures) => ({ screenshots: [...shots.saved], failures }));
-    shots.saveText();
+    const result = await driveSteps({ page, baseUrl: opts.baseUrl, cwd: opts.cwd, port: opts.port, demo, log }, start, (step, surface, proof) => shots.take(page, surface, step, proof), async (failures) => ({ screenshots: [...shots.saved], failures }));
+    shots.saveRecords();
     return result;
   } catch (e) {
     shots.discard();

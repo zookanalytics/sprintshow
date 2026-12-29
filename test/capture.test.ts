@@ -7,7 +7,6 @@
 
 import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 
@@ -16,6 +15,7 @@ import { captureWalkthrough } from '../src/walkthrough.ts';
 import { parseDemoScript } from '../src/demo-script.ts';
 import { ffmpegBin } from '../src/ffmpeg.ts';
 import { launchBrowser, scratchDir, serveSite, writeFiles, runCli, runDirs, stubFfmpeg } from './browser-fixture.ts';
+import { git, gitEnv } from './git-fixture.ts';
 
 const { browser, skip } = await launchBrowser();
 after(() => browser?.close());
@@ -26,25 +26,6 @@ const quiet = (): void => {};
 const CARD_PAGE = '<!doctype html><div class="card">card</div>';
 /** A one-step script on the card page, whose proof holds at once. */
 const CARD = '# Demo: Card\n\n**Start:** `/card.html`\n\n## Steps\n\n1. **The card shows**\n   `waitFor .card`\n   _Prove:_ the card shows — `visible .card`\n';
-
-/** The environment of a git that reads no configuration of the host's or the user's, so no ignore rule of theirs hides a run, and whose user ignore file would be in `home`, where there is none. */
-function gitEnv(home: string): NodeJS.ProcessEnv {
-  return {
-    ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))),
-    GIT_CONFIG_GLOBAL: '/dev/null',
-    GIT_CONFIG_NOSYSTEM: '1',
-    XDG_CONFIG_HOME: home,
-    GIT_AUTHOR_NAME: 'sprintshow test',
-    GIT_AUTHOR_EMAIL: 'test@example.com',
-    GIT_COMMITTER_NAME: 'sprintshow test',
-    GIT_COMMITTER_EMAIL: 'test@example.com',
-  };
-}
-
-/** What `git <args>` run in `cwd` prints. Throws when git fails. */
-function git(cwd: string, env: NodeJS.ProcessEnv, ...args: string[]): string {
-  return execFileSync('git', args, { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-}
 
 test("each run's working directory is its own, also beside a run of the same video that starts in the same millisecond, and is named for its video", (t) => {
   const { dir, cleanup } = scratchDir();

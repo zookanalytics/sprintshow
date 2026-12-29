@@ -67,7 +67,10 @@ run options:
   --screenshots <dir>         Also save a PNG of the state each step leaves into <dir>, a
                               new or empty directory, named for the step, such as
                               01-the-board-boots-empty.png. It shows the app alone, with
-                              no caption, card or pointer.
+                              no caption, card or pointer. Beside <dir> goes
+                              <dir>.steps.json: how each step and its checks came out,
+                              and how the run reached its app, with the commit of one
+                              it started.
   --no-video                  Make no mp4: the run returns its screenshots alone. Needs
                               --screenshots, and takes none of the video's options.
   --music <file>              Mix a background-music bed under the narration.

@@ -79,6 +79,8 @@ package once the version reaches main.
 | A validation tool the repository runs, such as Attest | Leaves completed runs, with their checks, outcomes and pictures, for a showcase request to name. sprintshow reads them and never runs the tool. |
 | The pictures a repository keeps, such as golden images | Read, unchanged, at the revision a showcase request names. |
 | bash, and the programs a terminal script runs | Run on the host in a pseudo-terminal, in the directory the caller names. |
+| git, on the host | Reads, without writing to it, the checkout a run starts its app or shell in, for the record of each step's result. |
+| lsof on macOS, and /proc on Linux | Say which processes listen on the port a `--serve` command's app answers on. |
 | Chromium, through Playwright | Shows every page, the engine's terminal and device pages included, records the walkthrough, and takes every screenshot but an iOS app's. |
 | Appium, its XCUITest driver, and WebDriverAgent | Drive an iOS app for a run: a server sprintshow starts, which installs WebDriverAgent's runner app on the device, acts on the app, reads its elements, streams its screen and takes its screenshots. |
 | Xcode and its iOS Simulator runtime, on the host | Build the runner app once, and run the devices and the `simctl` through which sprintshow reads and sets a device's state. |
@@ -97,12 +99,12 @@ package once the version reaches main.
 | Showcase request | Read a showcase request into the change, its base and proposed revisions, the evidence it names and its scenes. | A request's parsed change, revisions, evidence references, declared absences, scenes and limits. | Read or run what it names: other parts do. |
 | Evidence | List and read the evidence at a location the caller names: a capture's record and pictures, a validation tool's completed run, or the pictures a repository keeps at a revision. | Each item's outcomes, check sentences, recorded values and pictures as they were recorded, with its maker, revision and run. | Judge, rank or change an outcome, look beyond the location it is given, or run the validation that recorded it. |
 | [Lint findings](../src/lint.ts) | Report what a capture would ignore or get wrong in a script or a showcase request, before one runs, and the outcomes a request's evidence holds that no scene shows. | The lint rules, and their findings on one script or request. | Start a browser, a server or a shell. |
-| [App origin](../src/server.ts) | Give a page script an origin: a server already running, a dev server it starts and stops, or a static directory it serves. Give an iOS app script its app's simulator URL: an app already running, or one a start command it starts and stops brings up. | The origin or the simulator URL, and any server process or start command a run started. | Start anything for a terminal script, which runs with no server. |
+| App origin ([server.ts](../src/server.ts), [checkout.ts](../src/checkout.ts), [listeners.ts](../src/listeners.ts)) | Give a page script an origin: a server already running, a dev server it starts and stops, or a static directory it serves. Give an iOS app script its app's simulator URL: an app already running, or one a start command it starts and stops brings up. Say how a run reached its app or shell: one it started, in the checkout it read first, one its caller named, or one it found answering. | The origin or the simulator URL, any server process or start command a run started, and how the run reached it. | Start anything for a terminal script, which runs with no server. Write to a checkout it reads. Count as started an app it cannot tie to what it started. |
 | Page ([browser.ts](../src/browser.ts), [vercel.ts](../src/vercel.ts)) | Open a page script's app in Chromium as the script's device, past Vercel's sign-in when the app is behind it. | The browser context: its device, its viewport, and the cookie that passes Vercel's sign-in. | Send the bypass key beyond the app's origin. |
 | [Terminal session](../src/terminal.ts) | Run a terminal script's shell in a terminal shown in the capture's page. | The shell, the command it was started with and its jobs, the screen and its scrollback, the last command's exit status, and each line its window has shown. | Interpret the shell's output itself: the terminal in the page reads every escape sequence. |
 | iOS app ([ios.ts](../src/ios.ts), [appium.ts](../src/appium.ts), [simulator.ts](../src/simulator.ts), [webdriveragent.ts](../src/webdriveragent.ts)) | Connect to an iOS app script's app through Appium, and show the device's screen in the capture's page. | The Appium server and session a run started, the runner app it installed, and the appearance and status bar it gave the device. | Create, boot or delete a device, or end or remove the app. |
-| Step proof ([browser.ts](../src/browser.ts), [keyboard.ts](../src/keyboard.ts)) | Run one step's actions on the page, the terminal or the iOS app, then check its proof. | Each step's result: its proof held, failed with a reason, or was manual. | End the capture: an action that does not settle is logged, and the proof decides the step. |
-| Capture ([walkthrough.ts](../src/walkthrough.ts), [capture.ts](../src/capture.ts), [screenshot.ts](../src/screenshot.ts), [overlay.ts](../src/overlay.ts), [capture-text.ts](../src/capture-text.ts)) | Turn a script's steps into a recorded take, a frame per step, a PNG of each step, or one PNG, lay a showcase request's scenes out from its evidence, and draw a video's captions, cards and pointer. | A run's working directory: its frames or its recording, and when each step shows. A run's screenshot directory, which holds that run's PNGs and nothing else. A run's record of each step's result. The [text record](../README.md#the-text-a-terminal-capture-shows) of each output of a terminal script. A showcase's account of each item a scene shows and where it came from. | Judge a step: each step's result comes from Step proof. Draw anything of its own into a PNG of the state a step leaves, or show one being taken in a video. Leave out of a terminal capture's text a line the capture shows. |
+| Step proof ([browser.ts](../src/browser.ts), [keyboard.ts](../src/keyboard.ts)) | Run one step's actions on the page, the terminal or the iOS app, then check its proof. | Each step's result: its proof held, failed with a reason, or was manual, and how each of its checks came out. | End the capture: an action that does not settle is logged, and the proof decides the step. |
+| Capture ([walkthrough.ts](../src/walkthrough.ts), [capture.ts](../src/capture.ts), [screenshot.ts](../src/screenshot.ts), [overlay.ts](../src/overlay.ts), [capture-text.ts](../src/capture-text.ts), [step-record.ts](../src/step-record.ts)) | Turn a script's steps into a recorded take, a frame per step, a PNG of each step, or one PNG, lay a showcase request's scenes out from its evidence, and draw a video's captions, cards and pointer. | A run's working directory: its frames or its recording, and when each step shows. A run's screenshot directory, which holds that run's PNGs and nothing else. A run's [record of each step's result](../README.md#the-record-of-each-step) beside it. The [text record](../README.md#the-text-a-terminal-capture-shows) of each output of a terminal script. A showcase's account of each item a scene shows and where it came from. | Judge a step: each step's result comes from Step proof. Draw anything of its own into a PNG of the state a step leaves, or show one being taken in a video. Leave out of a terminal capture's text a line the capture shows. Put a command line, an absolute path, or more of a web app's address than its origin, into the record of each step's result. |
 | Video ([assemble.ts](../src/assemble.ts), [ffmpeg.ts](../src/ffmpeg.ts)) | Encode frames or a recording into an MP4, and lay narration and a music bed under it. | The frames manifest, the narration track, the audio mix, and the ffmpeg it provisions. | Need the app or a browser: it works from files on disk. |
 | Samples ([demos/](../demos/), [sample-app](../examples/sample-app/), [sample-cli](../examples/sample-cli/), [sample-ios](../examples/sample-ios/), [samples.ts](../src/samples.ts)) | Give a capture something to drive with no app of one's own, and copy it out of the package for a user with no checkout. | The sample scripts, and the sample web app, terminal program and iOS app they drive, with the iOS app's start command. | Need anything the package does not ship. |
 | Showcase skill | Guide an outside agent through making a showcase of a change: what to gather, what each choice turns on, and the command for each mechanical step. | The steps, the criteria for each choice, the checklist a showcase is inspected against, and the commands it names. | Make or restate a check an engine command makes, or state an outcome: it names the command. |
@@ -120,6 +122,7 @@ flowchart LR
   evidence -->|items as recorded| lint
   origin[App origin] -->|origin| page[Page]
   origin -->|simulator URL| ios[iOS app]
+  origin -->|how the run reached its app| capture
   capture -->|opens| page
   capture -->|opens, and reads the text its window shows| term[Terminal session]
   capture -->|connects to and shows| ios
@@ -188,7 +191,7 @@ What a user runs, and the domains each draws on:
   narration, URL, file or error. A key only the engine uses, such as the Vercel bypass
   key, stays out of a terminal script's shell. No key the engine holds reaches a tool it
   starts for an iOS app: Appium and all it starts, `xcrun`, `xcodebuild`, or the app's
-  start command.
+  start command. Nor does one reach the git or lsof that read how a run reached its app.
 - **A capture ends what it started.** It stops the dev server or start command it
   spawned, closes the browser it launched, ends the shell with every job the shell runs,
   and stops the Appium server it started. It leaves an iOS app's device as it was given:
@@ -251,10 +254,10 @@ What a user runs, and the domains each draws on:
   stopping a capture by hand must put these back. ss-8luwt carries the teardown on a
   signal.
 - Showcase request, Evidence, the Showcase skill, `sprintshow showcase`,
-  `sprintshow evidence`, `sprintshow skill` and the record of each step's result are not
-  built, and `sprintshow lint` reads no request. A showcase comes only from a demo script,
-  no before and after is made, another tool's pictures reach a showcase only through a page
-  script that visits them where a server serves them, and beyond the README and its
-  examples the package ships no guidance for an agent. ss-1pd7m carries the skill, ss-7tg2w
-  a before and after, ss-yzhom a showcase from completed validation runs, and ss-jsk5q one
-  from the pictures a repository keeps.
+  `sprintshow evidence` and `sprintshow skill` are not built, and `sprintshow lint` reads
+  no request. A showcase comes only from a demo script, no before and after is made,
+  another tool's pictures reach a showcase only through a page script that visits them
+  where a server serves them, and beyond the README and its examples the package ships no
+  guidance for an agent. ss-1pd7m carries the skill, ss-7tg2w a before and after, ss-yzhom
+  a showcase from completed validation runs, and ss-jsk5q one from the pictures a
+  repository keeps.

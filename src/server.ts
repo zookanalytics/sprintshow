@@ -30,6 +30,16 @@
 // while anything it started does, and can take as long as deleting a device does. The
 // engine waits until every process in the group has exited, and kills what is left of it
 // after a minute.
+//
+// Each handle says how the run reached its app (Reach), for the record of each step beside
+// a run's screenshots (step-record.ts). An app at `--base-url` is one its caller named. The
+// built-in server over `--serve-dir`'s directory and an iOS app's `--serve` command are
+// apps the run started, in the checkout it reads before they start (checkout.ts). A page's
+// `--serve` command counts as started only when the command's process group alone listens
+// on its port (listeners.ts). Otherwise the run found its app: something answered on the
+// port before the run started anything, or a process outside the command listens there,
+// such as another run's server that took the port first, or the host cannot say which
+// process listens there.
 
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
@@ -40,7 +50,9 @@ import { createInterface } from 'node:readline';
 import type { Readable } from 'node:stream';
 
 import { portAnswers } from './appium.ts';
+import { readCheckout, type CheckoutRead } from './checkout.ts';
 import { iosPorts } from './ios.ts';
+import { listenerOwner } from './listeners.ts';
 import { findSimulatorUrl, isSimulatorUrl, parseSimulatorUrl, simulatorUrl, toolEnv, SIMULATOR_URL_FORM } from './simulator.ts';
 
 /** The port a `serve` command is polled on when no port is named. */
@@ -80,11 +92,58 @@ export interface ServeOptions {
   log?: (m: string) => void;
 }
 
+/** What a run started its app or shell with: a `--serve` command, the built-in server over `--serve-dir`'s directory, or a terminal script's shell. */
+export type StartedBy = 'serve' | 'serve-dir' | 'shell';
+
+/**
+ * Why a run counts its app as one it found: something answered on `--serve`'s port before
+ * the run started anything (`already-answering`), the command the run started holds no
+ * listener on the port, or another process holds one there too (`other-listener`), or the
+ * host cannot say who listens there (`listener-unknown`).
+ */
+export type FoundWhy = 'already-answering' | 'other-listener' | 'listener-unknown';
+
+/**
+ * How a run reached the app or shell its script drives. `started`: the run started it, by
+ * `by`, in the checkout it read before starting it, or in a directory that gives no commit
+ * and says why (checkout.ts). `named`: its caller named it, at `address`: a web app's
+ * origin, or an iOS app's simulator URL, and null for an address that is neither. `found`:
+ * an app answered at `address` that the run cannot tie to anything it started, for `why`.
+ */
+export type Reach =
+  | ({ how: 'started'; by: StartedBy } & CheckoutRead)
+  | { how: 'named'; address: string | null }
+  | { how: 'found'; address: string; why: FoundWhy };
+
 export interface ServerHandle {
   /** Origin the driver joins the start path onto, e.g. `http://localhost:5173`. */
   baseUrl: string;
+  /** How the run reached the app: one it started, one its caller named, or one it found answering. */
+  reach: Reach;
   /** Tear down anything this run started; a no-op for a reused base-url. */
   stop(): Promise<void>;
+}
+
+/**
+ * How a run reached an app its caller named at `baseUrl`. The record keeps a web app's
+ * origin, with no path, query, user or password, and an iOS app's simulator URL, and no
+ * address for any other.
+ */
+export function namedReach(baseUrl: string): Reach {
+  const app = parseSimulatorUrl(baseUrl);
+  if (app) return { how: 'named', address: simulatorUrl(app) };
+  let origin: string | null = null;
+  try {
+    origin = new URL(baseUrl).origin;
+  } catch {
+    origin = null;
+  }
+  return { how: 'named', address: origin && origin !== 'null' ? origin : null };
+}
+
+/** How a run reached what it starts by `by` in `dir`, read before it starts there (readCheckout). */
+export async function startedReach(by: StartedBy, dir: string, { served = false } = {}): Promise<Reach> {
+  return { how: 'started', by, ...(await readCheckout(dir, { served })) };
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -186,7 +245,7 @@ export async function ensureServer(opts: ServeOptions): Promise<ServerHandle> {
   if (opts.baseUrl) {
     const baseUrl = opts.baseUrl.replace(/\/$/, '');
     log(`server: using ${baseUrl}`);
-    return { baseUrl, stop: async () => {} };
+    return { baseUrl, reach: namedReach(baseUrl), stop: async () => {} };
   }
 
   if (opts.serveDir) {
@@ -203,6 +262,7 @@ export async function ensureServer(opts: ServeOptions): Promise<ServerHandle> {
       }
       if (answers) throw new Error(`server: cannot serve ${opts.serveDir}: something already answers on port ${port}, which --port names; name a port nothing listens on`);
     }
+    const reach = await startedReach('serve-dir', opts.serveDir, { served: true });
     const server = staticServer(opts.serveDir);
     // Port 0 asks the system for a free one. A listen that fails rejects the start,
     // instead of raising an 'error' event nothing handles.
@@ -216,7 +276,7 @@ export async function ensureServer(opts: ServeOptions): Promise<ServerHandle> {
     });
     const baseUrl = `http://${LOOPBACK}:${(server.address() as AddressInfo).port}`;
     log(`server: serving ${path.resolve(opts.serveDir)} at ${baseUrl}`);
-    return { baseUrl, stop: () => new Promise<void>((resolve) => server.close(() => resolve())) };
+    return { baseUrl, reach, stop: () => new Promise<void>((resolve) => server.close(() => resolve())) };
   }
 
   if (opts.serve) {
@@ -225,11 +285,13 @@ export async function ensureServer(opts: ServeOptions): Promise<ServerHandle> {
     const ready = baseUrl + (opts.readyPath ?? '/');
     if (await serverUp(ready)) {
       log(`server: reusing what is already serving on :${polled}`);
-      return { baseUrl, stop: async () => {} };
+      return { baseUrl, reach: { how: 'found', address: baseUrl, why: 'already-answering' }, stop: async () => {} };
     }
+    const cwd = opts.cwd ?? process.cwd();
+    const checkout = await readCheckout(cwd);
     log(`server: starting \`${opts.serve}\` on :${polled}…`);
     // Detached so the whole process group can be torn down (a dev server spawns children).
-    const child = spawn(opts.serve, { cwd: opts.cwd ?? process.cwd(), stdio: 'ignore', detached: true, shell: true });
+    const child = spawn(opts.serve, { cwd, stdio: 'ignore', detached: true, shell: true });
     child.unref();
     const ok = await waitForServer(ready, 30000);
     if (!ok) {
@@ -237,7 +299,20 @@ export async function ensureServer(opts: ServeOptions): Promise<ServerHandle> {
       throw new Error(`server: \`${opts.serve}\` did not answer on ${ready} within 30s`);
     }
     log(`server: ready on :${polled}`);
-    return { baseUrl, stop: async () => stopChild(child) };
+    // The command leads a process group of its own (detached), which is where its server runs.
+    const owner = child.pid === undefined ? null : await listenerOwner(polled, child.pid);
+    let reach: Reach;
+    if (owner === 'group') {
+      reach = { how: 'started', by: 'serve', ...checkout };
+    } else {
+      reach = { how: 'found', address: baseUrl, why: owner === 'other' ? 'other-listener' : 'listener-unknown' };
+      log(
+        owner === 'other'
+          ? `server: \`${opts.serve}\` does not listen on :${polled}, or another process listens there too, so what answers may not be the app it started`
+          : `server: this host cannot say which process listens on :${polled}, so what answers there may not be the app \`${opts.serve}\` started`,
+      );
+    }
+    return { baseUrl, reach, stop: async () => stopChild(child) };
   }
 
   throw new Error('no server: pass --base-url <url>, --serve "<command>", or --serve-dir <dir>');
@@ -269,7 +344,7 @@ export async function ensureIosApp(opts: ServeOptions & { readyTimeout?: number;
     const app = parseSimulatorUrl(opts.baseUrl);
     if (!app) throw new Error(`server: an iOS app script takes its app's simulator URL, ${SIMULATOR_URL_FORM}, as --base-url (got "${opts.baseUrl}")`);
     log(`app: using ${simulatorUrl(app)}`);
-    return { baseUrl: simulatorUrl(app), stop: async () => {} };
+    return { baseUrl: simulatorUrl(app), reach: namedReach(simulatorUrl(app)), stop: async () => {} };
   }
   if (opts.serve) return serveIosApp(opts.serve, opts.cwd ?? process.cwd(), opts.readyTimeout ?? IOS_READY_TIMEOUT_MS, opts.stopTimeout ?? IOS_STOP_TIMEOUT_MS, log);
   throw new Error(`no app: pass --base-url ${SIMULATOR_URL_FORM}, or --serve "<command>" that brings the app up and prints that URL`);
@@ -277,6 +352,7 @@ export async function ensureIosApp(opts: ServeOptions & { readyTimeout?: number;
 
 /** Start `command`, and resolve once it prints a simulator URL, with a handle that stops it and what it started. */
 async function serveIosApp(command: string, cwd: string, readyTimeout: number, stopTimeout: number, log: (m: string) => void): Promise<ServerHandle> {
+  const reach = await startedReach('serve', cwd);
   log(`app: starting \`${command}\`…`);
   // Detached, so its whole process group can be stopped: the command starts children.
   const child = spawn(command, { cwd, env: toolEnv(), stdio: ['ignore', 'pipe', 'pipe'], detached: true, shell: true });
@@ -331,7 +407,7 @@ async function serveIosApp(command: string, cwd: string, readyTimeout: number, s
     await sleep(100);
   }
   log(`app: ready at ${found}`);
-  return { baseUrl: found, stop };
+  return { baseUrl: found, reach, stop };
 }
 
 /**
