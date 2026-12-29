@@ -62,15 +62,18 @@ install, run each one through `npx @zookanalytics/sprintshow`.
    revisions, at the behavior the change alters: a run at each revision, at the same
    scenario and step. It is never two attempts at one revision, and never a copy broken on
    purpose to test a check, which have roles of their own. A claim no run shows goes in
-   `absent`, with where you looked, or comes out of your statement.
+   `absent`, or comes out of your statement.
 3. **Narration.** Each scene makes one point a viewer can check on screen, and its caption
    says where to look. The caption is yours, and an outcome stays as the run recorded it.
    The scene shows a check passing, and the caption does not claim that it passed. No
    caption claims more than its scene shows. A `narration` that says more than its caption
    stays within the same evidence. Give a scene with much to read a longer `hold`.
 4. **Limits, missing evidence and contradictions.**
-   - What you looked for and did not find goes in `absent`, with where you looked, so the
-     viewer knows it was looked for.
+   - What you looked for and did not find goes in `absent`, so the viewer knows it was
+     looked for. Its `location` names where you looked only when that place holds none of
+     its kind of evidence, such as a folder with no runs. A behavior that the runs in reach
+     do not cover takes no location, since the runs are there, and its note names the runs
+     you read.
    - Evidence that tells against a claim is shown, never dropped: a check that failed at the
      proposed revision, a picture that does not show what a caption says, or two runs that
      disagree. Narrow the claim to what the evidence supports, and show the contradiction in
@@ -111,8 +114,8 @@ install, run each one through `npx @zookanalytics/sprintshow`.
    sprintshow lint <request.json>
    ```
 
-   Then read its warnings. Each failure, skip or missing result that no scene shows is one,
-   and responsibility 4 decides what becomes of it.
+   Then read its warnings, which name the failures, skips and missing results that no scene
+   shows. Responsibility 4 decides what becomes of each.
 5. Render the stills and the account, inspect them, edit the request, and render again:
 
    ```bash
@@ -140,6 +143,11 @@ install, run each one through `npx @zookanalytics/sprintshow`.
   at the picture, and estimate the region with a margin around it. Then render the stills,
   and check that each callout sits on the thing it marks. At a compare, give both sides the
   same crop when their screens line up, so the viewer compares like with like.
+- **A picture's size in its still.** The engine draws each picture as large as its scene
+  leaves room for. A compare puts a wide crop's two sides one above the other, each in a
+  short box, so a crop taller than the part that matters draws the text small. Look at
+  each still at its own size, and crop tighter where the text a caption points to cannot
+  be read there.
 - **A scene that does not fit.** When `sprintshow showcase <request.json> -o <dir> --stills`
   refuses a scene as holding more than its still shows, make the scene hold less: fewer
   steps or recorded values, a tighter crop, or two scenes.
@@ -152,8 +160,8 @@ install, run each one through `npx @zookanalytics/sprintshow`.
 Each item is a judgment, made from the stills and the account.
 
 - The cover says what the change does in a sentence a reviewer can check against the diff.
-- Each caption says only what its scene shows, and the thing to look at is on screen and
-  marked.
+- Each caption says only what its scene shows, and the thing to look at is on screen,
+  marked and readable at the still's own size.
 - Each before and after pairs the base and proposed revisions at the same scenario and step,
   and the difference on screen is the one the change says it makes.
 - No caption contradicts the outcome beside it.

@@ -56,7 +56,8 @@ says of it.
 - A step's recorded values are what its operation returned, or else what it was called with,
   and its checks read them. Show them with `recorded` where they are the evidence that a
   check read the right thing.
-- A picture the run lists as not landed is not in its directory and cannot be shown.
+- A picture the run lists as not landed is not in its directory. A scene that needs that
+  step shows another of its pictures, or the step with none.
 
 ## Looking at a picture
 
