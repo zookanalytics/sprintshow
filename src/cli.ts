@@ -157,9 +157,12 @@ skill output:
 evidence output:
   One JSON object, the only thing on stdout. For a completed Attest run's directory, the
   one that holds its run-report.json: its kind, its maker, its revision facts, the
-  checkout Attest ran in, the run's result, and each scenario, step, check and picture in
-  the order the run recorded them, each outcome as recorded, with the scenarios of its
-  corpus it did not run and the files of its full results. For a directory of runs, such
+  checkout Attest ran in, whether a stand-in decided its outcomes, the run's result, and
+  each scenario, step, check and picture in the order the run recorded them, each outcome
+  as recorded. Each picture carries the file its bytes are in, under the location as
+  given, and its size in pixels, or why it has none. Each operation carries the values it
+  returned and the body it was called with. The object names the scenarios of the run's
+  corpus it did not run, and why, and the files of its full results. For a directory of runs, such
   as an Attest project's .attest/runs: each run's location, id, time, result, maker,
   browser mode, corpus hash and checkout, in the order the runs were created. It exits 1,
   with nothing on stdout, when the location holds neither, or a run written by an Attest

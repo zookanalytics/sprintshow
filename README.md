@@ -980,8 +980,8 @@ built-in captures do. For a terminal script, a driver takes a `cwd` in place of 
 each of its servers as its `port`, as `--port` names them.
 
 A showcase is made the same way from the library. `readEvidence(location)` returns what
-`sprintshow evidence` prints, and `readAttestRun(dir)` a run as the reader reads it.
-`lintRequest(path)` resolves a showcase request against its evidence and returns the
+`sprintshow evidence` prints, and `readRunEvidence(location)` the one completed run a
+location holds, as request lint and the showcase read it. `lintRequest(path)` resolves a showcase request against its evidence and returns the
 findings with what it resolved, and `makeShowcase({ requestPath, outDir, stills })` makes
 the showcase as `sprintshow showcase` does.
 

@@ -31,10 +31,25 @@ export { type Checkout, type NoCheckout } from './checkout.ts';
 // The linter core + CLI.
 export { lintDemo, lintCli, looksLikeDirective, looksLikeAssertion, outputPathFor, type Finding, type Severity, type LintEnv } from './lint.ts';
 
-// Evidence a showcase draws on: a completed Attest run read as recorded (readAttestRun), and
-// what a location holds (readEvidence), which `sprintshow evidence` prints.
-export { readAttestRun, ATTEST_ENGINE, ATTEST_VERSIONS_READ, type AttestRun, type AttestScenario, type AttestStep, type AttestOperation, type AttestCheck, type AttestEvidence, type AttestNotRun, type AttestCheckout } from './attest.ts';
-export { readEvidence, type Evidence, type ValidationRunEvidence, type RunListing, type RunListingEntry } from './evidence.ts';
+// Evidence a showcase draws on: what a location holds (readEvidence), which `sprintshow
+// evidence` prints, and the one run a location holds (readRunEvidence), which request lint
+// and the showcase read.
+export {
+  readEvidence,
+  readRunEvidence,
+  EVIDENCE_KINDS_READ,
+  type Evidence,
+  type ValidationRunEvidence,
+  type EvidenceScenario,
+  type EvidenceStep,
+  type EvidenceOperation,
+  type EvidenceCheck,
+  type EvidencePicture,
+  type EvidenceNotRun,
+  type OutcomeCounts,
+  type RunListing,
+  type RunListingEntry,
+} from './evidence.ts';
 
 // The showcase request, request lint over its evidence, and the showcase made from it.
 export { parseRequest, REQUEST_VERSION, type ShowcaseRequest, type Scene, type Side, type EvidenceEntry, type Absence, type Role } from './showcase-request.ts';

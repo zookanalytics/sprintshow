@@ -1,25 +1,35 @@
 // The evidence domain: what a location on disk holds that a showcase can show, read as its
-// maker recorded it. `sprintshow evidence` prints it, and a showcase request names its items
-// by the names it gives.
+// maker recorded it. `sprintshow evidence` prints it, request lint resolves a request against
+// it, and a showcase draws from it, so all three read the same facts.
 //
 // An item has the same envelope whatever its kind: its kind, where it is, its maker, its
 // revision facts, the identity and result of the run that made it, and its entries in the
-// order its results give, each outcome as recorded. A completed Attest run is the one kind
-// this version reads, and its entries are its scenarios. A directory that holds runs, such as
-// an Attest project's .attest/runs, gets a listing of them instead, in the order they were
+// order its results give, each outcome as recorded. Each picture an entry recorded carries
+// the file its bytes are in and its size, or why it has none, so no reader of an item needs
+// to know where its maker keeps its files. A completed Attest run is the one kind this
+// version reads, and its entries are its scenarios. A directory that holds runs, such as an
+// Attest project's .attest/runs, gets a listing of them instead, in the order they were
 // created, and nothing is chosen from it.
+//
+// attest.ts parses a run as Attest wrote it, and this module alone turns it into an item. What
+// Attest's records mean, such as a simulated browser, a scenario the run did not run, or the
+// checkout the run ran in, is worded here, once, for every reader of the item.
 
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import { readAttestRun, isAttestRunDir, ATTEST_ENGINE, ATTEST_VERSIONS_READ, type AttestRun, type AttestEvidence, type AttestNotRun, type AttestStagedFile, type RunOutcome } from './attest.ts';
+import { pngSize } from './png.ts';
 
 /** What this version of the evidence domain reads, for a refusal to name. */
 export const EVIDENCE_KINDS_READ = `a completed Attest run's directory, the one that holds its run-report.json, written by ${ATTEST_ENGINE} ${ATTEST_VERSIONS_READ.join(' or ')}, and a directory of such runs, such as an Attest project's .attest/runs`;
 
-/** Words Attest uses for the revision facts an Attest run does and does not hold. */
+/** Words for the revision facts an Attest run does and does not hold. */
 const ATTEST_REVISION_KNOWN_FROM = 'Attest records no revision of the app a run tested, so a request states it';
-const ATTEST_RAN_IN = 'the checkout attest exec ran in, which holds the scenarios; it may not be where the tested app came from, and its dirty flag counts untracked files too';
+const ATTEST_RAN_IN = 'the checkout attest exec ran in, which holds the scenarios; it may not be where the tested app came from, so its commit is never compared with a revision, and its dirty flag counts untracked files too';
+/** What a run whose browser Attest simulated is evidence of. */
+const ATTEST_SIMULATED = { tag: 'simulated browser', why: "a run whose browser was simulated: Attest's stub decided its web outcomes, so it is evidence of no app" };
+const NOT_PULLED = 'the scenario lists no such picture among those it pulled into the run directory';
 
 /** The scenario counts of a run, by recorded outcome, holding only the outcomes that occur, in alphabetical order. */
 export type OutcomeCounts = Partial<Record<'failed' | 'passed' | 'skipped' | 'unknown', number>>;
@@ -30,10 +40,32 @@ export interface EvidencePicture {
   path: string;
   label: string | null;
   landed: boolean;
+  /** The file its bytes are in, under the location as it was named, when it landed. Null when it did not. */
+  file: string | null;
+  /** Its size in pixels, from its file's PNG header. Null when it did not land, or its file is missing or holds no PNG. */
+  size: { width: number; height: number } | null;
   /** Why it is not in the run's directory, from the run's own diagnostic when it has one. Null when it landed. */
   notLanded: string | null;
   /** For a picture that landed, the run's diagnostic saying this run's pull did not refresh bytes an earlier session of the scenario left, which may be stale. Null otherwise. */
   notRefreshed: string | null;
+}
+
+export interface EvidenceCheck {
+  check: string;
+  outcome: string;
+  /** The value a failed check read, as recorded; null for a check that passed, which records none. */
+  actual: unknown;
+}
+
+export interface EvidenceOperation {
+  call: string;
+  status: string;
+  checks: EvidenceCheck[];
+  /** The values the operation returned, which its checks read; null when it recorded none. */
+  recorded: unknown;
+  /** The body the operation was called with, as recorded; null when it recorded none. */
+  calledWith: Record<string, unknown> | null;
+  evidence: EvidencePicture[];
 }
 
 export interface EvidenceStep {
@@ -43,14 +75,7 @@ export interface EvidenceStep {
   status: string;
   /** The file that defines the step, relative to the corpus's acceptance root. */
   definition: string;
-  operations: {
-    call: string;
-    status: string;
-    checks: { check: string; outcome: string; actual: unknown }[];
-    /** The values the operation recorded, which its checks read. */
-    recorded: unknown;
-    evidence: EvidencePicture[];
-  }[];
+  operations: EvidenceOperation[];
 }
 
 export interface EvidenceScenario {
@@ -63,6 +88,11 @@ export interface EvidenceScenario {
   steps: EvidenceStep[];
 }
 
+/** A scenario of the corpus the run did not run: the reason and detail as recorded, and `why` in the words a showcase shows. */
+export interface EvidenceNotRun extends AttestNotRun {
+  why: string;
+}
+
 /** One item of evidence, as `sprintshow evidence` prints it for a completed Attest run. */
 export interface ValidationRunEvidence {
   kind: 'validation-run';
@@ -71,6 +101,8 @@ export interface ValidationRunEvidence {
   maker: string;
   revision: { recorded: null; knownFrom: string };
   ranIn: { commit: string | null; branch: string | null; dirty: boolean | null; note: string } | null;
+  /** When something other than an app decided the run's outcomes, such as a stub in a dry run: the words a showcase tags the run with, and why it is evidence of no app. Null when an app decided them. */
+  standIn: { tag: string; why: string } | null;
   run: {
     id: string;
     createdAt: string;
@@ -84,7 +116,7 @@ export interface ValidationRunEvidence {
   };
   scenarios: EvidenceScenario[];
   /** The corpus's scenarios the run did not run, and why; null when the run's directory holds no corpus snapshot. */
-  notRun: AttestNotRun[] | null;
+  notRun: EvidenceNotRun[] | null;
   /** The files that hold the run's full results, each under the location. */
   fullResults: string[];
 }
@@ -119,14 +151,42 @@ export function outcomeCounts(scenarios: { outcome: string }[]): OutcomeCounts {
   return Object.fromEntries(Object.keys(counts).sort().map((k) => [k, counts[k]])) as OutcomeCounts;
 }
 
-/** What the evidence says of a picture's bytes: why they are not in the run's directory, or why those there may be stale. */
-function pictureFacts(e: AttestEvidence): Pick<EvidencePicture, 'notLanded' | 'notRefreshed'> {
-  if (e.landed) return { notLanded: null, notRefreshed: e.pullFailed };
-  return { notLanded: e.pullFailed ?? 'the scenario lists no such picture among those it pulled into the run directory', notRefreshed: null };
+/** The size the PNG header of `file` records, or null when it is missing, unreadable or no PNG. */
+function pictureSize(file: string): { width: number; height: number } | null {
+  if (!existsSync(file)) return null;
+  try {
+    return pngSize(file);
+  } catch {
+    return null;
+  }
+}
+
+/** Why a scenario of the corpus has no result in the run, in the words a showcase shows. */
+function notRunWhy(n: AttestNotRun): string {
+  switch (n.reason) {
+    case 'not-selected':
+      return 'not selected by this run';
+    case 'excluded-tag':
+      return `excluded by tag ${n.detail ?? ''}`.trim();
+    case 'unmatched-step':
+      return `not compiled: no definition matches ${n.detail === null ? 'a step' : `“${n.detail}”`}`;
+    default:
+      return `not compiled${n.detail ? `: ${n.detail}` : ''}`;
+  }
 }
 
 /** A completed Attest run as the evidence domain gives it, with `location` as the caller named it. */
 export function attestEvidence(run: AttestRun, location: string): ValidationRunEvidence {
+  const picture = (e: AttestEvidence): EvidencePicture => ({
+    kind: e.kind,
+    path: e.path,
+    label: e.label,
+    landed: e.landed,
+    file: e.file === null ? null : path.join(location, e.file),
+    size: e.file === null ? null : pictureSize(path.join(run.dir, e.file)),
+    notLanded: e.landed ? null : (e.pullFailed ?? NOT_PULLED),
+    notRefreshed: e.landed ? e.pullFailed : null,
+  });
   return {
     kind: 'validation-run',
     tool: 'attest',
@@ -134,6 +194,7 @@ export function attestEvidence(run: AttestRun, location: string): ValidationRunE
     maker: `Attest ${run.engine.version}`,
     revision: { recorded: null, knownFrom: ATTEST_REVISION_KNOWN_FROM },
     ranIn: run.checkout === null ? null : { ...run.checkout, note: ATTEST_RAN_IN },
+    standIn: run.browser === 'simulated' ? ATTEST_SIMULATED : null,
     run: {
       id: run.id,
       createdAt: run.createdAt,
@@ -162,11 +223,12 @@ export function attestEvidence(run: AttestRun, location: string): ValidationRunE
           status: o.status,
           checks: o.checks,
           recorded: o.recorded,
-          evidence: o.evidence.map((e) => ({ kind: e.kind, path: e.path, label: e.label, landed: e.landed, ...pictureFacts(e) })),
+          calledWith: o.sent,
+          evidence: o.evidence.map(picture),
         })),
       })),
     })),
-    notRun: run.notRun,
+    notRun: run.notRun === null ? null : run.notRun.map((n) => ({ ...n, why: notRunWhy(n) })),
     fullResults: run.fullResults.map((f) => path.join(location, f)),
   };
 }
@@ -217,6 +279,14 @@ export function runsAt(location: string): RunListingEntry[] {
 }
 
 /**
+ * Read the one completed run at `location`, as `sprintshow evidence` gives it. Throws with the
+ * reader's refusal, prefixed `attest: `, when the location holds no run this version reads.
+ */
+export function readRunEvidence(location: string): ValidationRunEvidence {
+  return attestEvidence(readAttestRun(path.resolve(location)), location);
+}
+
+/**
  * Read what `location` holds: a completed Attest run, or a directory of runs. Throws, naming
  * the kinds it reads, when the location holds neither, and with the reader's refusal when it
  * holds a run this version does not read.
@@ -225,7 +295,7 @@ export function readEvidence(location: string): Evidence {
   const dir = path.resolve(location);
   if (!existsSync(dir)) throw new Error(`evidence: ${location} does not exist`);
   if (!statSync(dir).isDirectory()) throw new Error(`evidence: ${location} holds nothing this version reads; it reads ${EVIDENCE_KINDS_READ}`);
-  if (isAttestRunDir(dir)) return attestEvidence(readAttestRun(dir), location);
+  if (isAttestRunDir(dir)) return readRunEvidence(location);
   const listing = listRuns(dir, location);
   if (listing.runs.length) return listing;
   throw new Error(`evidence: ${location} holds nothing this version reads; it reads ${EVIDENCE_KINDS_READ}`);

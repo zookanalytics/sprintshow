@@ -8,16 +8,16 @@
 // It chooses nothing. A name matches only the same name in the evidence's results, and a name
 // the results hold more than once is refused rather than picked.
 //
-// An Attest run holds no revision of the app it tested (evidence.ts), so an Attest item's
-// revision is the one the request states, and the commit of the checkout Attest ran in is
-// shown for what it is and never compared with it.
+// It reads each item through the evidence domain (evidence.ts), as `sprintshow evidence`
+// prints it, and resolves the request against that item's facts alone: its pictures' files
+// and sizes, and what its maker's records mean, come from there. An item that records no
+// revision of the app it tested takes the revision the request states, and the commit of the
+// checkout its run ran in is shown for what it is and never compared with it.
 
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { readAttestRun, type AttestEvidence, type AttestOperation, type AttestRun, type AttestScenario, type AttestStep } from './attest.ts';
-import { runsAt } from './evidence.ts';
-import { pngSize } from './assemble.ts';
+import { readRunEvidence, runsAt, type EvidenceOperation, type EvidencePicture, type EvidenceScenario, type EvidenceStep, type ValidationRunEvidence } from './evidence.ts';
 import { parseRequest, isAbsentSide, type AbsentSide, type EvidenceEntry, type Role, type Scene, type ShowcaseRequest, type Side } from './showcase-request.ts';
 import { overlongCaption, MAX_CAPTION, type Finding } from './lint.ts';
 
@@ -28,14 +28,17 @@ export interface ResolvedItem {
   entry: EvidenceEntry;
   /** The run's directory, absolute. */
   dir: string;
-  /** Null when the run could not be read, which a finding names. */
-  run: AttestRun | null;
+  /** The item as the evidence domain reads it, at `dir`; null when it could not be read, which a finding names. */
+  evidence: ValidationRunEvidence | null;
 }
 
+/** An item the evidence domain read. */
+export type ReadItem = ResolvedItem & { evidence: ValidationRunEvidence };
+
 export interface ResolvedPicture {
-  ref: AttestEvidence;
+  ref: EvidencePicture;
   /** The step that recorded it. */
-  step: AttestStep;
+  step: EvidenceStep;
   /** The picture's file, absolute. */
   file: string;
   width: number;
@@ -44,9 +47,9 @@ export interface ResolvedPicture {
 
 export interface ResolvedSide {
   side: Side;
-  item: ResolvedItem & { run: AttestRun };
-  scenario: AttestScenario;
-  steps: AttestStep[];
+  item: ReadItem;
+  scenario: EvidenceScenario;
+  steps: EvidenceStep[];
   picture: ResolvedPicture | null;
   /** Each value the side names, from the verb's result, or else the body the verb was called with, and the text of the step that recorded it. */
   recorded: { key: string; value: unknown; from: 'result' | 'call'; step: string }[];
@@ -88,37 +91,38 @@ export const ROLE_WORDS: Record<Role, string> = {
 const quote = (s: string): string => `"${s}"`;
 const list = (names: string[]): string => (names.length ? names.map(quote).join(', ') : 'none');
 
-function stepsOf(run: AttestRun, scenario: AttestScenario): string {
-  return `${quote(scenario.name)} in run ${run.id} holds the steps ${list(scenario.steps.map((s) => s.text))}`;
+function stepsOf(item: ValidationRunEvidence, scenario: EvidenceScenario): string {
+  return `${quote(scenario.name)} in run ${item.run.id} holds the steps ${list(scenario.steps.map((s) => s.text))}`;
 }
 
 /** Each picture `steps` recorded, by the path a request names it by. */
-function picturesOf(steps: AttestStep[]): { ref: AttestEvidence; step: AttestStep }[] {
+function picturesOf(steps: EvidenceStep[]): { ref: EvidencePicture; step: EvidenceStep }[] {
   return steps.flatMap((step) => step.operations.flatMap((o) => o.evidence.map((ref) => ({ ref, step }))));
 }
 
 class SideRefused extends Error {}
 
-/** Resolve one side of a scene against its item's run, or throw SideRefused naming what does not resolve. */
-function resolveSide(side: Side, item: ResolvedItem & { run: AttestRun }, where: string): ResolvedSide {
-  const run = item.run;
+/** Resolve one side of a scene against its item, or throw SideRefused naming what does not resolve. */
+function resolveSide(side: Side, item: ReadItem, where: string): ResolvedSide {
+  const evidence = item.evidence;
+  const run = evidence.run;
   const refuse = (problem: string): never => {
     throw new SideRefused(`${where}: ${problem}`);
   };
-  const named = run.scenarios.filter((s) => s.name === side.scenario);
+  const named = evidence.scenarios.filter((s) => s.name === side.scenario);
   if (named.length === 0) {
-    const notRun = run.notRun?.find((n) => n.name === side.scenario);
+    const notRun = evidence.notRun?.find((n) => n.name === side.scenario);
     refuse(
       notRun
-        ? `evidence ${quote(item.entry.id)} did not run scenario ${quote(side.scenario)} (${notRun.reason}${notRun.detail ? `: ${notRun.detail}` : ''}), so it holds no result for it`
-        : `evidence ${quote(item.entry.id)} holds no scenario ${quote(side.scenario)}; run ${run.id} holds ${list(run.scenarios.map((s) => s.name))}`,
+        ? `evidence ${quote(item.entry.id)} did not run scenario ${quote(side.scenario)} (${notRun.why}), so it holds no result for it`
+        : `evidence ${quote(item.entry.id)} holds no scenario ${quote(side.scenario)}; run ${run.id} holds ${list(evidence.scenarios.map((s) => s.name))}`,
     );
   }
   if (named.length > 1) refuse(`run ${run.id} ran scenario ${quote(side.scenario)} ${named.length} times (${named.map((s) => s.id).join(', ')}), so the name picks none of them`);
   const scenario = named[0];
   const steps = side.steps.map((text) => {
     const matches = scenario.steps.filter((s) => s.text === text);
-    if (matches.length === 0) refuse(`scenario ${stepsOf(run, scenario)}, and no step ${quote(text)}`);
+    if (matches.length === 0) refuse(`scenario ${stepsOf(evidence, scenario)}, and no step ${quote(text)}`);
     if (matches.length > 1) refuse(`scenario ${quote(scenario.name)} in run ${run.id} holds the step ${quote(text)} ${matches.length} times, so the name picks none of them`);
     return matches[0];
   });
@@ -141,18 +145,17 @@ function resolveSide(side: Side, item: ResolvedItem & { run: AttestRun }, where:
     const recordedBy = [...new Set(found.map((p) => p.step))];
     if (recordedBy.length > 1) refuse(`the steps ${list(recordedBy.map((s) => s.text))} of run ${run.id} each recorded a picture ${quote(side.picture)}, so the path picks none of them: name only the step whose picture it is`);
     const { ref, step } = found[0];
-    if (!ref.landed || ref.file === null) refuse(`picture ${quote(ref.path)} of run ${run.id} never landed in the run's directory${ref.pullFailed ? `: ${ref.pullFailed}` : ''}`);
-    if (ref.pullFailed) refuse(`picture ${quote(ref.path)} of run ${run.id} holds bytes an earlier session of the scenario left, which this run's pull did not refresh, so it may not show this run: ${ref.pullFailed}`);
+    if (!ref.landed || ref.file === null) refuse(`picture ${quote(ref.path)} of run ${run.id} never landed in the run's directory: ${ref.notLanded}`);
+    if (ref.notRefreshed) refuse(`picture ${quote(ref.path)} of run ${run.id} holds bytes an earlier session of the scenario left, which this run's pull did not refresh, so it may not show this run: ${ref.notRefreshed}`);
     if (!PICTURE_EXTENSIONS.includes(path.extname(ref.path).toLowerCase())) refuse(`${quote(ref.path)} is ${ref.kind} evidence, and a scene draws a PNG picture`);
-    const file = path.join(run.dir, ref.file as string);
+    const file = ref.file as string;
     if (!existsSync(file)) refuse(`run ${run.id} lists picture ${quote(ref.path)} as landed, and ${file} does not exist`);
-    // Lint reads only the PNG's header, for the picture's size, and does not decode its image
-    // data. A picture cut short past its header passes, and its scene's still shows a blank
-    // box in its place, which the author sees on looking at the stills or the video before
-    // sharing them.
-    const size = pngSize(file);
-    if (size === null) refuse(`picture ${quote(ref.path)} of run ${run.id} is not a PNG file`);
-    const { width, height } = size as { width: number; height: number };
+    // The evidence domain reads only the PNG's header, for the picture's size, and does not
+    // decode its image data. A picture cut short past its header passes, and its scene's still
+    // shows a blank box in its place, which the author sees on looking at the stills or the
+    // video before sharing them.
+    if (ref.size === null) refuse(`picture ${quote(ref.path)} of run ${run.id} is not a PNG file`);
+    const { width, height } = ref.size as { width: number; height: number };
     for (const [name, r] of [['crop', side.crop], ['callout', side.callout]] as const) {
       if (r && (r[0] + r[2] > width || r[1] + r[3] > height)) refuse(`${name} [${r.join(', ')}] reaches past picture ${quote(ref.path)}, which is ${width}×${height}`);
     }
@@ -161,9 +164,9 @@ function resolveSide(side: Side, item: ResolvedItem & { run: AttestRun }, where:
 
   const recorded = side.recorded.map((key) => {
     if (steps.length === 0) refuse(`recorded names values of no step: name the steps whose values it shows`);
-    const result = (o: AttestOperation): Record<string, unknown> | null => (typeof o.recorded === 'object' && o.recorded !== null && !Array.isArray(o.recorded) ? (o.recorded as Record<string, unknown>) : null);
+    const result = (o: EvidenceOperation): Record<string, unknown> | null => (typeof o.recorded === 'object' && o.recorded !== null && !Array.isArray(o.recorded) ? (o.recorded as Record<string, unknown>) : null);
     // A value comes from the verbs' results, or else from the bodies they were called with, and only when one operation holds it.
-    for (const [from, valuesOf] of [['result', result], ['call', (o: AttestOperation) => o.sent]] as const) {
+    for (const [from, valuesOf] of [['result', result], ['call', (o: EvidenceOperation) => o.calledWith]] as const) {
       const holders = steps.flatMap((step) =>
         step.operations.flatMap((o) => {
           const values = valuesOf(o);
@@ -178,14 +181,14 @@ function resolveSide(side: Side, item: ResolvedItem & { run: AttestRun }, where:
     }
     const ops = steps.flatMap((s) => s.operations);
     const results = ops.flatMap((o) => Object.keys(result(o) ?? {}));
-    const calls = ops.flatMap((o) => (o.sent ? Object.keys(o.sent) : []));
+    const calls = ops.flatMap((o) => (o.calledWith ? Object.keys(o.calledWith) : []));
     return refuse(`the named steps recorded no value ${quote(key)}; their results hold ${list(results)}, and the bodies their verbs were called with hold ${list(calls)}`);
   });
   return { side, item, scenario, steps, picture, recorded };
 }
 
 /** The first way two runs' records of one scenario differ in step text or definition file, or null when they agree. */
-function definitionDifference(a: AttestScenario, b: AttestScenario): string | null {
+function definitionDifference(a: EvidenceScenario, b: EvidenceScenario): string | null {
   if (a.steps.length !== b.steps.length) return `the base run recorded ${a.steps.length} steps and the proposed run ${b.steps.length}`;
   for (let i = 0; i < a.steps.length; i++) {
     if (a.steps[i].text !== b.steps[i].text) return `step ${i + 1} reads ${quote(a.steps[i].text)} in the base run and ${quote(b.steps[i].text)} in the proposed run`;
@@ -195,7 +198,7 @@ function definitionDifference(a: AttestScenario, b: AttestScenario): string | nu
 }
 
 /** What is wrong, missing or not run in one scenario, in the order a reader meets it, or null when it all passed. */
-function problemsOf(scenario: AttestScenario): string | null {
+function problemsOf(scenario: EvidenceScenario): string | null {
   const problems: string[] = [];
   if (scenario.outcome !== 'passed') problems.push(`its outcome is ${scenario.outcome}`);
   if (scenario.session !== 'completed') problems.push(`its session ${scenario.session === 'timeout' ? 'timed out' : 'failed'}`);
@@ -220,17 +223,17 @@ export function resolveRequest(request: ShowcaseRequest, dir: string): Resolutio
   const items = new Map<string, ResolvedItem>();
   for (const entry of request.evidence) {
     const runDir = path.resolve(dir, entry.run);
-    let run: AttestRun | null = null;
+    let evidence: ValidationRunEvidence | null = null;
     try {
-      run = readAttestRun(runDir);
+      evidence = readRunEvidence(runDir);
     } catch (e) {
       add('error', null, `evidence ${quote(entry.id)} at ${entry.run}: ${(e as Error).message.replace(/^attest: /, '')}`);
     }
-    items.set(entry.id, { entry, dir: runDir, run });
+    items.set(entry.id, { entry, dir: runDir, evidence });
   }
-  const readable = (id: string): (ResolvedItem & { run: AttestRun }) | null => {
+  const readable = (id: string): ReadItem | null => {
     const item = items.get(id) as ResolvedItem;
-    return item.run === null ? null : (item as ResolvedItem & { run: AttestRun });
+    return item.evidence === null ? null : (item as ReadItem);
   };
 
   // What each scene shows, for the outcomes no scene shows.
@@ -290,9 +293,9 @@ export function resolveRequest(request: ShowcaseRequest, dir: string): Resolutio
             add('error', n, `the ${which} side shows ${quote(side.from)}, the ${ROLE_WORDS[role]}${role === 'proposed' || role === 'base' ? '' : item.entry.revision ? ` at the ${item.entry.revision} revision` : ''}, where a before and after pairs the base and proposed revisions' own evidence`);
             return null;
           }
-          if (item.run?.browser === 'simulated') {
+          if (item.evidence?.standIn) {
             used.add(side.from);
-            add('error', n, `the ${which} side shows ${quote(side.from)}, a run whose browser was simulated: Attest's stub decided its web outcomes, so it is evidence of no app`);
+            add('error', n, `the ${which} side shows ${quote(side.from)}, ${item.evidence.standIn.why}`);
             return null;
           }
           return sideOf(side, `the ${which} side`);
@@ -305,7 +308,8 @@ export function resolveRequest(request: ShowcaseRequest, dir: string): Resolutio
             add('error', n, 'the two sides name different scenarios or steps, so they do not show the same check');
             return null;
           }
-          if (base.item.run.corpusHash !== null && base.item.run.corpusHash === proposed.item.run.corpusHash) definitions = 'corpus-hash';
+          const [baseHash, proposedHash] = [base.item.evidence.run.corpusHash, proposed.item.evidence.run.corpusHash];
+          if (baseHash !== null && baseHash === proposedHash) definitions = 'corpus-hash';
           else {
             const differs = definitionDifference(base.scenario, proposed.scenario);
             if (differs) {
@@ -313,7 +317,7 @@ export function resolveRequest(request: ShowcaseRequest, dir: string): Resolutio
               return null;
             }
             definitions = 'step-texts-and-files';
-            add('warn', n, `the two runs' corpus hashes ${base.item.run.corpusHash === null || proposed.item.run.corpusHash === null ? 'are not both recorded' : 'differ'}, so the pair stands on their identical step texts and definition files for scenario ${quote(base.scenario.name)}; the definitions' contents were not compared`);
+            add('warn', n, `the two runs' corpus hashes ${baseHash === null || proposedHash === null ? 'are not both recorded' : 'differ'}, so the pair stands on their identical step texts and definition files for scenario ${quote(base.scenario.name)}; the definitions' contents were not compared`);
           }
         }
         return { scene, kind: 'compare', base, proposed, definitions };
@@ -343,15 +347,16 @@ export function resolveRequest(request: ShowcaseRequest, dir: string): Resolutio
 
   const notShown: string[] = [];
   for (const item of items.values()) {
-    if (item.run === null || setAside.includes(item) || shownRuns.has(item.entry.id)) continue;
-    for (const scenario of item.run.scenarios) {
+    if (item.evidence === null || setAside.includes(item) || shownRuns.has(item.entry.id)) continue;
+    const { scenarios, notRun } = item.evidence;
+    for (const scenario of scenarios) {
       if (shownScenarios.has(`${item.entry.id}\u0000${scenario.id}`)) continue;
       const problems = problemsOf(scenario);
-      const instance = item.run.scenarios.filter((s) => s.name === scenario.name).length > 1 ? ` (${scenario.id})` : '';
+      const instance = scenarios.filter((s) => s.name === scenario.name).length > 1 ? ` (${scenario.id})` : '';
       if (problems) notShown.push(`evidence ${quote(item.entry.id)}, scenario ${quote(scenario.name)}${instance}: ${problems}`);
     }
-    for (const missing of item.run.notRun ?? []) {
-      notShown.push(`evidence ${quote(item.entry.id)}, scenario ${quote(missing.name)}: the run did not run it (${missing.reason}${missing.detail ? `: ${missing.detail}` : ''})`);
+    for (const missing of notRun ?? []) {
+      notShown.push(`evidence ${quote(item.entry.id)}, scenario ${quote(missing.name)}: the run did not run it (${missing.why})`);
     }
   }
   for (const line of notShown) add('warn', null, `no scene shows ${line}`);

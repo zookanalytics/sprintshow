@@ -187,7 +187,7 @@ describe('lintRequest', () => {
     const r = lint((req) => {
       scene(req, 3).evidence[0].from = 'proposed-again';
     });
-    assert.match(errors(r)[0], /scene 4: item 1: evidence "proposed-again" did not run scenario "Clearing removes only the done tasks" \(not-selected\), so it holds no result for it/);
+    assert.match(errors(r)[0], /scene 4: item 1: evidence "proposed-again" did not run scenario "Clearing removes only the done tasks" \(not selected by this run\), so it holds no result for it/);
   });
 
   test('a picture that never landed, or that is not a PNG, is an error naming why', () => {

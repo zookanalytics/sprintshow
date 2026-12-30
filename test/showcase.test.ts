@@ -36,6 +36,7 @@ import path from 'node:path';
 
 import { makeShowcase, sceneDocuments } from '../src/showcase.ts';
 import { lintRequest, type ResolvedScene } from '../src/request-lint.ts';
+import { readEvidence, type ValidationRunEvidence } from '../src/evidence.ts';
 import { VIEWPORT } from '../src/browser.ts';
 import { ffmpegBin } from '../src/ffmpeg.ts';
 import { textRecordPath } from '../src/capture-text.ts';
@@ -167,7 +168,7 @@ describe('sprintshow showcase --stills', { skip }, () => {
         evidence: 'base-run',
         role: 'base revision',
         revision: 'a6737817904f5864ba556d24d10c180fa8d4cb98',
-        revisionKnownFrom: 'Attest records no revision of the app a run tested; the request states it, the base revision',
+        revisionKnownFrom: 'Attest records no revision of the app a run tested, so a request states it, and this request states the base revision',
         tool: 'Attest 0.5.2',
         run: 'run_my6ty5j0-a8a37aab79f27d08',
         runOutcome: 'failed',
@@ -186,7 +187,10 @@ describe('sprintshow showcase --stills', { skip }, () => {
       },
     );
     assert.deepEqual(base.fullResults.map((ref: string) => follow(out, ref)), [path.join(fixtureRun('base'), 'run-report.json')]);
-    assert.match(base.ranIn.note, /the checkout attest exec ran in.*dirty flag counts untracked files too, and its commit is not compared with the revision/);
+    // The account words a run's facts as `sprintshow evidence` prints them.
+    const printed = readEvidence(fixtureRun('base')) as ValidationRunEvidence;
+    assert.equal(base.ranIn.note, printed.ranIn?.note);
+    assert.ok(base.revisionKnownFrom.startsWith(printed.revision.knownFrom));
     assert.equal(proposed.runOutcome, 'passed');
     assert.deepEqual(account.scenes[3].items[0].recorded, [
       { key: 'count', value: 1, from: 'result', step: 'only the open task is left' },

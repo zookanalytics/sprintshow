@@ -175,6 +175,8 @@ What a user runs, and the domains each draws on:
   value that a showcase shows from another tool's evidence is that tool's own, shown beside
   its maker, its revision and the tool's run that recorded it. A showcase request names
   evidence and states no outcome.
+- **Only Evidence reads a maker's records.** Every other part takes an item as Evidence
+  gives it: where its pictures are, and what its maker's records mean, in Evidence's words.
 - **A before and after is the change's two revisions.** Its sides are the base and
   proposed revisions the caller names, and sprintshow works neither out. Two attempts at
   one revision, and a deliberately broken copy, are never its sides.

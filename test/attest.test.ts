@@ -178,6 +178,31 @@ describe('readEvidence', () => {
     assert.deepEqual(item.run.counts, { failed: 2 });
     assert.equal(item.scenarios[0].steps[1].operations[0].evidence[0].path, 'web/002-inspect.png');
     assert.deepEqual(item.fullResults, [path.join('test', 'fixtures', 'attest', 'runs', 'base', 'run-report.json')]);
+    assert.equal(item.standIn, null);
+  });
+
+  test('gives each picture the file its bytes are in, under the location as named, and its size', () => {
+    const location = path.join('test', 'fixtures', 'attest', 'runs', 'base');
+    const [picture, log] = (readEvidence(location) as ValidationRunEvidence).scenarios[0].steps[1].operations[0].evidence;
+    const folder = path.join(location, 'scenarios', 'features-clear-done-the-board-offers-clear-done-i0-d59ba8dc', 'sam');
+    assert.deepEqual([picture.path, picture.file, picture.size], ['web/002-inspect.png', path.join(folder, 'web', '002-inspect.png'), { width: 390, height: 844 }]);
+    assert.ok(existsSync(picture.file as string));
+    assert.deepEqual([log.path, log.file, log.size], ['web/002-inspect.log', path.join(folder, 'web', '002-inspect.log'), null]);
+    const missing = (readEvidence(path.join(RUNS, 'proposed-simulated')) as ValidationRunEvidence).scenarios[0].steps[0].operations[0].evidence[0];
+    assert.deepEqual([missing.landed, missing.file, missing.size], [false, null, null]);
+  });
+
+  test('gives each operation the body its verb was called with, as recorded', () => {
+    const dir = changedRun('proposed', (r) => (r.scenarios[0].report.steps[0].operations[0].body = { board: 'Today' }));
+    const steps = (readEvidence(dir) as ValidationRunEvidence).scenarios[0].steps;
+    assert.deepEqual([steps[0].operations[0].calledWith, steps[1].operations[0].calledWith], [{ board: 'Today' }, null]);
+  });
+
+  test('says when a stand-in decided a run\'s outcomes, and why a scenario was not run', () => {
+    const simulated = readEvidence(path.join(RUNS, 'proposed-simulated')) as ValidationRunEvidence;
+    assert.deepEqual(simulated.standIn, { tag: 'simulated browser', why: "a run whose browser was simulated: Attest's stub decided its web outcomes, so it is evidence of no app" });
+    const one = readEvidence(path.join(RUNS, 'proposed-one-scenario')) as ValidationRunEvidence;
+    assert.deepEqual(one.notRun?.map((n) => [n.name, n.reason, n.why]), [['Clearing removes only the done tasks', 'not-selected', 'not selected by this run']]);
   });
 
   test('names the run\'s own diagnostic for a picture that never landed', () => {

@@ -10,6 +10,9 @@
 // `assemble` uses, each scene's hold as its duration and its narration apart from its
 // caption. Nothing here decides what an outcome means: an outcome shows in the word a fixed
 // table gives it, beside the recorded words, and the account keeps every word as recorded.
+// Each item is the evidence domain's (evidence.ts), as request lint resolved it, so an item's
+// maker, its revision facts and what its maker's records mean are shown in that domain's
+// words, and nothing here reads a maker's files.
 //
 // Given the same request and evidence, the stills come out byte for byte the same on one
 // engine version and browser build. So does the account, written to any directory that
@@ -28,10 +31,9 @@ import { launchChromium, VIEWPORT } from './browser.ts';
 import { showCaption, coverInnerHtml, cardDocument, esc, ACCENT, BG, FG, FONT, MUTED } from './overlay.ts';
 import { numberedFileName } from './screenshot.ts';
 import { dropStepRecord } from './step-record.ts';
-import { outcomeCounts, type OutcomeCounts } from './evidence.ts';
+import type { EvidenceCheck, EvidenceScenario, EvidenceStep, ValidationRunEvidence } from './evidence.ts';
 import { isAbsentSide, type AbsentSide, type Rect, type ShowcaseRequest } from './showcase-request.ts';
-import { lintRequest, ROLE_WORDS, type Resolution, type ResolvedItem, type ResolvedScene, type ResolvedSide } from './request-lint.ts';
-import type { AttestCheck, AttestNotRun, AttestRun, AttestScenario, AttestStep } from './attest.ts';
+import { lintRequest, ROLE_WORDS, type ReadItem, type Resolution, type ResolvedItem, type ResolvedScene, type ResolvedSide } from './request-lint.ts';
 
 const BRAND = 'sprintshow · showcase';
 const SCENES_DIR = 'scenes';
@@ -111,7 +113,7 @@ ul.summary li::before { content: '•'; color: ${ACCENT}; margin-right: 10px; }
 .tag.proposed { background: #24453a; color: #a9e9c5; }
 .tag.other { background: #3a3550; color: #d6cdf5; }
 .tag.broken { background: repeating-linear-gradient(45deg, #5a2320, #5a2320 6px, #3d1a18 6px, #3d1a18 12px); color: #ffd2cc; }
-.tag.simulated { background: #4d3d12; color: #ffe199; }
+.tag.stand-in { background: #4d3d12; color: #ffe199; }
 .tag.passed { background: #1f4d33; color: #8ff0b4; }
 .tag.failed { background: #5a2320; color: #ffb4aa; }
 .tag.skipped { background: #333845; color: #c3c9d4; }
@@ -148,11 +150,11 @@ function page(label: string, revisions: string, body: string): string {
   return `<!doctype html><html><head><meta charset="utf-8"><style>${CSS}</style></head><body><main><header><span>${esc(label)}</span><span class="revs">${revisions}</span></header>${body}</main></body></html>`;
 }
 
-/** The facts of one run that every mention of it on screen carries, as HTML: its result, its counts and, when Attest's stub decided its web outcomes, a tag that says so. */
-function runLine(run: AttestRun): string {
-  const counts = outcomeCounts(run.scenarios);
-  const simulated = run.browser === 'simulated' ? ` ${tag('simulated browser', 'simulated')}` : '';
-  return `${esc(`run ${run.outcome} · ${counts.passed ?? 0} of ${run.scenarios.length} scenario${run.scenarios.length === 1 ? '' : 's'} passed`)}${simulated}`;
+/** The facts of one run that every mention of it on screen carries, as HTML: its result, its counts and, when a stand-in decided its outcomes, the tag its item gives it. */
+function runLine(item: ValidationRunEvidence): string {
+  const { run, scenarios, standIn } = item;
+  const tagged = standIn ? ` ${tag(standIn.tag, 'stand-in')}` : '';
+  return `${esc(`run ${run.outcome} · ${run.counts.passed ?? 0} of ${scenarios.length} scenario${scenarios.length === 1 ? '' : 's'} passed`)}${tagged}`;
 }
 
 /** The tag that says which side of the change an item is evidence of, and what it is. */
@@ -165,11 +167,11 @@ function roleTag(request: ShowcaseRequest, item: ResolvedItem): string {
   return tag(`${ROLE_WORDS[role]} · ${at}`, 'other');
 }
 
-function sessionNote(scenario: AttestScenario): string {
+function sessionNote(scenario: EvidenceScenario): string {
   return scenario.session === 'completed' ? '' : ` <span class="quiet">session ${scenario.session === 'timeout' ? 'timed out' : 'failed'}</span>`;
 }
 
-function scenarioOutcome(scenario: AttestScenario): string {
+function scenarioOutcome(scenario: EvidenceScenario): string {
   return `${tag(screenWord(scenario.outcome))}${sessionNote(scenario)}`;
 }
 
@@ -195,21 +197,21 @@ function shot(side: ResolvedSide, boxW: number, boxH: number): string {
 }
 
 function origin(side: ResolvedSide): string {
-  const run = side.item.run;
-  return `<div class="origin">Recorded by Attest ${esc(run.engine.version)}, run <span class="mono">${esc(run.id)}</span> · scenario ${q(side.scenario.name)} · ${side.picture ? `picture <span class="mono">${esc(side.picture.ref.path)}</span>` : 'no picture'}</div>`;
+  const { maker, run } = side.item.evidence;
+  return `<div class="origin">Recorded by ${esc(maker)}, run <span class="mono">${esc(run.id)}</span> · scenario ${q(side.scenario.name)} · ${side.picture ? `picture <span class="mono">${esc(side.picture.ref.path)}</span>` : 'no picture'}</div>`;
 }
 
-function checksOf(step: AttestStep): AttestCheck[] {
+function checksOf(step: EvidenceStep): EvidenceCheck[] {
   return step.operations.flatMap((o) => o.checks);
 }
 
 /** The step the run recorded as failed before `step`, which a skipped step follows. */
-function failedBefore(scenario: AttestScenario, step: AttestStep): AttestStep | undefined {
+function failedBefore(scenario: EvidenceScenario, step: EvidenceStep): EvidenceStep | undefined {
   return scenario.steps.slice(0, scenario.steps.indexOf(step)).find((s) => s.status === 'failed');
 }
 
 /** The steps a side shows: the steps it names, or each step of its scenario when it names none. */
-function shownSteps(side: ResolvedSide): AttestStep[] {
+function shownSteps(side: ResolvedSide): EvidenceStep[] {
   return side.steps.length ? side.steps : side.scenario.steps;
 }
 
@@ -246,7 +248,7 @@ function panel(request: ShowcaseRequest, side: ResolvedSide, body: string): stri
   const broken = side.item.entry.role === 'deliberately-broken-copy';
   const what = broken && side.item.entry.note ? `<div class="note" style="padding-top:8px;color:#ffd2cc">${esc(side.item.entry.note)}</div>` : '';
   return (
-    `<section class="panel${broken ? ' broken' : ''}"><div class="bar">${roleTag(request, side.item)}<span class="scenario">${q(side.scenario.name)}</span>${scenarioOutcome(side.scenario)}<span class="run">${runLine(side.item.run)}</span></div>` +
+    `<section class="panel${broken ? ' broken' : ''}"><div class="bar">${roleTag(request, side.item)}<span class="scenario">${q(side.scenario.name)}</span>${scenarioOutcome(side.scenario)}<span class="run">${runLine(side.item.evidence)}</span></div>` +
     `${what}${body}${side.side.note ? `<div class="note">${esc(side.side.note)}</div>` : ''}${origin(side)}</section>`
   );
 }
@@ -262,8 +264,10 @@ function counterpart(request: ShowcaseRequest, which: 'base' | 'proposed', side:
 
 function changeScene(request: ShowcaseRequest, resolution: Resolution): string {
   const { change } = request;
-  const row = (item: ResolvedItem): string =>
-    `<div class="row">${roleTag(request, item)}<span>Attest ${esc((item.run as AttestRun).engine.version)} ${runLine(item.run as AttestRun)}${item.entry.note ? ` — ${esc(item.entry.note)}` : ''}</span></div>`;
+  const row = (item: ResolvedItem): string => {
+    const evidence = (item as ReadItem).evidence;
+    return `<div class="row">${roleTag(request, item)}<span>${esc(evidence.maker)} ${runLine(evidence)}${item.entry.note ? ` — ${esc(item.entry.note)}` : ''}</span></div>`;
+  };
   const from = [...resolution.items.values()].filter((item) => !resolution.setAside.includes(item)).map(row);
   const setAside = resolution.setAside.length ? `<span class="title">SET ASIDE</span>${resolution.setAside.map(row).join('')}` : '';
   const absent = request.absent.length ? `<span class="title">LOOKED FOR AND NOT FOUND</span>${request.absent.map((a) => `<div class="row">${tag('absent')}<span>${esc(a.note)}</span></div>`).join('')}` : '';
@@ -331,7 +335,7 @@ interface CheckRow {
   check: number;
   sentence: string;
   call: string;
-  outcomes: Partial<Record<'base' | 'proposed', AttestCheck['outcome']>>;
+  outcomes: Partial<Record<'base' | 'proposed', string>>;
 }
 
 /**
@@ -411,32 +415,18 @@ function evidenceScene(request: ShowcaseRequest, scene: Extract<ResolvedScene, {
   return { room, pictureRows: room.stacked ? sides.length : Math.ceil(sides.length / 2), draw };
 }
 
-/** Why a scenario of the corpus has no result in a run, in words the screen shows. */
-function notRunWords(n: AttestNotRun): string {
-  switch (n.reason) {
-    case 'not-selected':
-      return 'not selected by this run';
-    case 'excluded-tag':
-      return `excluded by tag ${n.detail ?? ''}`.trim();
-    case 'unmatched-step':
-      return `not compiled: no definition matches ${n.detail === null ? 'a step' : `“${n.detail}”`}`;
-    default:
-      return `not compiled${n.detail ? `: ${n.detail}` : ''}`;
-  }
-}
-
 type ResultsScene = Extract<ResolvedScene, { kind: 'results' }>;
 
 /** A results table's head row, and a body row for each scenario name of its runs, in the order the runs give them. A run's cell holds each instance of the name it ran or did not run, each named by its instance id when there is more than one. */
 function resultsTable(request: ShowcaseRequest, scene: ResultsScene): { head: string; rows: string[] } {
-  const columns = scene.runs.map((item) => ({ item, run: item.run as AttestRun }));
+  const columns = scene.runs.map((item) => ({ item, evidence: (item as ReadItem).evidence }));
   const names: string[] = [];
-  for (const { run } of columns) for (const s of [...run.scenarios.map((x) => x.name), ...(run.notRun ?? []).map((x) => x.name)]) if (!names.includes(s)) names.push(s);
-  const head = `<tr><th>Scenario</th>${columns.map(({ item, run }) => `<th>${roleTag(request, item)}<br><span class="mono">${esc(run.id)}</span> · ${runLine(run)}</th>`).join('')}</tr>`;
+  for (const { evidence } of columns) for (const s of [...evidence.scenarios.map((x) => x.name), ...(evidence.notRun ?? []).map((x) => x.name)]) if (!names.includes(s)) names.push(s);
+  const head = `<tr><th>Scenario</th>${columns.map(({ item, evidence }) => `<th>${roleTag(request, item)}<br><span class="mono">${esc(evidence.run.id)}</span> · ${runLine(evidence)}</th>`).join('')}</tr>`;
   const rows = names.map((name) => {
-    const cells = columns.map(({ run }) => {
-      const ran = run.scenarios.filter((x) => x.name === name);
-      const missing = (run.notRun ?? []).filter((x) => x.name === name);
+    const cells = columns.map(({ evidence }) => {
+      const ran = evidence.scenarios.filter((x) => x.name === name);
+      const missing = (evidence.notRun ?? []).filter((x) => x.name === name);
       if (!ran.length && !missing.length) return `<td>${tag('no result')}<span class="quiet">not in this run</span></td>`;
       const lines = [
         ...ran.map((s) => {
@@ -444,7 +434,7 @@ function resultsTable(request: ShowcaseRequest, scene: ResultsScene): { head: st
           const check = failed ? checksOf(failed).find((c) => c.outcome === 'failed') : undefined;
           return { id: s.id as string | null, html: `${scenarioOutcome(s)}${failed ? `<span class="why-not">at ${q(failed.text)}${check ? `: ${esc(check.check)}` : ''}</span>` : ''}` };
         }),
-        ...missing.map((m) => ({ id: m.id, html: `${tag('no result')}<span class="quiet">${esc(notRunWords(m))}</span>` })),
+        ...missing.map((m) => ({ id: m.id, html: `${tag('no result')}<span class="quiet">${esc(m.why)}</span>` })),
       ];
       if (lines.length === 1) return `<td>${lines[0].html}</td>`;
       return `<td>${lines.map((l) => `<div class="instance"><span class="quiet mono">${esc(l.id ?? 'no instance id')}</span>${l.html}</div>`).join('')}</td>`;
@@ -459,13 +449,13 @@ function resultsNotes(scene: ResultsScene): string[] {
   const notes: string[] = [];
   for (const revision of [...new Set(scene.repeats.map((r) => r.entry.revision))]) {
     const at = scene.repeats.filter((r) => r.entry.revision === revision);
-    const lines = [...new Set(at.map((r) => runLine(r.run as AttestRun)))];
+    const lines = [...new Set(at.map((r) => runLine((r as ReadItem).evidence)))];
     const each = lines.length > 1 ? lines.join('; ') : at.length > 1 ? `each ${lines[0]}` : lines[0];
     notes.push(`Repeated at the ${revision} revision: ${at.length} more run${at.length > 1 ? 's' : ''}, ${each}.`);
   }
   for (const item of scene.excluded) {
-    const run = item.run as AttestRun;
-    notes.push(`Set aside: run ${esc(run.id)}, the ${ROLE_WORDS[item.entry.role]}${item.entry.revision ? ` at the ${item.entry.revision} revision` : ''}, ${runLine(run)}.${item.entry.note ? ` ${esc(item.entry.note)}` : ''}`);
+    const evidence = (item as ReadItem).evidence;
+    notes.push(`Set aside: run ${esc(evidence.run.id)}, the ${ROLE_WORDS[item.entry.role]}${item.entry.revision ? ` at the ${item.entry.revision} revision` : ''}, ${runLine(evidence)}.${item.entry.note ? ` ${esc(item.entry.note)}` : ''}`);
   }
   return notes;
 }
@@ -572,13 +562,9 @@ function closingInner(request: ShowcaseRequest): string {
 // The account: every item shown, with its maker, revision, outcomes and the location of its
 // full results, as the evidence recorded them.
 
-function counts(run: AttestRun): OutcomeCounts {
-  return outcomeCounts(run.scenarios);
-}
-
-function revisionFacts(request: ShowcaseRequest, item: ResolvedItem): { revision: string | null; revisionKnownFrom: string } {
+function revisionFacts(request: ShowcaseRequest, item: ReadItem): { revision: string | null; revisionKnownFrom: string } {
   if (item.entry.revision === null) return { revision: null, revisionKnownFrom: `the request names it evidence of no revision of the change: a ${ROLE_WORDS[item.entry.role]}` };
-  return { revision: request.change[item.entry.revision].revision, revisionKnownFrom: `Attest records no revision of the app a run tested; the request states it, the ${item.entry.revision} revision` };
+  return { revision: request.change[item.entry.revision].revision, revisionKnownFrom: `${item.evidence.revision.knownFrom}, and this request states the ${item.entry.revision} revision` };
 }
 
 /**
@@ -592,22 +578,22 @@ function fromAccount(accountDir: string, target: string): string {
   return path.relative(accountDir, existsSync(target) ? realpathSync(target) : target) || '.';
 }
 
-function fullResults(item: ResolvedItem, accountDir: string): string[] {
-  return (item.run?.fullResults ?? []).map((f) => fromAccount(accountDir, path.join(item.dir, f)));
+function fullResults(item: ReadItem, accountDir: string): string[] {
+  return item.evidence.fullResults.map((f) => fromAccount(accountDir, path.resolve(f)));
 }
 
-function runFacts(request: ShowcaseRequest, item: ResolvedItem) {
-  const run = item.run as AttestRun;
+function runFacts(request: ShowcaseRequest, item: ReadItem) {
+  const { maker, run, ranIn } = item.evidence;
   return {
     evidence: item.entry.id,
     role: ROLE_WORDS[item.entry.role],
     ...revisionFacts(request, item),
-    tool: `Attest ${run.engine.version}`,
+    tool: maker,
     run: run.id,
     runOutcome: run.outcome,
-    runCounts: counts(run),
+    runCounts: run.counts,
     browser: run.browser,
-    ranIn: run.checkout === null ? null : { ...run.checkout, note: 'the checkout attest exec ran in, which holds the scenarios; its dirty flag counts untracked files too, and its commit is not compared with the revision' },
+    ranIn,
   };
 }
 
@@ -626,16 +612,16 @@ function sideEntry(request: ShowcaseRequest, side: ResolvedSide, accountDir: str
   };
 }
 
-function itemEntry(request: ShowcaseRequest, item: ResolvedItem, accountDir: string) {
-  const run = item.run as AttestRun;
+function itemEntry(request: ShowcaseRequest, item: ReadItem, accountDir: string) {
+  const { run, scenarios, notRun } = item.evidence;
   return {
     ...runFacts(request, item),
     location: fromAccount(accountDir, item.dir),
     createdAt: run.createdAt,
     corpusHash: run.corpusHash,
     note: item.entry.note,
-    scenarios: run.scenarios.map((s) => ({ scenario: s.name, id: s.id, outcome: s.outcome, session: s.session })),
-    notRun: run.notRun,
+    scenarios: scenarios.map((s) => ({ scenario: s.name, id: s.id, outcome: s.outcome, session: s.session })),
+    notRun,
     fullResults: fullResults(item, accountDir),
   };
 }
@@ -661,9 +647,9 @@ function sceneEntry(request: ShowcaseRequest, scene: ResolvedScene, accountDir: 
       return { items: scene.items.map((side) => sideEntry(request, side, accountDir)) };
     case 'results':
       return {
-        runs: scene.runs.map((item) => ({ ...runFacts(request, item), fullResults: fullResults(item, accountDir) })),
-        repeats: scene.repeats.map((item) => ({ ...runFacts(request, item), fullResults: fullResults(item, accountDir) })),
-        excluded: scene.excluded.map((item) => ({ ...runFacts(request, item), reason: item.entry.note, fullResults: fullResults(item, accountDir) })),
+        runs: (scene.runs as ReadItem[]).map((item) => ({ ...runFacts(request, item), fullResults: fullResults(item, accountDir) })),
+        repeats: (scene.repeats as ReadItem[]).map((item) => ({ ...runFacts(request, item), fullResults: fullResults(item, accountDir) })),
+        excluded: (scene.excluded as ReadItem[]).map((item) => ({ ...runFacts(request, item), reason: item.entry.note, fullResults: fullResults(item, accountDir) })),
       };
   }
 }
@@ -764,8 +750,8 @@ export async function makeShowcase(opts: ShowcaseOptions): Promise<ShowcaseResul
     label: request.label,
     change: request.change,
     scenes: scenes.map((scene, i) => ({ scene: i + 1, kind: scene.kind, caption: scene.scene.caption, narration: scene.scene.narration, stills: sceneStills[i].map((n) => `${SCENES_DIR}/${n}`), ...sceneEntry(request, scene, accountDir) })),
-    evidence: [...resolution.items.values()].map((item) => itemEntry(request, item, accountDir)),
-    setAside: resolution.setAside.map((item) => ({ evidence: item.entry.id, run: item.run?.id ?? null, reason: item.entry.note })),
+    evidence: ([...resolution.items.values()] as ReadItem[]).map((item) => itemEntry(request, item, accountDir)),
+    setAside: resolution.setAside.map((item) => ({ evidence: item.entry.id, run: item.evidence?.run.id ?? null, reason: item.entry.note })),
     absent: request.absent.map((a) => ({ ...a, location: a.location === null ? null : fromAccount(accountDir, path.resolve(resolution.dir, a.location)) })),
     limits: request.limits,
     outcomesNotShown: resolution.notShown,
