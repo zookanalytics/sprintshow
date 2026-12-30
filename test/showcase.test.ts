@@ -23,7 +23,8 @@
 // it shows the values each side names in that side's panel. Every scene puts the base
 // revision's item on the left and the proposed revision's on the right, an evidence scene and
 // a results table whatever order the request names them in, and its header names what it
-// compares. A
+// compares. A scene's paired pictures share one canvas at one scale, so text above or below
+// one of them, a side with no picture and a side with no counterpart move none of them. A
 // run whose browser Attest simulated is tagged so wherever its result shows, a results table's
 // repeats and set-aside runs included, and is never summed up with a real run.
 //
@@ -446,6 +447,68 @@ describe('sprintshow showcase --stills', { skip }, () => {
     const account = JSON.parse(readFileSync(res.account, 'utf8'));
     assert.deepEqual(account.scenes[0].items.map((i: any) => i.evidence), ['broken-copy', 'proposed-run']);
     assert.deepEqual(account.scenes[2].runs.map((r: any) => r.evidence), ['base-run', 'proposed-run']);
+  });
+
+  test('paired pictures share one canvas, which text above or below them, a side with no picture and a side with no counterpart move none of', async () => {
+    const note = 'A copy whose Clear done was broken on purpose, so the check that reads it should fail. This line wraps in its panel.';
+    const request = requestFile('canvas', (r) => {
+      r.evidence = {
+        'base-run': r.evidence['base-run'],
+        'proposed-run': r.evidence['proposed-run'],
+        'broken-copy': { kind: 'validation-run', tool: 'attest', run: path.join(FIXTURES, 'runs', 'proposed-one-scenario'), revision: null, role: 'deliberately-broken-copy', note },
+      };
+      const offered = (from: string, more: Record<string, unknown> = {}) => ({ from, scenario: 'The board offers Clear done', steps: ['Sam is offered Clear done'], picture: 'web/002-inspect.png', crop: [0, 220, 390, 270], ...more });
+      const clears = { scenario: 'Clearing removes only the done tasks', steps: ['Sam clears the done tasks'] };
+      r.story = [
+        { caption: 'The broken copy, its note above its picture.', evidence: [offered('proposed-run', { recorded: ['offered'], note: 'A note below the picture.' }), offered('broken-copy')] },
+        { caption: 'A base side whose step recorded no picture.', compare: { base: { from: 'base-run', ...clears }, proposed: { from: 'proposed-run', ...clears, picture: 'web/007-click.png', crop: [10, 340, 370, 160] } } },
+        { caption: 'A base side with no counterpart.', compare: { base: { absent: 'The base revision had no such screen.' }, proposed: offered('proposed-run') } },
+        { caption: 'Two crops of one width, one of them the whole screen.', evidence: [offered('proposed-run', { crop: [0, 0, 390, 844] }), offered('broken-copy')] },
+      ];
+    });
+    const resolution = lintRequest(request);
+    assert.deepEqual(resolution.findings.filter((f) => f.severity === 'error'), []);
+    const page = await (browser as NonNullable<typeof browser>).newPage({ viewport: VIEWPORT });
+    const drawn = async (i: number) => {
+      const [html] = await sceneDocuments(page, resolution, resolution.scenes[i] as ResolvedScene);
+      await page.setContent(html);
+      return page.evaluate(() => {
+        const box = (e: Element | null) => {
+          const b = (e as Element).getBoundingClientRect();
+          return { top: b.top, width: b.width, height: b.height };
+        };
+        return [...document.querySelectorAll('.panel')].map((p) => ({
+          canvas: box(p.querySelector('.canvas')),
+          shot: p.querySelector('.shot') ? box(p.querySelector('.shot')) : null,
+          what: p.querySelector('.what') ? box(p.querySelector('.what')).height : 0,
+          instead: p.querySelector('.nopicture')?.textContent ?? null,
+        }));
+      });
+    };
+    try {
+      const [broken, proposed] = await drawn(0);
+      assert.ok(broken.what > 20, `the broken copy's note above its picture is ${broken.what}px tall`);
+      assert.deepEqual(broken.canvas, proposed.canvas);
+      assert.deepEqual(broken.shot, proposed.shot);
+
+      const [base, after] = await drawn(1);
+      assert.equal(base.shot, null);
+      assert.equal(base.instead, 'The run recorded no picture at this step.');
+      assert.deepEqual(base.canvas, after.canvas);
+      assert.ok((after.shot as { height: number }).height > 100);
+
+      const [absent, present] = await drawn(2);
+      assert.equal(absent.instead, 'no counterpartThe base revision had no such screen.');
+      assert.deepEqual(absent.canvas, present.canvas);
+
+      // One scale for the scene: the part of the screen each crop holds shows at one size.
+      const [part, whole] = await drawn(3);
+      assert.equal((part.shot as { width: number }).width, (whole.shot as { width: number }).width);
+      assert.equal(part.shot?.top, whole.shot?.top);
+      assert.ok((whole.shot as { height: number }).height > (part.shot as { height: number }).height * 2);
+    } finally {
+      await page.close();
+    }
   });
 
   test("the README's example request draws: its compare's whole phone-sized pictures take the room the panels' text leaves", async () => {

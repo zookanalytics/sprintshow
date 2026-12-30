@@ -4,7 +4,9 @@
 //
 // Each scene is a page the engine writes and captures in Chromium, with the caption bar and
 // the cover drawn as a proof run draws them (overlay.ts). A scene's pictures take the room
-// that the text around them leaves, as Chromium lays that text out. A page that holds more
+// that the text around them leaves, as Chromium lays that text out. A scene of two or more
+// items draws its pictures at one scale on canvases that share their place, so the text on
+// one side never moves a picture on the other (gridPanel). A page that holds more
 // than its still shows even so is refused, never saved cut off, except a results table,
 // which continues on as many stills as its rows need. The stills go to the encoder
 // `assemble` uses, each scene's hold as its duration and its narration apart from its
@@ -119,7 +121,7 @@ ul.summary li::before { content: '•'; color: ${ACCENT}; margin-right: 10px; }
 .tag.skipped { background: #333845; color: #c3c9d4; }
 .tag.no-result, .tag.absent { background: transparent; color: #c3c9d4; border: 1px dashed #6b7384; }
 .panel { border: 1px solid #2a2f3a; border-radius: 10px; background: #151821; display: flex; flex-direction: column; }
-.panel.broken { border: 2px solid #b8473f; }
+.panel.broken { border-color: #b8473f; box-shadow: 0 0 0 1px #b8473f; }
 .bar { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; padding: 8px 14px; font-size: 14px; border-bottom: 1px solid #2a2f3a; }
 .bar .scenario { color: #c9ced8; }
 .bar .run { margin-left: auto; color: ${MUTED}; font-size: 13px; }
@@ -133,9 +135,14 @@ ul.summary li::before { content: '•'; color: ${ACCENT}; margin-right: 10px; }
 .origin { color: #8b93a3; font-size: 12.5px; padding: 6px 14px 8px; }
 .recorded { padding: 0 14px 8px; font-size: 14.5px; color: #c9ced8; }
 .note { padding: 0 14px 8px; font-size: 14.5px; color: #f5c97a; }
-.counterpart { padding: 18px 14px; font-size: 16px; color: #c9ced8; display: flex; flex-direction: column; gap: 8px; }
-.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+.what { padding: 8px 14px; font-size: 14.5px; color: #ffd2cc; }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 16px; row-gap: 0; }
+.grid > .panel { display: grid; grid-template-rows: subgrid; grid-row: span 4; row-gap: 0; }
+.grid > .panel:nth-child(n+3) { margin-top: 12px; }
 .grid > .panel:last-child:nth-child(odd):not(:first-child) { grid-column: 2; }
+.canvas { display: flex; flex-direction: column; align-items: center; padding-top: 8px; }
+.canvas:empty { padding: 0; }
+.nopicture { flex: 1; align-self: stretch; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; margin: 0 14px; padding: 18px 14px; border: 1px dashed #6b7384; border-radius: 8px; color: #c9ced8; font-size: 16px; text-align: center; }
 .single { display: grid; grid-template-columns: auto 1fr; gap: 0; align-items: start; }
 table { border-collapse: collapse; width: 100%; font-size: 15.5px; table-layout: fixed; }
 th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid #2a2f3a; vertical-align: top; overflow-wrap: anywhere; }
@@ -208,9 +215,20 @@ function framing(side: ResolvedSide, boxW: number, boxH: number): { crop: Rect; 
   return { crop, scale: Math.round(scale * 10000) / 10000 };
 }
 
-function shot(side: ResolvedSide, boxW: number, boxH: number): string {
+/**
+ * The one scale a scene draws all of `sides`' pictures at, in a box at most `boxW` by `boxH`
+ * each: the smallest of the scales their framings take, so each fits and the same part of
+ * two pictures shows at the same size. Null when no side shows a picture.
+ */
+function sceneScale(sides: ResolvedSide[], boxW: number, boxH: number): number | null {
+  const scales = sides.filter((s) => s.picture !== null).map((s) => framing(s, boxW, boxH).scale);
+  return scales.length ? Math.min(...scales) : null;
+}
+
+/** A side's picture at its crop, drawn at `scale`, with its callout. */
+function shot(side: ResolvedSide, scale: number): string {
   if (side.picture === null) return '';
-  const { crop, scale } = framing(side, boxW, boxH);
+  const crop: Rect = side.side.crop ?? [0, 0, side.picture.width, side.picture.height];
   const px = (n: number): string => `${Math.round(n * scale * 100) / 100}px`;
   const data = readFileSync(side.picture.file).toString('base64');
   const callout = side.side.callout ? `<div class="callout" style="left:${px(side.side.callout[0] - crop[0])};top:${px(side.side.callout[1] - crop[1])};width:${px(side.side.callout[2])};height:${px(side.side.callout[3])}"></div>` : '';
@@ -268,22 +286,58 @@ function sideLines(side: ResolvedSide, withChecks: boolean): string {
   return `<div class="lines">${stepLines(side, withChecks)}</div>${recordedLine(side)}`;
 }
 
+/** The head of a side's panel: the bar that names its item and outcome, and a deliberately broken copy's note, which says what was broken. */
+function panelHead(request: ShowcaseRequest, side: ResolvedSide): string {
+  const broken = side.item.entry.role === 'deliberately-broken-copy';
+  const what = broken && side.item.entry.note ? `<div class="what">${esc(side.item.entry.note)}</div>` : '';
+  return `<div class="head"><div class="bar">${roleTag(request, side.item)}<span class="scenario">${q(side.scenario.name)}</span>${scenarioOutcome(side.scenario)}<span class="run">${runLine(side.item.evidence)}</span></div>${what}</div>`;
+}
+
+/** The foot of a side's panel: its note, and where it was recorded. */
+function panelFoot(side: ResolvedSide): string {
+  return `<div class="foot">${side.side.note ? `<div class="note">${esc(side.side.note)}</div>` : ''}${origin(side)}</div>`;
+}
+
+/** A side's panel in a scene of one item, around `body`, which lays the picture and the lines out. */
 function panel(request: ShowcaseRequest, side: ResolvedSide, body: string): string {
   const broken = side.item.entry.role === 'deliberately-broken-copy';
-  const what = broken && side.item.entry.note ? `<div class="note" style="padding-top:8px;color:#ffd2cc">${esc(side.item.entry.note)}</div>` : '';
-  return (
-    `<section class="panel${broken ? ' broken' : ''}"><div class="bar">${roleTag(request, side.item)}<span class="scenario">${q(side.scenario.name)}</span>${scenarioOutcome(side.scenario)}<span class="run">${runLine(side.item.evidence)}</span></div>` +
-    `${what}${body}${side.side.note ? `<div class="note">${esc(side.side.note)}</div>` : ''}${origin(side)}</section>`
-  );
+  return `<section class="panel${broken ? ' broken' : ''}">${panelHead(request, side)}${body}${panelFoot(side)}</section>`;
+}
+
+/**
+ * Why a side shows no picture, for the canvas its picture would fill: the run recorded none at
+ * the steps the side shows, or the request names none of those it recorded.
+ */
+function noPicture(side: ResolvedSide): string {
+  const steps = shownSteps(side);
+  const these = steps.length === 1 ? 'this step' : 'these steps';
+  const recorded = steps.some((step) => step.operations.some((o) => o.evidence.some((p) => p.size !== null)));
+  return `<div class="nopicture">${recorded ? `No picture of ${these} is shown.` : `The run recorded no picture at ${these}.`}</div>`;
+}
+
+/**
+ * A side's panel in a scene of two or more, in four rows the scene's other panels share: its
+ * head, the canvas of its picture, its lines and its foot. Every panel in a row of the scene's
+ * grid takes each row's height from the tallest of them, so the canvases start at one height
+ * whatever the text above them, and every picture is drawn at the scene's one `scale` at the
+ * top of its canvas, so two crops of one size cover the same place in each panel. A side with
+ * no picture fills its canvas with why, when another side has one. `scale` is null when no
+ * side does, and then no panel draws a canvas.
+ */
+function gridPanel(request: ShowcaseRequest, side: ResolvedSide, scale: number | null, withChecks: boolean): string {
+  const broken = side.item.entry.role === 'deliberately-broken-copy';
+  const canvas = scale === null ? '' : side.picture === null ? noPicture(side) : shot(side, scale);
+  return `<section class="panel${broken ? ' broken' : ''}">${panelHead(request, side)}<div class="canvas">${canvas}</div><div class="body">${sideLines(side, withChecks)}</div>${panelFoot(side)}</section>`;
 }
 
 function revisionsHeader(request: ShowcaseRequest): string {
   return `base <span class="mono">${esc(short(request.change.base.revision))}</span> → proposed <span class="mono">${esc(short(request.change.proposed.revision))}</span>`;
 }
 
+/** A compare's side with no evidence, as a grid panel whose canvas says why it has no counterpart. */
 function counterpart(request: ShowcaseRequest, which: 'base' | 'proposed', side: AbsentSide): string {
   const label = which === 'base' ? `before · base <span class="mono">${esc(short(request.change.base.revision))}</span>` : `after · proposed <span class="mono">${esc(short(request.change.proposed.revision))}</span>`;
-  return `<section class="panel"><div class="bar"><span class="tag ${which}">${label}</span></div><div class="counterpart">${tag('no counterpart', 'absent')}<span>${esc(side.absent)}</span></div></section>`;
+  return `<section class="panel"><div class="head"><div class="bar"><span class="tag ${which}">${label}</span></div></div><div class="canvas"><div class="nopicture">${tag('no counterpart', 'absent')}<span>${esc(side.absent)}</span></div></div><div class="body"></div><div class="foot"></div></section>`;
 }
 
 function changeScene(request: ShowcaseRequest, resolution: Resolution): string {
@@ -400,10 +454,11 @@ function compareScene(request: ShowcaseRequest, scene: CompareScene): Panels {
       : '';
   const checked = rows.length || definitions ? `<div class="rows"><span class="title">WHAT THE RUNS CHECKED AT ${present[0].steps.length > 1 ? 'THESE STEPS' : 'THIS STEP'}</span>${rows.join('')}${definitions}</div>` : '';
   const draw = (room: Layout): string => {
+    const scale = sceneScale(present, room.boxW, room.boxH);
     const sides = (['base', 'proposed'] as const).map((which) => {
       const side = scene[which];
       if (isAbsentSide(side)) return counterpart(request, which, side);
-      return panel(request, side, `${sideLines(side, false)}${shot(side, room.boxW, room.boxH)}`);
+      return gridPanel(request, side, scale, false);
     });
     return page('Before and after: the same scenario and step, one run at each revision', revisionsHeader(request), `<div class="grid">${sides.join('')}</div>${checked}`);
   };
@@ -435,16 +490,19 @@ function evidenceScene(request: ShowcaseRequest, scene: EvidenceScene): Panels {
     const above = { stacked: true, boxW: 1170, boxH: PANELS_HEIGHT - PANEL_CHROME - 20 - linesHeight(side, true) };
     const room = side.picture !== null && above.boxH >= MIN_BOX && framing(side, above.boxW, above.boxH).scale > framing(side, beside.boxW, beside.boxH).scale ? above : beside;
     const draw = (room: Layout): string => {
+      const picture = side.picture === null ? '' : shot(side, framing(side, room.boxW, room.boxH).scale);
       const body = room.stacked
-        ? `<div style="padding:10px 14px 0;display:flex;justify-content:center">${shot(side, room.boxW, room.boxH)}</div>${lines}`
-        : `<div class="single"><div style="padding:10px 14px">${shot(side, room.boxW, room.boxH)}</div><div>${lines}</div></div>`;
+        ? `<div style="padding:10px 14px 0;display:flex;justify-content:center">${picture}</div>${lines}`
+        : `<div class="single"><div style="padding:10px 14px">${picture}</div><div>${lines}</div></div>`;
       return page(label, header, panel(request, side, body));
     };
     return { room, pictureRows: 1, draw };
   }
   const room = layout(sides.length, PANELS_HEIGHT, Math.max(...sides.map((s) => linesHeight(s, true))));
-  const draw = (room: Layout): string =>
-    page(label, header, `<div class="grid">${sides.map((side) => panel(request, side, `${shot(side, room.boxW, room.boxH)}${sideLines(side, true)}`)).join('')}</div>`);
+  const draw = (room: Layout): string => {
+    const scale = sceneScale(sides, room.boxW, room.boxH);
+    return page(label, header, `<div class="grid">${sides.map((side) => gridPanel(request, side, scale, true)).join('')}</div>`);
+  };
   return { room, pictureRows: Math.ceil(sides.length / 2), draw };
 }
 
