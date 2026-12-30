@@ -983,9 +983,10 @@ each of its servers as its `port`, as `--port` names them.
 
 A showcase is made the same way from the library. `readEvidence(location)` returns what
 `sprintshow evidence` prints, and `readRunEvidence(location)` the one completed run a
-location holds, as request lint and the showcase read it. `lintRequest(path)` resolves a showcase request against its evidence and returns the
-findings with what it resolved, and `makeShowcase({ requestPath, outDir, stills })` makes
-the showcase as `sprintshow showcase` does.
+location holds, as request lint and the showcase read it. `lintRequest(path)` resolves a
+showcase request against its evidence and returns the findings with what it resolved, and
+`makeShowcase({ requestPath, outDir, stills })` makes the showcase as `sprintshow showcase`
+does.
 
 For terminal scripts, the built-in drivers save a
 [text record](#the-text-a-terminal-capture-shows) beside each output.
