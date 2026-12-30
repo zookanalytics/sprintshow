@@ -38,7 +38,7 @@ import { numberedFileName } from './screenshot.ts';
 import { dropStepRecord } from './step-record.ts';
 import type { EvidenceCheck, EvidenceScenario, EvidenceStep, ValidationRunEvidence } from './evidence.ts';
 import { isAbsentSide, type AbsentSide, type Rect, type ShowcaseRequest } from './showcase-request.ts';
-import { lintRequest, ROLE_WORDS, type ReadItem, type Resolution, type ResolvedItem, type ResolvedScene, type ResolvedSide } from './request-lint.ts';
+import { lintRequest, picturesOf, ROLE_WORDS, type ReadItem, type Resolution, type ResolvedItem, type ResolvedScene, type ResolvedSide } from './request-lint.ts';
 
 const BRAND = 'sprintshow · showcase';
 const SCENES_DIR = 'scenes';
@@ -322,12 +322,13 @@ function panel(request: ShowcaseRequest, side: ResolvedSide, body: string): stri
 
 /**
  * Why a side shows no picture, for the canvas its picture would fill: the run recorded none at
- * the steps the side shows, or the request names none of those it recorded.
+ * the steps the side shows, or the request names none of those it recorded. A picture whose
+ * bytes never landed was still recorded, so its step is never said to have recorded none.
  */
 function noPicture(side: ResolvedSide): string {
   const steps = shownSteps(side);
   const these = steps.length === 1 ? 'this step' : 'these steps';
-  const recorded = steps.some((step) => step.operations.some((o) => o.evidence.some((p) => p.size !== null)));
+  const recorded = picturesOf(steps).length > 0;
   return `<div class="nopicture">${recorded ? `No picture of ${these} is shown.` : `The run recorded no picture at ${these}.`}</div>`;
 }
 

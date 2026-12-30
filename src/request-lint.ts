@@ -96,8 +96,8 @@ function stepsOf(item: ValidationRunEvidence, scenario: EvidenceScenario): strin
   return `${quote(scenario.name)} in run ${item.run.id} holds the steps ${list(scenario.steps.map((s) => s.text))}`;
 }
 
-/** Each picture `steps` recorded, by the path a request names it by. */
-function picturesOf(steps: EvidenceStep[]): { ref: EvidencePicture; step: EvidenceStep }[] {
+/** Each picture `steps` recorded, by the path a request names it by, whether or not its bytes landed. */
+export function picturesOf(steps: EvidenceStep[]): { ref: EvidencePicture; step: EvidenceStep }[] {
   return steps.flatMap((step) => step.operations.flatMap((o) => o.evidence.map((ref) => ({ ref, step }))));
 }
 

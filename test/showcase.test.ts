@@ -25,6 +25,8 @@
 // a results table whatever order the request names them in, and its header names what it
 // compares. A scene's paired pictures share one canvas at one scale, so text above or below
 // one of them, a side with no picture and a side with no counterpart move none of them. A
+// side with no picture says the run recorded none only where its steps recorded none, so a
+// picture that never landed still counts as recorded. A
 // scene's panels name each item's role, scenario and outcome, and a line under the scene names
 // whose outcomes they are, while the runs and pictures they came from are the account's. The
 // change scene holds the change alone, and the closing card lists the limits, the absences
@@ -452,13 +454,14 @@ describe('sprintshow showcase --stills', { skip }, () => {
     assert.deepEqual(account.scenes[2].runs.map((r: any) => r.evidence), ['base-run', 'proposed-run']);
   });
 
-  test('paired pictures share one canvas, which text above or below them, a side with no picture and a side with no counterpart move none of', async () => {
+  test('paired pictures share one canvas, which text above or below them, a side with no picture and a side with no counterpart move none of, and a side with no picture says whether its steps recorded one', async () => {
     const note = 'A copy whose Clear done was broken on purpose, so the check that reads it should fail. This line wraps in its panel.';
     const request = requestFile('canvas', (r) => {
       r.evidence = {
         'base-run': r.evidence['base-run'],
         'proposed-run': r.evidence['proposed-run'],
         'broken-copy': { kind: 'validation-run', tool: 'attest', run: path.join(FIXTURES, 'runs', 'proposed-one-scenario'), revision: null, role: 'deliberately-broken-copy', note },
+        'dry-run': r.evidence['dry-run'],
       };
       const offered = (from: string, more: Record<string, unknown> = {}) => ({ from, scenario: 'The board offers Clear done', steps: ['Sam is offered Clear done'], picture: 'web/002-inspect.png', crop: [0, 220, 390, 270], ...more });
       const clears = { scenario: 'Clearing removes only the done tasks', steps: ['Sam clears the done tasks'] };
@@ -467,6 +470,8 @@ describe('sprintshow showcase --stills', { skip }, () => {
         { caption: 'A base side whose step recorded no picture.', compare: { base: { from: 'base-run', ...clears }, proposed: { from: 'proposed-run', ...clears, picture: 'web/007-click.png', crop: [10, 340, 370, 160] } } },
         { caption: 'A base side with no counterpart.', compare: { base: { absent: 'The base revision had no such screen.' }, proposed: offered('proposed-run') } },
         { caption: 'Two crops of one width, one of them the whole screen.', evidence: [offered('proposed-run', { crop: [0, 0, 390, 844] }), offered('broken-copy')] },
+        // The dry run's step recorded web/001-goto.png, and Attest never pulled it into the run's directory.
+        { caption: 'A side whose step recorded a picture that never landed.', evidence: [{ from: 'dry-run', scenario: 'The board offers Clear done', steps: ['Sam opens the board'] }, offered('proposed-run', { steps: ['Sam opens the board'], picture: 'web/001-goto.png' })] },
       ];
     });
     const resolution = lintRequest(request);
@@ -509,6 +514,11 @@ describe('sprintshow showcase --stills', { skip }, () => {
       assert.equal((part.shot as { width: number }).width, (whole.shot as { width: number }).width);
       assert.equal(part.shot?.top, whole.shot?.top);
       assert.ok((whole.shot as { height: number }).height > (part.shot as { height: number }).height * 2);
+
+      const [unlanded, landed] = await drawn(4);
+      assert.equal(unlanded.shot, null);
+      assert.equal(unlanded.instead, 'No picture of this step is shown.');
+      assert.deepEqual(unlanded.canvas, landed.canvas);
     } finally {
       await page.close();
     }
