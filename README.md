@@ -794,7 +794,8 @@ each outcome, check and recorded value from the run.
 
 - `change` is the agent's statement of the change: its title, a summary, an optional
   `why`, and its base and proposed revisions, each with an optional `label`. An optional
-  top-level `label` is a line the cover shows under the title.
+  top-level `label` is a line the cover shows under the title. A story that opens with its
+  change scene has no separate cover: that scene opens the video and shows the label.
 - `evidence` names each item once. A run's path is relative to the request's directory.
   Its `revision` is `"base"`, `"proposed"` or `null`, and its `role` is the revision's own
   by default, or `repeat`, `deliberately-broken-copy` or `superseded-attempt`, with a
@@ -814,8 +815,8 @@ each outcome, check and recorded value from the run.
   as `[left, top, width, height]` in the picture's pixels, a `zoom`, `recorded`, a list of
   the names of values those steps recorded for the scene to show, as `evidence` prints them
   in an operation's `recorded` or `calledWith`, and a `note`.
-- `limits` is what the evidence cannot show. `hold` takes the cover's and the closing
-  card's seconds.
+- `limits` is what the evidence cannot show. `hold` takes the closing card's seconds, and
+  the cover's when the story does not open with its change scene.
 
 An Attest run records no revision of the app it tested. The commit its
 `run-admission.json` holds is the checkout `attest exec` ran in, which need not be where

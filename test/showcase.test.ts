@@ -43,7 +43,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync,
 import path from 'node:path';
 
 import { closingSections, makeShowcase, sceneDocuments } from '../src/showcase.ts';
-import { lintRequest, type ResolvedScene } from '../src/request-lint.ts';
+import { lintRequest, type Resolution, type ResolvedScene } from '../src/request-lint.ts';
 import { readEvidence, type ValidationRunEvidence } from '../src/evidence.ts';
 import { VIEWPORT } from '../src/browser.ts';
 import { ffmpegBin } from '../src/ffmpeg.ts';
@@ -62,7 +62,6 @@ after(() => scratch.cleanup());
 const quiet = { ...process.env, OPENAI_API_KEY: '' };
 
 const STILLS = [
-  '00-cover.png',
   '01-with-this-change-the-board-can-clear-its-done.png',
   '02-before-the-board-offers-no-clear-done-after-it.png',
   '03-clear-done-asks-before-it-removes-anything.png',
@@ -165,7 +164,7 @@ describe('sprintshow showcase --stills', { skip }, () => {
     assert.equal(res.code, 0, res.stderr);
     const account = JSON.parse(readFileSync(path.join(out, 'account.json'), 'utf8'));
     assert.match(account.madeBy, /^sprintshow \d+\.\d+\.\d+/);
-    assert.deepEqual(account.scenes.map((s: any) => [s.scene, s.kind, s.stills]), STILLS.slice(1, 6).map((s, i) => [i + 1, ['change', 'compare', 'compare', 'evidence', 'results'][i], [`scenes/${s}`]]));
+    assert.deepEqual(account.scenes.map((s: any) => [s.scene, s.kind, s.stills]), STILLS.slice(0, 5).map((s, i) => [i + 1, ['change', 'compare', 'compare', 'evidence', 'results'][i], [`scenes/${s}`]]));
 
     const [base, proposed] = account.scenes[1].items;
     assert.equal(account.scenes[1].definitions, "the two runs' corpus hashes are not equal or not both recorded; they recorded the same step texts and definition files for the scenario, and the definitions' contents were not compared");
@@ -544,9 +543,33 @@ describe('sprintshow showcase --stills', { skip }, () => {
     ]);
   });
 
+  test("a story that opens with its change scene opens the video with it, in the cover's place, and a story that opens otherwise keeps the cover", async () => {
+    const label = JSON.parse(readFileSync(SAMPLE, 'utf8')).label as string;
+    const opening = await makeShowcase({ requestPath: requestFile('opens-with-change'), outDir: path.join(scratch.dir, 'opens-with-change'), stills: true, log: () => {} });
+    assert.deepEqual(opening.stills.map((s) => path.basename(s)), STILLS);
+    const later = requestFile('change-later', (r) => r.story.push(r.story.shift()));
+    const closing = await makeShowcase({ requestPath: later, outDir: path.join(scratch.dir, 'change-later'), stills: true, log: () => {} });
+    assert.equal(path.basename(closing.stills[0]), '00-cover.png');
+    assert.equal(closing.stills.length, STILLS.length + 1);
+
+    const page = await (browser as NonNullable<typeof browser>).newPage({ viewport: VIEWPORT });
+    try {
+      const text = async (resolution: Resolution, scene: number): Promise<{ header: string; label: string | null }> => {
+        const [html] = await sceneDocuments(page, resolution, resolution.scenes[scene] as ResolvedScene);
+        await page.setContent(html);
+        return { header: (await page.locator('header > span').first().textContent()) as string, label: await page.locator('p.label').textContent({ timeout: 1 }).catch(() => null) };
+      };
+      assert.deepEqual(await text(lintRequest(SAMPLE), 0), { header: 'sprintshow · showcase · what changed', label });
+      const moved = lintRequest(later);
+      assert.deepEqual(await text(moved, moved.scenes.length - 1), { header: 'What changed', label: null });
+    } finally {
+      await page.close();
+    }
+  });
+
   test("the README's example request draws: its compare's whole phone-sized pictures take the room the panels' text leaves", async () => {
     const res = await makeShowcase({ requestPath: readmeRequest(scratch.dir), outDir: path.join(scratch.dir, 'readme'), stills: true, log: () => {} });
-    assert.equal(res.stills.length, 5);
+    assert.equal(res.stills.length, 4);
   });
 
   test('a side that names no steps shows each step of its scenario, and the account lists those steps', async () => {
@@ -640,7 +663,7 @@ describe('sprintshow showcase', { skip }, () => {
     const stills = await runCli(['showcase', shorter, '-o', out, '--stills'], { env });
     assert.equal(stills.code, 0, stills.stdout + stills.stderr);
     assert.equal(existsSync(path.join(out, 'showcase.mp4')), false, 'a video of the earlier request is removed');
-    assert.deepEqual(readdirSync(path.join(out, 'scenes')).sort(), ['00-cover.png', '01-with-this-change-the-board-can-clear-its-done.png', '02-before-the-board-offers-no-clear-done-after-it.png', '03-limits.png']);
+    assert.deepEqual(readdirSync(path.join(out, 'scenes')).sort(), ['01-with-this-change-the-board-can-clear-its-done.png', '02-before-the-board-offers-no-clear-done-after-it.png', '03-limits.png']);
   });
 
   test('a showcase that fails after it starts drawing leaves no video, account or still of an earlier one', async () => {
@@ -656,7 +679,7 @@ describe('sprintshow showcase', { skip }, () => {
     assert.match(rerun.stderr, /showcase: scene 1 holds more than its still shows/);
     assert.equal(existsSync(path.join(out, 'showcase.mp4')), false, "the earlier request's video is removed");
     assert.equal(existsSync(path.join(out, 'account.json')), false, "the earlier request's account is removed");
-    assert.deepEqual(readdirSync(path.join(out, 'scenes')), ['00-cover.png']);
+    assert.deepEqual(readdirSync(path.join(out, 'scenes')), []);
   });
 
   test("removes each record a terminal capture left beside its video, its stills' directory or a still", async () => {
@@ -692,7 +715,7 @@ describe('sprintshow showcase', { skip }, () => {
     assert.equal(existsSync(path.join(out, 'showcase.mp4')), false, 'no video');
   });
 
-  test('voices each frame\'s narration: the title, each scene\'s narration or caption, and the closing card', { skip: needsFfmpeg }, async () => {
+  test('voices each frame\'s narration: the cover\'s title, each scene\'s narration or caption, and the closing card', { skip: needsFfmpeg }, async () => {
     const tone = path.join(scratch.dir, 'tone.mp3');
     execFileSync(ffmpegBin() as string, ['-y', '-f', 'lavfi', '-i', 'sine=frequency=880:sample_rate=24000:duration=0.4', '-c:a', 'libmp3lame', tone], { stdio: ['ignore', 'pipe', 'pipe'] });
     const audio = new Uint8Array(readFileSync(tone));
@@ -708,8 +731,8 @@ describe('sprintshow showcase', { skip }, () => {
     process.env.OPENAI_API_KEY = 'stub';
     try {
       const request = requestFile('narrated', (r) => {
-        r.story = r.story.slice(0, 2);
-        r.story[1].narration = 'Look at the bottom right of each board.';
+        r.story = [r.story[1], r.story[0]];
+        r.story[0].narration = 'Look at the bottom right of each board.';
         r.evidence['proposed-again'].note = 'One scenario again, at the proposed revision.';
       });
       const res = await makeShowcase({ requestPath: request, outDir: path.join(scratch.dir, 'narrated'), log: () => {} });
@@ -721,8 +744,8 @@ describe('sprintshow showcase', { skip }, () => {
     }
     assert.deepEqual(voiced, [
       "Clear the board's done tasks, once a confirmation is answered",
-      'With this change, the board can clear its done tasks.',
       'Look at the bottom right of each board.',
+      'With this change, the board can clear its done tasks.',
       'What the evidence cannot show',
     ]);
   });

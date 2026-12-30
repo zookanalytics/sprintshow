@@ -6,8 +6,9 @@
 // a scenario, step, picture or value the results do not hold or that more than one named
 // step holds, a picture that never landed
 // or that the run's pull did not refresh, a compare side of the wrong role or of a simulated
-// run, and a pair whose sides name
-// different checks or ran different definitions. It warns of a pair whose corpus hashes do
+// run, a pair whose sides name
+// different checks or ran different definitions, and a cover hold where the story's change
+// scene opens the video in the cover's place. It warns of a pair whose corpus hashes do
 // not show the same definitions, of a caption past one line, and of each outcome the
 // evidence holds that no scene shows, naming the instance of a scenario whose run holds its
 // name more than once.
@@ -258,6 +259,12 @@ describe('lintRequest', () => {
     assert.match(errors(lint((req) => (scene(req, 4).results = { runs: ['proposed-run'], repeats: ['base-run', 'proposed-again'] })))[0], /scene 5: results\.repeats names "base-run", which is the base revision, not a repeat/);
     const absent = lint((req) => req.absent.push({ kind: 'validation-run', note: 'No run of the base revision exists.', location: path.join(FIXTURES, 'runs') }));
     assert.match(errors(absent)[0], /^request: absent\[1\] declares no validation run, where .*runs holds the runs run_my6ty5j0-a8a37aab79f27d08, /);
+  });
+
+  test("a cover hold is an error where the story opens with its change scene, which takes the cover's place, and stands where it does not", () => {
+    assert.deepEqual(errors(lint((req) => (req.hold = { cover: 3 }))), ["request: hold.cover times no card: the story opens with its change scene, which opens the video in the cover's place, so give that scene its own hold"]);
+    assert.deepEqual(errors(lint((req) => (req.hold = { cover: 3 }) && req.story.push(req.story.shift()))), []);
+    assert.deepEqual(errors(lint((req) => (req.hold = { limits: 9 }))), []);
   });
 
   test('a declared absence whose location is a run this version does not read is an error naming why, and one that holds no run agrees', () => {

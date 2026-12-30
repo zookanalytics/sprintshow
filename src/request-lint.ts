@@ -1,8 +1,9 @@
 // Request lint: a showcase request checked against the evidence it names. It resolves every
 // reference the request makes to the item, scenario, step, picture and recorded value it
 // names, and returns what it resolved with a finding for each thing it could not, each side of
-// the wrong role, each pair that is not exact, and each outcome of the named evidence that no
-// scene shows. `sprintshow lint` prints the findings, and `sprintshow showcase` draws from the
+// the wrong role, each pair that is not exact, each outcome of the named evidence that no
+// scene shows, and a cover hold where the story's change scene opens the video in the
+// cover's place. `sprintshow lint` prints the findings, and `sprintshow showcase` draws from the
 // resolution and refuses to draw on any error.
 //
 // It chooses nothing. A name matches only the same name in the evidence's results, and a name
@@ -324,6 +325,10 @@ export function resolveRequest(request: ShowcaseRequest, dir: string): Resolutio
       }
     }
   });
+
+  if (request.hold.cover !== null && request.story[0]?.kind === 'change') {
+    add('error', null, "hold.cover times no card: the story opens with its change scene, which opens the video in the cover's place, so give that scene its own hold");
+  }
 
   const setAside = [...items.values()].filter((item) => !used.has(item.entry.id));
   for (const item of setAside) {

@@ -84,9 +84,10 @@ install, run each one through `npx @zookanalytics/sprintshow`.
    statement. Then choose the scenes, in the order a viewer needs them:
    - the change scene, which says what the viewer needs to read the pictures that follow:
      its summary names the behaviors the scenes show, and its `why` says why the change
-     matters. The cover and the change scene are all the viewer reads before the first
-     picture, so they hold nothing the pictures do not need. A caveat, such as a part of
-     the change that no scene shows, goes in the limits or the post;
+     matters. Opening the story, it opens the video in the cover's place, so it is all the
+     viewer reads before the first picture, and it holds nothing the pictures do not need. A
+     caveat, such as a part of the change that no scene shows, goes in the limits or the
+     post;
    - a compare scene for each behavior the change alters, with the picture the same step
      took at each revision, so the changed behavior is the first thing the viewer sees of
      the app;
@@ -106,8 +107,8 @@ install, run each one through `npx @zookanalytics/sprintshow`.
    than its caption stays within the same evidence. Give each scene a `hold` as long as a
    viewer takes to read what it shows, and no longer: a scene with much to read holds
    longer, and one with little holds less, so no picture waits behind a card already read.
-   The request's top-level `hold` sets the cover's and the closing card's by the same
-   measure.
+   The request's top-level `hold` sets the closing card's by the same measure, and the
+   cover's when the story does not open with its change scene.
 5. **Limits, missing evidence and contradictions.**
    - What you looked for and did not find goes in `absent`, so the viewer knows it was
      looked for. Its `location` names where you looked only when that place holds none of
@@ -214,7 +215,7 @@ behavior, so the viewer has seen the change before its check is tested.
    ```
 
    `sprintshow --help` names the speech key that narrates it. Then watch the video through
-   as its viewer will: at its own size and speed, from the cover to the closing card, cuts
+   as its viewer will: at its own size and speed, from its first card to its last, cuts
    included. Watching shows what the stills do not: whether each scene can be read in the
    time it holds, and holds no longer, whether a viewer knows which side is which after
    each cut, and whether the first picture of the app comes as soon as the viewer has read
@@ -258,8 +259,8 @@ behavior, so the viewer has seen the change before its check is tested.
 - **A scene that does not fit.** When `sprintshow showcase <request.json> -o <dir> --stills`
   refuses a scene as holding more than its still shows, make the scene hold less. A scene of
   evidence holds fewer steps or recorded values, takes a tighter crop, or becomes two
-  scenes. The change scene shows the title, the summary, the why and the two revisions, so it
-  holds less with fewer or shorter summary lines. The closing card lists the limits, the
+  scenes. The change scene shows the title, the summary, the why and the two revisions, and
+  the label when it opens the video, so it holds less with fewer or shorter summary lines. The closing card lists the limits, the
   absences and the items set aside, so it holds less with fewer or shorter lines.
 - **A name an item holds twice.** When lint refuses a scenario's name because it picks more
   than one scenario of an item, show that scenario in a results scene, or name it in the
@@ -269,7 +270,8 @@ behavior, so the viewer has seen the change before its check is tested.
 
 Each item is a judgment, made from the stills, the account and the video.
 
-- The cover says what the change does in a sentence a reviewer can check against the diff.
+- The change's title, which opens the video, says what the change does in a sentence a
+  reviewer can check against the diff.
 - The changed behavior comes first: the change scene says what the viewer needs to read the
   pictures, and a picture of the behavior follows as soon as that is read.
 - Each scene makes one point. Its caption says only what the scene shows, and the thing to

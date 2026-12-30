@@ -3,7 +3,10 @@
 // first (request-lint.ts), and an error it finds stops the showcase before anything is drawn.
 //
 // Each scene is a page the engine writes and captures in Chromium, with the caption bar and
-// the cover drawn as a proof run draws them (overlay.ts). A scene's pictures take the room
+// the cover drawn as a proof run draws them (overlay.ts). A story that opens with its change
+// scene has no separate cover: that scene opens the video in the cover's place, with the
+// request's label, so the title and the revisions are read once before the first picture
+// (changeScene). A scene's pictures take the room
 // that the text around them leaves, as Chromium lays that text out. A scene of two or more
 // items draws its pictures at one scale on canvases that share their place, so the text on
 // one side never moves a picture on the other (gridPanel). A page that holds more
@@ -103,6 +106,7 @@ h1 { font-size: 34px; line-height: 1.2; font-weight: 700; }
 ul.summary { list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 21px; }
 ul.summary li::before { content: '•'; color: ${ACCENT}; margin-right: 10px; }
 .why { font-size: 18px; color: #c9ced8; }
+.label { font-size: 18px; color: ${MUTED}; }
 .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .side { border: 1px solid #2a2f3a; border-radius: 10px; padding: 10px 16px; background: #151821; font-size: 16px; }
 .side b { display: block; font-size: 13px; letter-spacing: .08em; color: ${MUTED}; }
@@ -355,16 +359,18 @@ function counterpart(request: ShowcaseRequest, which: 'base' | 'proposed', side:
 /**
  * The change as the request states it: its title, its summary, why it matters and its two
  * revisions. The evidence, the items set aside and what was looked for and not found are the
- * closing card's and the account's, so the first picture comes sooner.
+ * closing card's and the account's, so the first picture comes sooner. A change scene that
+ * `opens` the story opens the video in the cover's place, so it names the showcase and shows
+ * the request's label under the title, as the cover would.
  */
-function changeScene(request: ShowcaseRequest): string {
+function changeScene(request: ShowcaseRequest, opens: boolean): string {
   const { change } = request;
   const sideBox = (which: 'base' | 'proposed'): string =>
     `<div class="side"><b>${which === 'base' ? 'BEFORE · BASE' : 'AFTER · PROPOSED'} <span class="mono">${esc(short(change[which].revision))}</span></b>${esc(change[which].label ?? change[which].revision)}</div>`;
   return page(
-    'What changed',
+    opens ? `${BRAND} · what changed` : 'What changed',
     revisionsHeader(request),
-    `<h1>${esc(change.title)}</h1><ul class="summary">${change.summary.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` +
+    `<h1>${esc(change.title)}</h1>${opens && request.label ? `<p class="label">${esc(request.label)}</p>` : ''}<ul class="summary">${change.summary.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` +
       (change.why ? `<p class="why"><b>Why it matters.</b> ${esc(change.why)}</p>` : '') +
       `<div class="sides">${sideBox('base')}${sideBox('proposed')}</div>`,
   );
@@ -646,7 +652,7 @@ export async function sceneDocuments(page: Page, resolution: Resolution, scene: 
   const { request } = resolution;
   switch (scene.kind) {
     case 'change':
-      return [changeScene(request)];
+      return [changeScene(request, scene === resolution.scenes[0])];
     case 'compare':
       return [await fitted(page, compareScene(request, scene))];
     case 'evidence':
@@ -839,7 +845,8 @@ export async function makeShowcase(opts: ShowcaseOptions): Promise<ShowcaseResul
   clearOutputs(outDir);
 
   const closing = closingSections(resolution);
-  const total = scenes.length + 1 + (closing.length ? 1 : 0);
+  const cover = scenes[0]?.kind !== 'change';
+  const total = scenes.length + (cover ? 1 : 0) + (closing.length ? 1 : 0);
   // Each still's name, in the order the video shows them; a scene's further pages share its number.
   const names: string[] = [];
   const sceneStills: string[][] = [];
@@ -853,8 +860,10 @@ export async function makeShowcase(opts: ShowcaseOptions): Promise<ShowcaseResul
       names.push(name);
       frames.push({ file: name, ...frame });
     };
-    const meta = `base ${short(request.change.base.revision)} → proposed ${short(request.change.proposed.revision)} · ${scenes.length} scene${scenes.length === 1 ? '' : 's'} from recorded evidence`;
-    await draw(cardDocument(coverInnerHtml(BRAND, request.change.title, request.label ?? '', meta)), numberedFileName(0, total, 'cover'), 'the cover', null, { narration: request.change.title, duration: request.hold.cover ?? COVER_HOLD, observation: null });
+    if (cover) {
+      const meta = `base ${short(request.change.base.revision)} → proposed ${short(request.change.proposed.revision)} · ${scenes.length} scene${scenes.length === 1 ? '' : 's'} from recorded evidence`;
+      await draw(cardDocument(coverInnerHtml(BRAND, request.change.title, request.label ?? '', meta)), numberedFileName(0, total, 'cover'), 'the cover', null, { narration: request.change.title, duration: request.hold.cover ?? COVER_HOLD, observation: null });
+    }
     for (const [i, scene] of scenes.entries()) {
       const first = numberedFileName(i + 1, total, scene.scene.caption);
       const stills = (await sceneDocuments(page, resolution, scene)).map((html, p) => ({ html, name: p === 0 ? first : first.replace(/\.png$/, `-${p + 1}.png`) }));
