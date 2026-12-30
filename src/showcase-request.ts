@@ -101,7 +101,7 @@ function refuse(field: string, problem: string): never {
 }
 
 function object(value: unknown, field: string, keys: readonly string[]): Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) refuse(field, 'must be an object');
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) refuse(field, `must be an object, which takes ${keys.join(', ')}`);
   const o = value as Record<string, unknown>;
   for (const key of Object.keys(o)) if (!keys.includes(key)) refuse(`${field === '' ? '' : `${field}.`}${key}`, `is not a field this version reads; ${field || 'the request'} takes ${keys.join(', ')}`);
   return o;

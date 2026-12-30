@@ -80,6 +80,7 @@ describe('parseRequest', () => {
     refuse((r) => (r.lables = []), /request: lables is not a field this version reads; the request takes showcase, label, change/);
     refuse((r) => (scene(r, 1).compare.base.croped = [0, 0, 1, 1]), /request: story\[1\]\.compare\.base\.croped is not a field this version reads/);
     refuse((r) => (scene(r, 3).evidence[0].recorded = true), /request: story\[3\]\.evidence\[0\]\.recorded must be a list of the names of values its steps recorded$/);
+    refuse((r) => (r.hold = 10), /^Error: request: hold must be an object, which takes cover, limits$/);
   });
 
   test('refuses a capture or a kept picture as evidence this version does not read', () => {
