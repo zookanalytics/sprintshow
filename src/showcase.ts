@@ -135,7 +135,7 @@ ul.summary li::before { content: '•'; color: ${ACCENT}; margin-right: 10px; }
 .note { padding: 0 14px 8px; font-size: 14.5px; color: #f5c97a; }
 .counterpart { padding: 18px 14px; font-size: 16px; color: #c9ced8; display: flex; flex-direction: column; gap: 8px; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
-.stack { display: flex; flex-direction: column; gap: 12px; }
+.grid > .panel:last-child:nth-child(odd):not(:first-child) { grid-column: 2; }
 .single { display: grid; grid-template-columns: auto 1fr; gap: 0; align-items: start; }
 table { border-collapse: collapse; width: 100%; font-size: 15.5px; table-layout: fixed; }
 th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid #2a2f3a; vertical-align: top; overflow-wrap: anywhere; }
@@ -165,6 +165,30 @@ function roleTag(request: ShowcaseRequest, item: ResolvedItem): string {
   if (role === 'base') return `<span class="tag base">before · base <span class="mono">${esc(short(request.change.base.revision))}</span></span>`;
   if (role === 'proposed') return `<span class="tag proposed">after · proposed <span class="mono">${esc(short(request.change.proposed.revision))}</span></span>`;
   return tag(`${ROLE_WORDS[role]} · ${at}`, 'other');
+}
+
+/** An item as a scene's header names it, as HTML: its role, with the revision it is evidence of. */
+function roleWords(request: ShowcaseRequest, item: ResolvedItem): string {
+  const { role, revision } = item.entry;
+  if (role === 'deliberately-broken-copy') return esc(ROLE_WORDS[role]);
+  const at = revision === null ? '' : `${role === revision ? '' : ` at ${revision}`} <span class="mono">${esc(short(request.change[revision].revision))}</span>`;
+  return `${esc(role === revision ? revision : ROLE_WORDS[role])}${at}`;
+}
+
+/**
+ * Where a scene puts each of `items`, in order from the left: the base revision's own item
+ * first, the proposed revision's own item last, and every other item between them in the
+ * order the request gives. So the proposed revision stays on the right, and its counterpart
+ * on the left, from one scene to the next.
+ */
+function byRole<T>(items: T[], itemOf: (t: T) => ResolvedItem): T[] {
+  const place = (t: T): number => ({ base: 0, proposed: 2 })[itemOf(t).entry.role as string] ?? 1;
+  return [...items].sort((a, b) => place(a) - place(b));
+}
+
+/** What a scene of `items` compares, for its header, as HTML: each item, in the order the scene puts them. */
+function comparison(request: ShowcaseRequest, items: ResolvedItem[]): string {
+  return items.map((item) => roleWords(request, item)).join(' · ');
 }
 
 function sessionNote(scenario: EvidenceScenario): string {
@@ -282,7 +306,7 @@ function changeScene(request: ShowcaseRequest, resolution: Resolution): string {
   );
 }
 
-/** The room a scene's pictures get: side by side, two to a row, or stacked, one to a row. */
+/** The room a scene's pictures get: the box each picture fits in, and, in a scene of one item, whether its picture sits above its lines (stacked) or beside them. */
 interface Layout {
   stacked: boolean;
   boxW: number;
@@ -305,18 +329,13 @@ function linesHeight(side: ResolvedSide, withChecks: boolean): number {
 }
 
 /**
- * Lay `count` panels out side by side or stacked, whichever shows the smallest of `sides`'
- * pictures larger. `room` is the height the panels share and `lines` the height of each
- * panel's text beside its picture. A wide crop shows larger stacked, and a tall one side by
- * side.
+ * Lay `count` panels out two to a row, which keeps each role in its column from one scene to
+ * the next whatever the shape of a crop. `room` is the height the panels share and `lines` the
+ * height of each panel's text around its picture.
  */
-function layout(sides: ResolvedSide[], count: number, room: number, lines: number): Layout {
-  const sideBySide = { stacked: false, boxW: 590, boxH: Math.max(MIN_BOX, Math.floor((room - 12 * (Math.ceil(count / 2) - 1)) / Math.ceil(count / 2)) - PANEL_CHROME - lines) };
-  const stacked = { stacked: true, boxW: 1198, boxH: Math.floor((room - 12 * (count - 1)) / count) - PANEL_CHROME - lines };
-  const pictured = sides.filter((s) => s.picture !== null);
-  if (!pictured.length || stacked.boxH < MIN_BOX) return sideBySide;
-  const smallest = (l: Layout): number => Math.min(...pictured.map((s) => framing(s, l.boxW, l.boxH).scale));
-  return smallest(stacked) > smallest(sideBySide) ? stacked : sideBySide;
+function layout(count: number, room: number, lines: number): Layout {
+  const rows = Math.ceil(count / 2);
+  return { stacked: false, boxW: 590, boxH: Math.max(MIN_BOX, Math.floor((room - 12 * (rows - 1)) / rows) - PANEL_CHROME - lines) };
 }
 
 /** A scene of panels around pictures: the room its layout gives the pictures, how many rows of pictures it stacks, and the scene drawn with its pictures in a given room. */
@@ -366,7 +385,7 @@ function compareScene(request: ShowcaseRequest, scene: CompareScene): Panels {
   const present = [scene.base, scene.proposed].filter((s): s is ResolvedSide => !isAbsentSide(s));
   const checks = checkRows(scene);
   const below = (checks.length ? 34 + 30 * checks.length : 0) + (scene.definitions === 'step-texts-and-files' ? 22 : 0);
-  const room = layout(present, 2, PANELS_HEIGHT - below - 12, Math.max(...present.map((s) => linesHeight(s, false))));
+  const room = layout(2, PANELS_HEIGHT - below - 12, Math.max(...present.map((s) => linesHeight(s, false))));
   // A sentence that more than one row shows is told apart by the step and operation it sits in.
   const repeated = new Set(checks.filter((r, i) => checks.findIndex((x) => x.sentence === r.sentence) !== i).map((r) => r.sentence));
   const stepTexts = present[0].steps.map((step) => step.text);
@@ -386,14 +405,28 @@ function compareScene(request: ShowcaseRequest, scene: CompareScene): Panels {
       if (isAbsentSide(side)) return counterpart(request, which, side);
       return panel(request, side, `${sideLines(side, false)}${shot(side, room.boxW, room.boxH)}`);
     });
-    return page('Before and after: the same scenario and step, one run at each revision', revisionsHeader(request), `<div class="${room.stacked ? 'stack' : 'grid'}">${sides.join('')}</div>${checked}`);
+    return page('Before and after: the same scenario and step, one run at each revision', revisionsHeader(request), `<div class="grid">${sides.join('')}</div>${checked}`);
   };
-  return { room, pictureRows: room.stacked ? 2 : 1, draw };
+  return { room, pictureRows: 1, draw };
 }
 
-function evidenceScene(request: ShowcaseRequest, scene: Extract<ResolvedScene, { kind: 'evidence' }>): Panels {
-  const sides = scene.items;
-  const label = sides.length === 1 ? 'What the run recorded' : 'What the runs recorded';
+type EvidenceScene = Extract<ResolvedScene, { kind: 'evidence' }>;
+
+/** The items of an evidence scene, in the order it puts them (byRole). */
+function evidenceSides(scene: EvidenceScene): ResolvedSide[] {
+  return byRole(scene.items, (side) => side.item);
+}
+
+/** What an evidence scene's header calls it: a diagnostic when it shows a deliberately broken copy, so the copy is introduced as one. */
+function evidenceLabel(sides: ResolvedSide[]): string {
+  if (sides.some((side) => side.item.entry.role === 'deliberately-broken-copy')) return 'Diagnostic: a copy of the app broken on purpose';
+  return sides.length === 1 ? 'What the run recorded' : 'What the runs recorded';
+}
+
+function evidenceScene(request: ShowcaseRequest, scene: EvidenceScene): Panels {
+  const sides = evidenceSides(scene);
+  const label = evidenceLabel(sides);
+  const header = comparison(request, sides.map((side) => side.item));
   if (sides.length === 1) {
     const side = sides[0];
     const lines = sideLines(side, true);
@@ -405,21 +438,26 @@ function evidenceScene(request: ShowcaseRequest, scene: Extract<ResolvedScene, {
       const body = room.stacked
         ? `<div style="padding:10px 14px 0;display:flex;justify-content:center">${shot(side, room.boxW, room.boxH)}</div>${lines}`
         : `<div class="single"><div style="padding:10px 14px">${shot(side, room.boxW, room.boxH)}</div><div>${lines}</div></div>`;
-      return page(label, revisionsHeader(request), panel(request, side, body));
+      return page(label, header, panel(request, side, body));
     };
     return { room, pictureRows: 1, draw };
   }
-  const room = layout(sides, sides.length, PANELS_HEIGHT, Math.max(...sides.map((s) => linesHeight(s, true))));
+  const room = layout(sides.length, PANELS_HEIGHT, Math.max(...sides.map((s) => linesHeight(s, true))));
   const draw = (room: Layout): string =>
-    page(label, revisionsHeader(request), `<div class="${room.stacked ? 'stack' : 'grid'}">${sides.map((side) => panel(request, side, `${shot(side, room.boxW, room.boxH)}${sideLines(side, true)}`)).join('')}</div>`);
-  return { room, pictureRows: room.stacked ? sides.length : Math.ceil(sides.length / 2), draw };
+    page(label, header, `<div class="grid">${sides.map((side) => panel(request, side, `${shot(side, room.boxW, room.boxH)}${sideLines(side, true)}`)).join('')}</div>`);
+  return { room, pictureRows: Math.ceil(sides.length / 2), draw };
 }
 
 type ResultsScene = Extract<ResolvedScene, { kind: 'results' }>;
 
+/** The runs a results table gives a column each, in the order it puts them (byRole). */
+function resultsRuns(scene: ResultsScene): ReadItem[] {
+  return byRole(scene.runs as ReadItem[], (item) => item);
+}
+
 /** A results table's head row, and a body row for each scenario name of its runs, in the order the runs give them. A run's cell holds each instance of the name it ran or did not run, each named by its instance id when there is more than one. */
 function resultsTable(request: ShowcaseRequest, scene: ResultsScene): { head: string; rows: string[] } {
-  const columns = scene.runs.map((item) => ({ item, evidence: (item as ReadItem).evidence }));
+  const columns = resultsRuns(scene).map((item) => ({ item, evidence: item.evidence }));
   const names: string[] = [];
   for (const { evidence } of columns) for (const s of [...evidence.scenarios.map((x) => x.name), ...(evidence.notRun ?? []).map((x) => x.name)]) if (!names.includes(s)) names.push(s);
   const head = `<tr><th>Scenario</th>${columns.map(({ item, evidence }) => `<th>${roleTag(request, item)}<br><span class="mono">${esc(evidence.run.id)}</span> · ${runLine(evidence)}</th>`).join('')}</tr>`;
@@ -465,7 +503,7 @@ function resultsPage(request: ShowcaseRequest, scene: ResultsScene, head: string
   const cols = `<colgroup><col style="width:34%">${scene.runs.map(() => '<col>').join('')}</colgroup>`;
   const table = rows.length || !part ? `<table>${cols}<thead>${head}</thead><tbody>${rows.join('')}</tbody></table>` : '';
   const lines = notes.length ? `<div class="notes">${notes.map((t) => `<div>${t}</div>`).join('')}</div>` : '';
-  return page(`The whole run, so the highlights keep their meaning${part}`, revisionsHeader(request), table + lines);
+  return page(`The whole run, so the highlights keep their meaning${part}`, comparison(request, resultsRuns(scene)), table + lines);
 }
 
 /** Runs in the page: how many of its table's body rows, counted from the first, end inside the scene's area. */
@@ -644,10 +682,10 @@ function sceneEntry(request: ShowcaseRequest, scene: ResolvedScene, accountDir: 
         }),
       };
     case 'evidence':
-      return { items: scene.items.map((side) => sideEntry(request, side, accountDir)) };
+      return { items: evidenceSides(scene).map((side) => sideEntry(request, side, accountDir)) };
     case 'results':
       return {
-        runs: (scene.runs as ReadItem[]).map((item) => ({ ...runFacts(request, item), fullResults: fullResults(item, accountDir) })),
+        runs: resultsRuns(scene).map((item) => ({ ...runFacts(request, item), fullResults: fullResults(item, accountDir) })),
         repeats: (scene.repeats as ReadItem[]).map((item) => ({ ...runFacts(request, item), fullResults: fullResults(item, accountDir) })),
         excluded: (scene.excluded as ReadItem[]).map((item) => ({ ...runFacts(request, item), reason: item.entry.note, fullResults: fullResults(item, accountDir) })),
       };

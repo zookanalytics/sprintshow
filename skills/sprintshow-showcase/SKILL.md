@@ -208,10 +208,10 @@ says of it.
   that each callout sits on the thing it marks. At a compare, give both sides the same crop
   when their screens line up, so the viewer compares like with like.
 - **A picture's size in its still.** The engine draws each picture as large as its scene
-  leaves room for. A compare puts a wide crop's two sides one above the other, each in a
-  short box, so a crop taller than the part that matters draws the text small. Look at
-  each still at its own size, and crop tighter where the text a caption points to cannot
-  be read there.
+  leaves room for. A scene of two or more items puts them two to a row, each in a box half
+  the still's width, so a crop wider or taller than the part that matters draws the text
+  small. Look at each still at its own size, and crop tighter where the text a caption
+  points to cannot be read there.
 - **A scene that does not fit.** When `sprintshow showcase <request.json> -o <dir> --stills`
   refuses a scene as holding more than its still shows, make the scene hold less. A scene of
   evidence holds fewer steps or recorded values, takes a tighter crop, or becomes two

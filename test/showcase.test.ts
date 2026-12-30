@@ -20,7 +20,10 @@
 // is refused rather than saved cut off. A run that holds one scenario name more than once shows each
 // instance in its results cell and in the account, by its instance id. A compare matches each
 // check by its place in the named steps, so a sentence recorded twice keeps both outcomes, and
-// it shows the values each side names in that side's panel. A
+// it shows the values each side names in that side's panel. Every scene puts the base
+// revision's item on the left and the proposed revision's on the right, an evidence scene and
+// a results table whatever order the request names them in, and its header names what it
+// compares. A
 // run whose browser Attest simulated is tagged so wherever its result shows, a results table's
 // repeats and set-aside runs included, and is never summed up with a real run.
 //
@@ -387,6 +390,62 @@ describe('sprintshow showcase --stills', { skip }, () => {
     const res = await makeShowcase({ requestPath: tall, outDir: path.join(scratch.dir, 'compare-recorded-tall'), stills: true, log: () => {} });
     const account = JSON.parse(readFileSync(res.account, 'utf8'));
     assert.deepEqual(account.scenes[0].items.map((i: any) => i.recorded.map((v: any) => `${v.key} = ${v.value}`)), [['offered = false'], ['offered = true']]);
+  });
+
+  test('each role keeps its place from scene to scene, and the header names what the scene compares', async () => {
+    const request = requestFile('roles', (r) => {
+      r.evidence = {
+        'base-run': r.evidence['base-run'],
+        'proposed-run': r.evidence['proposed-run'],
+        'broken-copy': { kind: 'validation-run', tool: 'attest', run: path.join(FIXTURES, 'runs', 'proposed-one-scenario'), revision: null, role: 'deliberately-broken-copy', note: 'A copy whose Clear done was broken on purpose.' },
+      };
+      const side = (from: string) => ({ from, scenario: 'The board offers Clear done', steps: ['Sam is offered Clear done'], picture: 'web/002-inspect.png', crop: [0, 220, 390, 270] });
+      r.story = [
+        { caption: 'The proposed run named first, the broken copy second.', evidence: [side('proposed-run'), side('broken-copy')] },
+        { caption: 'Three items, the proposed run named first.', evidence: [side('proposed-run'), side('base-run'), side('broken-copy')] },
+        { caption: 'The proposed run named first.', results: { runs: ['proposed-run', 'base-run'] } },
+      ];
+    });
+    const resolution = lintRequest(request);
+    assert.deepEqual(resolution.findings.filter((f) => f.severity === 'error'), []);
+    const page = await (browser as NonNullable<typeof browser>).newPage({ viewport: VIEWPORT });
+    const drawn = async (i: number) => {
+      const [html] = await sceneDocuments(page, resolution, resolution.scenes[i] as ResolvedScene);
+      await page.setContent(html);
+      return page.evaluate(() => ({
+        label: document.querySelector('header > span')?.textContent,
+        compares: document.querySelector('header .revs')?.textContent,
+        panels: [...document.querySelectorAll('.panel')].map((p) => {
+          const box = p.getBoundingClientRect();
+          return { role: p.querySelector('.tag')?.textContent, left: box.left, top: box.top };
+        }),
+        columns: [...document.querySelectorAll('thead th')].slice(1).map((th) => th.querySelector('.tag')?.textContent),
+      }));
+    };
+    try {
+      const pair = await drawn(0);
+      assert.equal(pair.label, 'Diagnostic: a copy of the app broken on purpose');
+      assert.equal(pair.compares, 'deliberately broken copy · proposed 69e6e4a');
+      assert.deepEqual(pair.panels.map((p) => p.role), ['deliberately broken copy', 'after · proposed 69e6e4a']);
+      assert.ok(pair.panels[1].left > pair.panels[0].left, 'the proposed run sits right of its counterpart');
+
+      const three = await drawn(1);
+      assert.equal(three.compares, 'base a673781 · deliberately broken copy · proposed 69e6e4a');
+      assert.deepEqual(three.panels.map((p) => p.role), ['before · base a673781', 'deliberately broken copy', 'after · proposed 69e6e4a']);
+      assert.equal(three.panels[2].left, three.panels[1].left, 'the proposed run takes the right column of its row');
+      assert.ok(three.panels[2].top > three.panels[1].top);
+
+      const results = await drawn(2);
+      assert.equal(results.label, 'The whole run, so the highlights keep their meaning');
+      assert.equal(results.compares, 'base a673781 · proposed 69e6e4a');
+      assert.deepEqual(results.columns, ['before · base a673781', 'after · proposed 69e6e4a']);
+    } finally {
+      await page.close();
+    }
+    const res = await makeShowcase({ requestPath: request, outDir: path.join(scratch.dir, 'roles'), stills: true, log: () => {} });
+    const account = JSON.parse(readFileSync(res.account, 'utf8'));
+    assert.deepEqual(account.scenes[0].items.map((i: any) => i.evidence), ['broken-copy', 'proposed-run']);
+    assert.deepEqual(account.scenes[2].runs.map((r: any) => r.evidence), ['base-run', 'proposed-run']);
   });
 
   test("the README's example request draws: its compare's whole phone-sized pictures take the room the panels' text leaves", async () => {
