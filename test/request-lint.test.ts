@@ -78,6 +78,7 @@ describe('parseRequest', () => {
     refuse((r) => (r.showcase = 2), /request: showcase must be 1, the request format version this sprintshow reads/);
     refuse((r) => (r.lables = []), /request: lables is not a field this version reads; the request takes showcase, label, change/);
     refuse((r) => (scene(r, 1).compare.base.croped = [0, 0, 1, 1]), /request: story\[1\]\.compare\.base\.croped is not a field this version reads/);
+    refuse((r) => (scene(r, 3).evidence[0].recorded = true), /request: story\[3\]\.evidence\[0\]\.recorded must be a list of the names of values its steps recorded$/);
   });
 
   test('refuses a capture or a kept picture as evidence this version does not read', () => {

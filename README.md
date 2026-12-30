@@ -811,8 +811,9 @@ each outcome, check and recorded value from the run.
   whose every scenario it lists, with any `repeats` and `excluded` runs).
 - A side names its item (`from`), the `scenario` and `steps` by the names `evidence`
   prints, and optionally a `picture` one of those steps recorded, a `crop` and a `callout`
-  as `[left, top, width, height]` in the picture's pixels, a `zoom`, the `recorded` values
-  to show, and a `note`.
+  as `[left, top, width, height]` in the picture's pixels, a `zoom`, `recorded`, a list of
+  the names of values those steps recorded for the scene to show, as `evidence` prints them
+  in an operation's `recorded` or `calledWith`, and a `note`.
 - `limits` is what the evidence cannot show. `hold` takes the cover's and the closing
   card's seconds.
 

@@ -116,9 +116,9 @@ function optionalText(value: unknown, field: string): string | null {
   return value === undefined ? null : text(value, field);
 }
 
-function texts(value: unknown, field: string, atLeastOne: boolean): string[] {
+function texts(value: unknown, field: string, atLeastOne: boolean, what = 'texts'): string[] {
   if (value === undefined && !atLeastOne) return [];
-  if (!Array.isArray(value) || (atLeastOne && value.length === 0)) refuse(field, `must be a list of texts${atLeastOne ? ' that holds at least one' : ''}`);
+  if (!Array.isArray(value) || (atLeastOne && value.length === 0)) refuse(field, `must be a list of ${what}${atLeastOne ? ' that holds at least one' : ''}`);
   return value.map((v, i) => text(v, `${field}[${i}]`));
 }
 
@@ -181,7 +181,7 @@ function side(value: unknown, field: string, ids: Set<string>, mayBeAbsent: bool
     crop,
     callout,
     zoom: (o.zoom as number | undefined) ?? null,
-    recorded: texts(o.recorded, `${field}.recorded`, false),
+    recorded: texts(o.recorded, `${field}.recorded`, false, 'the names of values its steps recorded'),
     note: optionalText(o.note, `${field}.note`),
   };
 }
