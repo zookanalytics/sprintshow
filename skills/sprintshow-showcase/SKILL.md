@@ -1,6 +1,6 @@
 ---
 name: sprintshow-showcase
-description: Make a showcase of a change, such as a pull request, a branch or a range of commits, from the completed runs of its Attest acceptance suite, with the sprintshow command this skill ships with. A showcase is a captioned video, a still of each scene and an account of where each item shown came from, for a reviewer or the next agent. Use when asked to show what a change did, to make a showcase or a video of a pull request, or to present a change's acceptance runs before and after it. It guides each judgment a showcase needs, such as what the change is for, which evidence and which before and after show it, what each caption says, and what is missing or tells against the change, and it names the command for each mechanical step.
+description: Make a showcase of a change, such as a pull request, from evidence recorded before, with the sprintshow command this skill ships with, and deliver it to the person it is for. A showcase is a captioned video, a still of each scene and an account of where each item shown came from. This version reads the completed runs of an Attest acceptance suite. Use when asked to show what a change did, to make a showcase or a video of a pull request, or to present a change's validation before and after it. It guides each judgment a showcase needs, such as what the change is for, which evidence and which before and after show it, what each caption claims, what is missing or tells against the change, and how the video reaches its reviewer, and it names the command for each mechanical step.
 license: AGPL-3.0-only
 ---
 
@@ -11,17 +11,22 @@ reading the diff. It is a captioned video, narrated when a speech key is set, wi
 each scene and an account. For each item shown, the account names who recorded it, at which
 revision and with which outcomes, and where its full results are.
 
-You make the showcase's judgments, by the criteria below. sprintshow's commands do the
-mechanical work. They list and read the evidence as it was recorded, check your request
-against it, lay the scenes out and encode the video, and they choose nothing. A showcase
-gives no verdict on the change. It says what the evidence shows, failures and
+You make the showcase's judgments, by the criteria below, and you deliver it. sprintshow's
+commands do the mechanical work. They list and read the evidence as it was recorded, check
+your request against it, lay the scenes out and encode the video, and they choose nothing. A
+showcase gives no verdict on the change. It says what the evidence shows, failures and
 contradictions included, and whether to accept the change stays a person's call.
 
-This version makes a showcase from the completed runs of an Attest acceptance suite. When
-no such runs are in reach, no showcase can be made from evidence at this version. Say so in
-your hand-off, with what you looked for and where. Recording an app from a demo script is
-another use of sprintshow, which the README's section "Run a demo" covers and this skill does
-not guide.
+## What this version reads
+
+This version reads one kind of evidence: the completed runs of an Attest acceptance suite.
+`sprintshow evidence <location>` reads a run's directory or a directory of runs, and when it
+refuses a location it names the kinds and the Attest versions it reads. It reads no other evidence,
+such as a capture made from a demo script, a picture a repository keeps, or another tool's
+results. When no completed Attest run of the change is in reach, no showcase can be made
+from evidence at this version. Say so in your hand-off, with what you looked for and where.
+Recording an app from a demo script is another use of sprintshow, which the README's section
+"Run a demo" covers and this skill does not guide.
 
 ## Where things are
 
@@ -31,8 +36,9 @@ not guide.
   commands together.
 - `sprintshow --help` lists each command and its options, and says what `evidence` and
   `showcase` print and when each exits 1.
-- [references/attest-runs.md](references/attest-runs.md) says how to read completed Attest
-  runs for a showcase. Read it before step 2.
+- [references/attest-runs.md](references/attest-runs.md) says what a completed Attest run
+  records and leaves unsaid, and how to tell its runs apart. Read it before you take stock
+  of the evidence.
 
 The commands below are written as the package's bin names them. Where that bin is not on
 the PATH, put `npx` before each command in a project that installed the package. With no
@@ -43,12 +49,15 @@ install, run each one through `npx @zookanalytics/sprintshow`.
 - **The change.** Where it is, such as a pull request, a branch or a range of commits. Its
   base and proposed revisions, as commits. Its own words: its title, its description and the
   issue it answers. Its diff.
-- **Who receives the showcase, and what they do with it.** A reviewer deciding whether to
-  merge, the person who asked for the work, or the next agent continuing it.
-- **The evidence in reach.** Where the repository keeps its Attest runs, and your record of
-  each run: what it ran against, and why it was run.
+- **Who receives the showcase, and where.** A reviewer deciding whether to merge, the person
+  who asked for the work, or the next agent continuing it, and the place they review the
+  change, such as the pull request's conversation.
+- **The evidence in reach.** Where the repository keeps its evidence, and your record of
+  each item: what it ran against, and why it was made.
 - **What may be shown.** What must stay out of the place the showcase is going, such as a
   private app's records, a person's data or a key.
+- **How you can deliver it.** The route your caller gives you for posting to that place,
+  such as a command or a tool their instructions name.
 
 ## Your responsibilities
 
@@ -58,35 +67,80 @@ install, run each one through `npx @zookanalytics/sprintshow`.
    The audience sets the depth. A reviewer needs the changed behavior and the evidence that
    it works, and the next agent needs where the work stands and what it leaves. The
    request's `change` carries the result.
-2. **Evidence, and the before and after.** List each claim your statement makes, and find
-   the evidence for each among the runs. The before and after is the change's two
-   revisions, at the behavior the change alters: a run at each revision, at the same
-   scenario and step. It is never two attempts at one revision, and never a copy broken on
-   purpose to test a check, which have roles of their own. A claim no run shows goes in
-   `absent`, or comes out of your statement.
-3. **Narration.** Each scene makes one point a viewer can check on screen, and its caption
-   says where to look. The caption is yours, and an outcome stays as the run recorded it.
-   The scene shows a check passing, and the caption does not claim that it passed. No
-   caption claims more than its scene shows. A `narration` that says more than its caption
-   stays within the same evidence. Give a scene with much to read a longer `hold`.
-4. **Limits, missing evidence and contradictions.**
+2. **The evidence in reach.** Take stock of every item before you choose any. Read each item
+   you may show, and match it to your record of it: the revision it tested, and why it was
+   made. Give it a revision and a [role](#the-roles). An item that no record places is
+   evidence of neither revision: leave it out, and say in your hand-off which items you left
+   out and why. Copy each name, step text and picture path from what
+   `sprintshow evidence <location>` prints, never from memory.
+3. **The before and after.** The before and after is the change's two revisions, at the
+   behavior the change alters: an item at each revision, at the same scenario and step. It
+   is never two attempts at one revision, and never a copy broken on purpose to test a
+   check, which have roles of their own. A behavior new in the proposed revision has a base
+   side that failed or holds nothing for it. Show that side as it was recorded, or as absent
+   with why.
+4. **The story and its claims.** List each claim your statement makes, and find the
+   evidence for each. A claim no item shows goes in `absent`, or comes out of your
+   statement. Then choose the scenes:
+   - a compare scene for each behavior the change alters, with the picture the same step
+     took at each revision;
+   - an evidence scene for what a step recorded that its picture does not show, such as the
+     values a check read, or a broken copy's failing check beside the proposed item's
+     passing one;
+   - a results scene for the whole of the evidence shown, so that a highlight keeps its
+     meaning.
+
+   Each scene makes one point a viewer can check on screen, and its caption says where to
+   look. The caption is yours, and an outcome stays as it was recorded. The scene shows a
+   check passing, and the caption does not claim that it passed. No caption claims more
+   than its scene shows. A `narration` that says more than its caption stays within the
+   same evidence. Give a scene with much to read a longer `hold`.
+5. **Limits, missing evidence and contradictions.**
    - What you looked for and did not find goes in `absent`, so the viewer knows it was
      looked for. Its `location` names where you looked only when that place holds none of
-     its kind of evidence, such as a folder with no runs. A behavior that the runs in reach
-     do not cover takes no location, since the runs are there, and its note names the runs
-     you read.
+     its kind of evidence, such as a folder with no runs. A behavior that the evidence in
+     reach does not cover takes no location, since the evidence is there, and its note
+     names the items you read.
    - Evidence that tells against a claim is shown, never dropped: a check that failed at the
-     proposed revision, a picture that does not show what a caption says, or two runs that
-     disagree. Narrow the claim to what the evidence supports, and show the contradiction in
-     a scene or name it in the limits. The outcomes that lint lists as shown in no scene are
-     where this starts.
-   - What the evidence cannot show goes in `limits`, such as fixture data, a platform no run
-     used, or a revision that rests on your record because no run recorded it.
-5. **Inspecting and refining.** Render the stills and the account, look at each still as the
-   viewer will, and hold the showcase to the checklist below. Edit the request and render
-   again until the checklist holds, and only then make the video. The loop refines the
-   showcase, never the change. When the evidence shows that the change falls short, the
-   showcase says so, and fixing the change is other work.
+     proposed revision, a picture that does not show what a caption says, or two items that
+     disagree. Narrow the claim to what the evidence supports, and show the contradiction
+     in a scene or name it in the limits. The outcomes that lint lists as shown in no scene
+     are where this starts.
+   - An outcome means only what was recorded. A picture with no check beside it shows what
+     it shows, and no caption gives it a pass or a fail. A check the evidence holds no
+     result for, such as one in a step that did not run, neither passed nor failed, and a
+     caption says neither.
+   - What the evidence cannot show goes in `limits`, such as fixture data, a platform no
+     item used, or a revision that rests on your record because the evidence recorded none.
+6. **Inspecting and refining.** Render the stills and the account, look at each still as the
+   viewer will, and hold the showcase to [the checklist](#the-checklist). Edit the request
+   and render again until the checklist holds, and only then make the video. Watch the
+   video through before you deliver it. The loop refines the showcase, never the change.
+   When the evidence shows that the change falls short, the showcase says so, and fixing
+   the change is other work.
+7. **Delivery.** The showcase is delivered once the person it is for can play the video
+   where they review the change, with its account beside it. A path on your machine, or in
+   a workspace they cannot open, is not a delivery. [The hand-off](#the-hand-off) says what
+   goes with the video and how to check that it arrived.
+
+## The roles
+
+Each item a request names takes one role, with a `note` that says what it is:
+
+- `base` and `proposed`: evidence of the app at that revision. Only these two form a before
+  and after.
+- `repeat`: another item at a stated revision. Repeats show whether a result holds from run
+  to run, and a results scene lists them beside the items it shows.
+- `deliberately-broken-copy`: evidence of a copy of the app broken on purpose, which shows
+  that a check can fail. It is never a revision of the change. Shown beside the proposed
+  item, it shows that the check read what the change does, so its note says what was
+  broken.
+- `superseded-attempt`: an attempt of the validation itself, such as a run whose own setup
+  was wrong. Name it and set it aside, with a note that says why, so the viewer knows it
+  exists and why it does not count.
+
+An item the request names and no scene shows is set aside, and its note is what the account
+says of it.
 
 ## The steps
 
@@ -97,26 +151,26 @@ install, run each one through `npx @zookanalytics/sprintshow`.
    git merge-base <target> <head>
    ```
 
-2. List the runs in reach, and then read each run you may show:
+2. List what each place that keeps evidence holds, and then read each item you may show:
 
    ```bash
-   sprintshow evidence <runs-dir>
-   sprintshow evidence <run-dir>
+   sprintshow evidence <location>
    ```
 
-   Match each run to your record of it, and give it a revision and a role
-   ([references/attest-runs.md](references/attest-runs.md)). Copy each scenario name, step
-   text and picture path from what `sprintshow evidence <run-dir>` prints, never from memory.
+   A directory of items, such as an Attest project's `.attest/runs`, prints a listing of
+   them, and an item's own location prints the item. For each picture, it prints the `file`
+   its bytes are in and its `size` in pixels, or why it has none.
 3. Write the request, a JSON file, by the README's section "The request". Each path in it,
-   to a run or to an absence's location, is relative to the request's directory.
-4. Check the request against the runs it names, and fix each error until it reports none:
+   to an item or to an absence's location, is relative to the request's directory.
+4. Check the request against the evidence it names, and fix each error until it reports
+   none:
 
    ```bash
    sprintshow lint <request.json>
    ```
 
    Then read its warnings, which name the failures, skips and missing results that no scene
-   shows. Responsibility 4 decides what becomes of each.
+   shows. Responsibility 5 decides what becomes of each.
 5. Render the stills and the account, inspect them, edit the request, and render again:
 
    ```bash
@@ -124,26 +178,27 @@ install, run each one through `npx @zookanalytics/sprintshow`.
    ```
 
    Look at every still in the `scenes` directory, and read `account.json` beside it.
-6. Make the video:
+6. Make the video, and watch it through:
 
    ```bash
    sprintshow showcase <request.json> -o <dir>
    ```
 
    `sprintshow --help` names the speech key that narrates it.
-7. Hand the showcase back, as [The hand-off](#the-hand-off) says.
+7. Deliver the showcase, as [The hand-off](#the-hand-off) says.
 
 ## Where the engine leaves work to you
 
-- **Each run's revision.** An Attest run records the checkout it ran in, not the revision of
-  the app it tested, so the request states each run's revision. Establish it from your record
-  of the run, and say in the limits that the revisions rest on that record.
+- **Each item's revision.** What `sprintshow evidence <location>` prints says, under
+  `revision`, whether an item recorded the revision of the app it tested, and how its
+  revision is known when it did not. When it did not, the request states the revision. Establish it from your
+  record of the item, and say in the limits that the revisions rest on that record.
 - **Framing a picture.** A `crop` frames the part of a picture that matters, and a `callout`
   marks the thing to look at, each as `[left, top, width, height]` in the picture's own
-  pixels. Nothing measures them for you. Find the picture's size, such as with `file`, look
-  at the picture, and estimate the region with a margin around it. Then render the stills,
-  and check that each callout sits on the thing it marks. At a compare, give both sides the
-  same crop when their screens line up, so the viewer compares like with like.
+  pixels. Nothing measures them for you. Open the picture's `file`, look at it, and estimate
+  the region with a margin around it, within its `size`. Then render the stills, and check
+  that each callout sits on the thing it marks. At a compare, give both sides the same crop
+  when their screens line up, so the viewer compares like with like.
 - **A picture's size in its still.** The engine draws each picture as large as its scene
   leaves room for. A compare puts a wide crop's two sides one above the other, each in a
   short box, so a crop taller than the part that matters draws the text small. Look at
@@ -154,29 +209,49 @@ install, run each one through `npx @zookanalytics/sprintshow`.
   evidence holds fewer steps or recorded values, takes a tighter crop, or becomes two
   scenes. The change scene shows the summary, the why, and a line for each item of evidence
   and each absence with its note, so it holds less with shorter notes or fewer summary lines.
-- **A scenario a run holds twice under one name.** When lint refuses a scenario's name
-  because it picks more than one scenario of a run, show that scenario in a results scene,
-  or name it in the limits.
+- **A name an item holds twice.** When lint refuses a scenario's name because it picks more
+  than one scenario of an item, show that scenario in a results scene, or name it in the
+  limits.
 
 ## The checklist
 
-Each item is a judgment, made from the stills and the account.
+Each item is a judgment, made from the stills, the account and the video.
 
 - The cover says what the change does in a sentence a reviewer can check against the diff.
 - Each caption says only what its scene shows, and the thing to look at is on screen,
   marked and readable at the still's own size.
 - Each before and after pairs the base and proposed revisions at the same scenario and step,
   and the difference on screen is the one the change says it makes.
-- No caption contradicts the outcome beside it.
+- No caption contradicts the outcome beside it, and none gives an outcome the evidence did
+  not record.
 - Each failure, skip and missing result in lint's warnings is shown, or named in the limits
   with why it does not bear on the change.
 - The closing card names what the evidence cannot show.
+- The video plays through, and each scene holds long enough to read.
 - A reader who did not do the work could say from the showcase alone what was done.
-- Nothing on screen must stay out of the place the showcase is going.
+- Nothing on screen or in the account must stay out of the place the showcase is going.
 
 ## The hand-off
 
-- The video, the stills and the account, by their paths.
-- What the showcase shows, in a few sentences.
-- Where it shows a failure or a contradiction, and what its limits say it cannot show.
-- What you could not find or decide, and each run you left out of the request, with why.
+Post the showcase where the person it is for reviews the change, through the route your
+caller gives you, and then check that it arrived. One post carries it:
+
+- **The video itself**, uploaded so that it plays there. Use the route your caller names,
+  such as a command that posts for them. Where none is named and the change is a GitHub
+  pull request you may comment on, a video attached to the pull request's comment plays in
+  the comment: `gh pr comment <number> --body-file <file> --attach <dir>/showcase.mp4`
+  posts one, with a `gh` whose `gh pr comment --help` lists `--attach`.
+- **The account, beside it**, in the post's text:
+  - what the showcase shows, in a few sentences;
+  - where it shows a failure or a contradiction, and what its limits say it cannot show;
+  - what you could not find or decide, and each item you left out of the request, with
+    why;
+  - `account.json` itself, such as in a collapsed block, when it fits. Its paths lead to
+    files on your machine, so name what the reader cannot open.
+
+Then read the post back. Check that the video is attached and plays, or say what you could
+not check, and that the text arrived whole. Give the post's address in your hand-off.
+
+When you cannot deliver the showcase, such as with no route to the place it goes, say so in
+your hand-off, with the paths of the video, the stills and the account, and what delivering
+it needs.

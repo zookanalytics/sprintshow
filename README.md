@@ -727,7 +727,8 @@ request over them.
 
 The package ships a skill, in the open
 [Agent Skills format](https://agentskills.io/specification), that guides an agent through
-making a showcase with these commands. `sprintshow skill` prints its directory, in a
+making a showcase with these commands and delivering it to the person it is for.
+`sprintshow skill` prints its directory, in a
 project's install and in a copy npx installs alike:
 
 ```bash
