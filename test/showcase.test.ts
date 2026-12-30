@@ -557,7 +557,8 @@ describe('sprintshow showcase --stills', { skip }, () => {
       const text = async (resolution: Resolution, scene: number): Promise<{ header: string; label: string | null }> => {
         const [html] = await sceneDocuments(page, resolution, resolution.scenes[scene] as ResolvedScene);
         await page.setContent(html);
-        return { header: (await page.locator('header > span').first().textContent()) as string, label: await page.locator('p.label').textContent({ timeout: 1 }).catch(() => null) };
+        const labels = page.locator('p.label');
+        return { header: (await page.locator('header > span').first().textContent()) as string, label: (await labels.count()) === 0 ? null : await labels.textContent() };
       };
       assert.deepEqual(await text(lintRequest(SAMPLE), 0), { header: 'sprintshow · showcase · what changed', label });
       const moved = lintRequest(later);
