@@ -81,20 +81,27 @@ install, run each one through `npx @zookanalytics/sprintshow`.
    with why.
 4. **The story and its claims.** List each claim your statement makes, and find the
    evidence for each. A claim no item shows goes in `absent`, or comes out of your
-   statement. Then choose the scenes:
+   statement. Then choose the scenes, in the order a viewer needs them:
+   - the change scene, which says what the viewer needs to read the pictures that follow:
+     its summary names the behaviors the scenes show;
    - a compare scene for each behavior the change alters, with the picture the same step
-     took at each revision;
+     took at each revision, so the changed behavior is the first thing the viewer sees of
+     the app;
    - an evidence scene for what a step recorded that its picture does not show, such as the
-     values a check read, or a broken copy's failing check beside the proposed item's
-     passing one;
+     values a check read;
+   - a diagnostic, when a deliberately broken copy is in reach: an evidence scene of its
+     failing check beside the proposed item's passing one, after the scenes of the behavior
+     it checks;
    - a results scene for the whole of the evidence shown, so that a highlight keeps its
      meaning.
 
    Each scene makes one point a viewer can check on screen, and its caption says where to
-   look. The caption is yours, and an outcome stays as it was recorded. The scene shows a
-   check passing, and the caption does not claim that it passed. No caption claims more
-   than its scene shows. A `narration` that says more than its caption stays within the
-   same evidence. Give a scene with much to read a longer `hold`.
+   look. A scene with two points becomes two scenes, and a step or a recorded value that
+   does not bear on its point stays out of it. The caption is yours, and an outcome stays
+   as it was recorded. The scene shows a check passing, and the caption does not claim that
+   it passed. No caption claims more than its scene shows. A `narration` that says more
+   than its caption stays within the same evidence. Give a scene with much to read a longer
+   `hold`.
 5. **Limits, missing evidence and contradictions.**
    - What you looked for and did not find goes in `absent`, so the viewer knows it was
      looked for. Its `location` names where you looked only when that place holds none of
@@ -112,6 +119,10 @@ install, run each one through `npx @zookanalytics/sprintshow`.
      caption says neither.
    - What the evidence cannot show goes in `limits`, such as fixture data, a platform no
      item used, or a revision that rests on your record because the evidence recorded none.
+     A limit is a caveat the viewer needs to judge what the scenes show, in a sentence.
+     Detail they do not need on screen, such as each run's id, a hash a run recorded or the
+     checks of a scenario no scene is about, is in the account and the post's text. Moving
+     detail there never takes a failure or a contradiction off the screen.
 6. **Inspecting and refining.** Render the stills and the account, look at each still as the
    viewer will, and hold the showcase to [the checklist](#the-checklist). Edit the request
    and render again until the checklist holds, and only then make the video. Check the
@@ -142,6 +153,17 @@ Each item a request names takes one role, with a `note` that says what it is:
 
 An item the request names and no scene shows is set aside, and its note is what the closing
 card and the account say of it.
+
+The engine keeps each role in its place from scene to scene: the base revision's item comes
+first, on the left, the proposed revision's last, on the right, and any other item between
+them in the request's order. Each scene's header names what it compares. So a viewer follows
+a side by where it sits, and a caption names it by its role, such as the change, the base
+revision or the copy broken on purpose.
+
+A deliberately broken copy is a diagnostic, not a revision of the change. The caption of the
+first scene that shows it introduces it as one: what was broken, and that its failing check
+shows the check reads the behavior the change makes. Show it after the scenes of that
+behavior, so the viewer has seen the change before its check is tested.
 
 ## The steps
 
@@ -185,13 +207,26 @@ card and the account say of it.
    sprintshow showcase <request.json> -o <dir>
    ```
 
-   `sprintshow --help` names the speech key that narrates it. Then watch the video through.
-   Where you cannot play a video, look at its frames with ffmpeg instead: a frame from each
-   scene matches that scene's still, and the video runs on to the closing card. This prints
-   the path of the ffmpeg the package uses, and fetches it first when it is missing:
+   `sprintshow --help` names the speech key that narrates it. Then watch the video through
+   as its viewer will: at its own size and speed, from the cover to the closing card, cuts
+   included. Watching shows what the stills do not: whether each scene can be read in the
+   time it holds, whether a viewer knows which side is which after each cut, and how soon
+   the first picture of the app comes. Where a scene cannot be read in its time, give it a
+   longer `hold` or make it hold less, and make the video again.
+
+   Where you cannot play a video, look at its frames in order instead, one for each second,
+   so a scene shows in as many frames as the seconds it holds and each cut falls between
+   two frames. This prints the path of the ffmpeg the package uses, and fetches it first
+   when it is missing:
 
    ```bash
    sprintshow provision ffmpeg
+   ```
+
+   With that path as `<ffmpeg>`, write the frames to an empty directory:
+
+   ```bash
+   <ffmpeg> -i <dir>/showcase.mp4 -vf fps=1 <frames>/%03d.png
    ```
 7. Deliver the showcase, as [The hand-off](#the-hand-off) says.
 
@@ -209,9 +244,9 @@ card and the account say of it.
   when their screens line up, so the viewer compares like with like.
 - **A picture's size in its still.** The engine draws each picture as large as its scene
   leaves room for. A scene of two or more items puts them two to a row, each in a box half
-  the still's width, so a crop wider or taller than the part that matters draws the text
-  small. Look at each still at its own size, and crop tighter where the text a caption
-  points to cannot be read there.
+  the still's width, and draws all their pictures at one scale. A crop wider or taller than
+  the part that matters draws the text small, on its own side and on the others. Look at each still at its own size, and crop
+  tighter where the text a caption points to cannot be read there.
 - **A scene that does not fit.** When `sprintshow showcase <request.json> -o <dir> --stills`
   refuses a scene as holding more than its still shows, make the scene hold less. A scene of
   evidence holds fewer steps or recorded values, takes a tighter crop, or becomes two
@@ -227,16 +262,22 @@ card and the account say of it.
 Each item is a judgment, made from the stills, the account and the video.
 
 - The cover says what the change does in a sentence a reviewer can check against the diff.
-- Each caption says only what its scene shows, and the thing to look at is on screen,
-  marked and readable at the still's own size.
+- The changed behavior comes first: the change scene says what the viewer needs to read the
+  pictures, and a picture of the behavior follows it.
+- Each scene makes one point. Its caption says only what the scene shows, and the thing to
+  look at is on screen, marked and readable at the still's own size.
 - Each before and after pairs the base and proposed revisions at the same scenario and step,
   and the difference on screen is the one the change says it makes.
+- Each caption names a side by its role, and a deliberately broken copy is introduced as a
+  diagnostic where it first appears.
 - No caption contradicts the outcome beside it, and none gives an outcome the evidence did
   not record.
 - Each failure, skip and missing result in lint's warnings is shown, or named in the limits
   with why it does not bear on the change.
-- The closing card names what the evidence cannot show.
-- The video plays through, and each scene holds long enough to read.
+- The closing card names what the evidence cannot show, as caveats a viewer can read in its
+  time, and the post's text holds the detail the scenes leave out.
+- Watched through at its own size and speed, cuts included, each scene can be read in the
+  time it holds.
 - A reader who did not do the work could say from the showcase alone what was done.
 - Nothing on screen or in the account must stay out of the place the showcase is going.
 
@@ -252,6 +293,8 @@ caller gives you, and then check that it arrived. One post carries it:
   posts one, with a `gh` whose `gh pr comment --help` lists `--attach`.
 - **The account, beside it**, in the post's text:
   - what the showcase shows, in a few sentences;
+  - each item shown, with its role, its revision and the run that recorded it, since the
+    scenes name an item by its role and revision alone;
   - where it shows a failure or a contradiction, and what its limits say it cannot show;
   - what you could not find or decide, and each item you left out of the request, with
     why;
