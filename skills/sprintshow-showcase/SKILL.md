@@ -83,7 +83,10 @@ install, run each one through `npx @zookanalytics/sprintshow`.
    evidence for each. A claim no item shows goes in `absent`, or comes out of your
    statement. Then choose the scenes, in the order a viewer needs them:
    - the change scene, which says what the viewer needs to read the pictures that follow:
-     its summary names the behaviors the scenes show;
+     its summary names the behaviors the scenes show, and its `why` says why the change
+     matters. The cover and the change scene are all the viewer reads before the first
+     picture, so they hold nothing the pictures do not need. A caveat, such as a part of
+     the change that no scene shows, goes in the limits or the post;
    - a compare scene for each behavior the change alters, with the picture the same step
      took at each revision, so the changed behavior is the first thing the viewer sees of
      the app;
@@ -100,8 +103,11 @@ install, run each one through `npx @zookanalytics/sprintshow`.
    does not bear on its point stays out of it. The caption is yours, and an outcome stays
    as it was recorded. The scene shows a check passing, and the caption does not claim that
    it passed. No caption claims more than its scene shows. A `narration` that says more
-   than its caption stays within the same evidence. Give a scene with much to read a longer
-   `hold`.
+   than its caption stays within the same evidence. Give each scene a `hold` as long as a
+   viewer takes to read what it shows, and no longer: a scene with much to read holds
+   longer, and one with little holds less, so no picture waits behind a card already read.
+   The request's top-level `hold` sets the cover's and the closing card's by the same
+   measure.
 5. **Limits, missing evidence and contradictions.**
    - What you looked for and did not find goes in `absent`, so the viewer knows it was
      looked for. Its `location` names where you looked only when that place holds none of
@@ -210,9 +216,11 @@ behavior, so the viewer has seen the change before its check is tested.
    `sprintshow --help` names the speech key that narrates it. Then watch the video through
    as its viewer will: at its own size and speed, from the cover to the closing card, cuts
    included. Watching shows what the stills do not: whether each scene can be read in the
-   time it holds, whether a viewer knows which side is which after each cut, and how soon
-   the first picture of the app comes. Where a scene cannot be read in its time, give it a
-   longer `hold` or make it hold less, and make the video again.
+   time it holds, and holds no longer, whether a viewer knows which side is which after
+   each cut, and whether the first picture of the app comes as soon as the viewer has read
+   what they need for it. Where a scene cannot be read in its time, give it a longer `hold`
+   or make it hold less. Where the viewer waits on a scene they have read, shorten its
+   `hold`. Then make the video again.
 
    Where you cannot play a video, look at its frames in order instead, one for each second,
    so a scene shows in as many frames as the seconds it holds and each cut falls between
@@ -263,7 +271,7 @@ Each item is a judgment, made from the stills, the account and the video.
 
 - The cover says what the change does in a sentence a reviewer can check against the diff.
 - The changed behavior comes first: the change scene says what the viewer needs to read the
-  pictures, and a picture of the behavior follows it.
+  pictures, and a picture of the behavior follows as soon as that is read.
 - Each scene makes one point. Its caption says only what the scene shows, and the thing to
   look at is on screen, marked and readable at the still's own size.
 - Each before and after pairs the base and proposed revisions at the same scenario and step,
@@ -277,7 +285,7 @@ Each item is a judgment, made from the stills, the account and the video.
 - The closing card names what the evidence cannot show, as caveats a viewer can read in its
   time, and the post's text holds the detail the scenes leave out.
 - Watched through at its own size and speed, cuts included, each scene can be read in the
-  time it holds.
+  time it holds, and none keeps the viewer waiting once it is read.
 - A reader who did not do the work could say from the showcase alone what was done.
 - Nothing on screen or in the account must stay out of the place the showcase is going.
 
