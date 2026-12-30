@@ -25,6 +25,10 @@
 // a results table whatever order the request names them in, and its header names what it
 // compares. A scene's paired pictures share one canvas at one scale, so text above or below
 // one of them, a side with no picture and a side with no counterpart move none of them. A
+// scene's panels name each item's role, scenario and outcome, and a line under the scene names
+// whose outcomes they are, while the runs and pictures they came from are the account's. The
+// change scene holds the change alone, and the closing card lists the limits, the absences
+// and the items no scene shows. A
 // run whose browser Attest simulated is tagged so wherever its result shows, a results table's
 // repeats and set-aside runs included, and is never summed up with a real run.
 //
@@ -38,7 +42,7 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { makeShowcase, sceneDocuments } from '../src/showcase.ts';
+import { closingSections, makeShowcase, sceneDocuments } from '../src/showcase.ts';
 import { lintRequest, type ResolvedScene } from '../src/request-lint.ts';
 import { readEvidence, type ValidationRunEvidence } from '../src/evidence.ts';
 import { VIEWPORT } from '../src/browser.ts';
@@ -511,6 +515,35 @@ describe('sprintshow showcase --stills', { skip }, () => {
     }
   });
 
+  test('a scene gives the picture its room and leaves runs and picture paths to the account; the change scene holds the change, and the closing card what the scenes leave out', async () => {
+    const resolution = lintRequest(SAMPLE);
+    const page = await (browser as NonNullable<typeof browser>).newPage({ viewport: VIEWPORT });
+    const runIds = [...resolution.items.values()].map((item) => item.evidence?.run.id as string);
+    try {
+      for (const i of [1, 2, 3]) {
+        const [html] = await sceneDocuments(page, resolution, resolution.scenes[i] as ResolvedScene);
+        await page.setContent(html);
+        const text = await page.evaluate(() => document.body.textContent as string);
+        for (const id of runIds) assert.ok(!text.includes(id), `scene ${i + 1} names run ${id}`);
+        assert.ok(!/web\/\d{3}-/.test(text), `scene ${i + 1} names a picture's path`);
+        assert.ok(!/as the run recorded it|scenarios? passed/.test(text), `scene ${i + 1} repeats a run's counts or the words of each step's status`);
+        assert.match((await page.locator('footer.source').textContent()) as string, /^Outcomes as Attest 0\.5\.2 recorded them\./);
+      }
+      const [change] = await sceneDocuments(page, resolution, resolution.scenes[0] as ResolvedScene);
+      await page.setContent(change);
+      const text = await page.evaluate(() => document.body.textContent as string);
+      assert.ok(!/shown from|set aside|looked for|reference picture|dry run/i.test(text), text);
+      assert.match(text, /the sample app with Clear done and its confirmation/);
+    } finally {
+      await page.close();
+    }
+    assert.deepEqual(closingSections(resolution), [
+      { title: 'limits — what the evidence cannot show', items: JSON.parse(readFileSync(SAMPLE, 'utf8')).limits },
+      { title: 'looked for and not found', items: ['The repository keeps no reference picture of the board, so nothing here is a visual-test result.'] },
+      { title: 'set aside', items: ["The superseded attempt at the proposed revision, run failed · 0 of 2 scenarios passed (simulated browser): A dry run, whose web outcomes Attest's stub decided, so it shows nothing of the app."] },
+    ]);
+  });
+
   test("the README's example request draws: its compare's whole phone-sized pictures take the room the panels' text leaves", async () => {
     const res = await makeShowcase({ requestPath: readmeRequest(scratch.dir), outDir: path.join(scratch.dir, 'readme'), stills: true, log: () => {} });
     assert.equal(res.stills.length, 5);
@@ -532,7 +565,7 @@ describe('sprintshow showcase --stills', { skip }, () => {
     const res = await makeShowcase({ requestPath: request, outDir: path.join(scratch.dir, 'every-step'), stills: true, log: () => {} });
     const steps = JSON.parse(readFileSync(res.account, 'utf8')).scenes[0].items[0].steps;
     assert.deepEqual(steps.map((s: any) => [s.text, s.status]), [['Sam opens the board', 'passed'], ['Sam is offered Clear done', 'passed']]);
-    for (const s of steps) assert.ok(html.includes(`“${s.text}” — step`), `the scene shows no step “${s.text}”`);
+    for (const s of steps) assert.ok(html.includes(` · “${s.text}” <span class="tag ${s.status}">`), `the scene shows no step “${s.text}”`);
   });
 
   test('a scene or card that holds more than its still shows is refused, naming it', async () => {

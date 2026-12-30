@@ -172,9 +172,9 @@ What a user runs, and the domains each draws on:
   and `screenshot` says whether the output was saved and whether every proof held
   ([exit codes](../README.md#exit-codes)).
 - **An outcome comes from the recorded results.** Each outcome, check sentence and recorded
-  value that a showcase shows from another tool's evidence is that tool's own, shown beside
-  its maker, its revision and the tool's run that recorded it. A showcase request names
-  evidence and states no outcome.
+  value that a showcase shows from another tool's evidence is that tool's own. Its scene
+  shows it beside its revision and names its maker, and the showcase's account names the
+  tool's run that recorded it. A showcase request names evidence and states no outcome.
 - **Only Evidence reads a maker's records.** Every other part takes an item as Evidence
   gives it: where its pictures are, and what its maker's records mean, in Evidence's words.
 - **A before and after is the change's two revisions.** Its sides are the base and

@@ -140,8 +140,8 @@ Each item a request names takes one role, with a `note` that says what it is:
   was wrong. Name it and set it aside, with a note that says why, so the viewer knows it
   exists and why it does not count.
 
-An item the request names and no scene shows is set aside, and its note is what the account
-says of it.
+An item the request names and no scene shows is set aside, and its note is what the closing
+card and the account say of it.
 
 ## The steps
 
@@ -215,8 +215,9 @@ says of it.
 - **A scene that does not fit.** When `sprintshow showcase <request.json> -o <dir> --stills`
   refuses a scene as holding more than its still shows, make the scene hold less. A scene of
   evidence holds fewer steps or recorded values, takes a tighter crop, or becomes two
-  scenes. The change scene shows the summary, the why, and a line for each item of evidence
-  and each absence with its note, so it holds less with shorter notes or fewer summary lines.
+  scenes. The change scene shows the title, the summary, the why and the two revisions, so it
+  holds less with fewer or shorter summary lines. The closing card lists the limits, the
+  absences and the items set aside, so it holds less with fewer or shorter lines.
 - **A name an item holds twice.** When lint refuses a scenario's name because it picks more
   than one scenario of an item, show that scenario in a results scene, or name it in the
   limits.
