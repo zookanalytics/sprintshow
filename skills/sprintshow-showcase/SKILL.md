@@ -114,8 +114,9 @@ install, run each one through `npx @zookanalytics/sprintshow`.
      item used, or a revision that rests on your record because the evidence recorded none.
 6. **Inspecting and refining.** Render the stills and the account, look at each still as the
    viewer will, and hold the showcase to [the checklist](#the-checklist). Edit the request
-   and render again until the checklist holds, and only then make the video. Watch the
-   video through before you deliver it. The loop refines the showcase, never the change.
+   and render again until the checklist holds, and only then make the video. Check the
+   video itself before you deliver it, as step 6 says. The loop refines the showcase, never
+   the change.
    When the evidence shows that the change falls short, the showcase says so, and fixing
    the change is other work.
 7. **Delivery.** The showcase is delivered once the person it is for can play the video
@@ -178,13 +179,20 @@ says of it.
    ```
 
    Look at every still in the `scenes` directory, and read `account.json` beside it.
-6. Make the video, and watch it through:
+6. Make the video:
 
    ```bash
    sprintshow showcase <request.json> -o <dir>
    ```
 
-   `sprintshow --help` names the speech key that narrates it.
+   `sprintshow --help` names the speech key that narrates it. Then watch the video through.
+   Where you cannot play a video, look at its frames with ffmpeg instead: a frame from each
+   scene matches that scene's still, and the video runs on to the closing card. This prints
+   the path of the ffmpeg the package uses, and fetches it first when it is missing:
+
+   ```bash
+   sprintshow provision ffmpeg
+   ```
 7. Deliver the showcase, as [The hand-off](#the-hand-off) says.
 
 ## Where the engine leaves work to you
