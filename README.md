@@ -815,8 +815,9 @@ each outcome, check and recorded value from the run.
   as `[left, top, width, height]` in the picture's pixels, a `zoom`, `recorded`, a list of
   the names of values those steps recorded for the scene to show, as `evidence` prints them
   in an operation's `recorded` or `calledWith`, and a `note`.
-- `limits` is what the evidence cannot show. `hold` takes the closing card's seconds, and
-  the cover's when the story does not open with its change scene.
+- `limits` is what the evidence cannot show. `hold` takes the closing card's seconds as
+  `limits`, and the cover's as `cover` when the story does not open with its change scene,
+  as in `"hold": { "limits": 10 }`.
 
 An Attest run records no revision of the app it tested. The commit its
 `run-admission.json` holds is the checkout `attest exec` ran in, which need not be where
