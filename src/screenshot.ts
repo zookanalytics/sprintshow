@@ -173,7 +173,7 @@ export interface Capture {
   readonly height: number;
   /** The page ends above the most of the area one capture holds, so the capture holds what lies above the end. */
   readonly pageEnds: boolean;
-  /** Save the capture as a PNG, given the time the tiles it spans take. */
+  /** Save the capture as a PNG once the page has a frame to copy (untilDrawn), given the time the tiles it spans take. */
   save(shot: CaptureShot): Promise<void>;
 }
 
@@ -241,6 +241,7 @@ export async function captureOf(page: Page, area: CaptureArea, what: string, { k
     height,
     pageEnds,
     async save(shot) {
+      await untilDrawn(page);
       const timeout = captureTimeout({ ...extent, height });
       if (area === 'viewport') await page.screenshot({ ...shot, timeout });
       else if (area === 'page') await page.screenshot({ ...shot, timeout, fullPage: true, clip: height < extent.height ? { x: 0, y: 0, width, height } : undefined });
@@ -252,6 +253,19 @@ export async function captureOf(page: Page, area: CaptureArea, what: string, { k
       if (shot.omitBackground) await redrawBackground(page);
     },
   };
+}
+
+/**
+ * Resolves once `page` has begun its second animation frame since the call. Chromium copies
+ * a capture of a page from the frame sink its renderer opens in the compositor, and refuses
+ * the capture ("Unable to capture screenshot") while that sink is not open yet, as on a busy
+ * host it may not be for hundreds of milliseconds after the page opens or navigates. The
+ * compositor begins a page's animation frames through that sink, so it is open by the time
+ * two have begun. Throws when the page begins no second frame within ACTION_TIMEOUT.
+ */
+export async function untilDrawn(page: Page): Promise<void> {
+  // Playwright calls the predicate at once and then in each animation frame, so it holds in the second.
+  await page.waitForFunction((frames) => ++frames.n > 2, { n: 0 }, { timeout: ACTION_TIMEOUT });
 }
 
 /**
