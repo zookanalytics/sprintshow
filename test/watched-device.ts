@@ -12,7 +12,10 @@
 // knows its UDID.
 //
 // What it does not cover: the watcher ending first, such as at a host reboot, which shuts
-// the device down but leaves it on disk, and a delete that fails. Nothing notices either.
+// the device down but leaves it on disk, and a delete that fails. It also does not cover a
+// process the file started that outlives the file, such as a build that runs on when a kill
+// ends only the file's process. The device still goes then, but that process can write the
+// scratch dir again after the watcher has removed it. Nothing notices any of these.
 
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -23,7 +26,7 @@ import { toolEnv } from '../src/simulator.ts';
 
 const WATCHER = path.join(import.meta.dirname, 'device-watcher.ts');
 
-/** A device that a watcher deletes, with its test file's scratch dir, once the file's process ends without calling `done`. */
+/** A device that a watcher deletes, with its test file's scratch dir, once the file's process ends without calling `done`, except in the cases this file's header names. */
 export interface WatchedDevice {
   /** The device's UDID, as simctl prints it. */
   udid: string;
@@ -50,8 +53,8 @@ function firstLine(stream: Socket): Promise<string> {
 
 /**
  * Create a simulator device with `xcrun simctl create <create...>`, watched for this
- * process: once it ends without calling `done`, the device is deleted and `dir` removed.
- * `xcrun` runs with the environment the engine gives its iOS tools (toolEnv).
+ * process with `dir` as its scratch dir, as WatchedDevice says. `xcrun` runs with the
+ * environment the engine gives its iOS tools (toolEnv).
  */
 export async function createWatchedDevice(dir: string, create: string[]): Promise<WatchedDevice> {
   if (!path.isAbsolute(dir)) throw new Error(`a watched device's scratch dir is an absolute path, not ${dir}`);
