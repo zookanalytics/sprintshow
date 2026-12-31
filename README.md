@@ -27,9 +27,11 @@ failed check, ready for a reviewer or for the next agent.
 The text above is where sprintshow is going, and part of it is built. Today, from a demo
 script, sprintshow drives an app in a browser page, a shell in a terminal or an iOS app on
 a simulator. It checks the script's assertions, and makes a captioned video, a picture of
-each step, or both. It does not yet show an app before and after a change, set apart what
-turned up unplanned, make a showcase from what the repository's validation tools recorded,
-or read a setup file that tells it what to start and where to look. A page script can
+each step, or both. From the completed runs of an Attest acceptance suite, it makes the
+showcase of a change that an agent arranges in a showcase request, before and after
+included. It does not yet capture an app before and after a change itself, set apart what
+turned up unplanned, read the pictures a repository keeps, or read a setup file that tells
+it what to start and where to look. A page script can
 `goto` a screenshot that a repository's tests already take, when the app's server or
 `--serve-dir` serves it, but no action yet reads an image file into a demo.
 Beyond this README and its examples, the package ships no know-how for an agent.
@@ -80,7 +82,9 @@ One script drives each capture:
 - **screenshots** (`run --screenshots <dir>`) — a PNG of the state each step leaves, beside
   either video, or alone with `--no-video`. Each shows the app alone, with no caption, card
   or pointer, and taking them leaves no trace in a walkthrough's video (see
-  [Screenshots of each step](#screenshots-of-each-step)).
+  [Screenshots of each step](#screenshots-of-each-step)). Beside them goes a record of how
+  each step came out and of the commit the run started its app at (see
+  [The record of each step](#the-record-of-each-step)).
 - **screenshot** (`sprintshow screenshot`) — the steps run and each proof is checked as in
   proof mode, and the state the last step leaves is saved as one PNG. It draws no caption
   and needs neither ffmpeg nor a narration key.
@@ -212,11 +216,127 @@ its video, so the video shows no trace of it, except in these cases:
 A step whose proof fails still gets its PNG, which shows what failed. A run that saves no
 output keeps none of them, and removes the directory if it made it for them.
 
-Terminal screenshots also produce a [text record](#the-text-a-terminal-capture-shows)
-beside the directory.
+Beside the directory, a run writes the [record of each step](#the-record-of-each-step), and
+a terminal script's run also writes a [text record](#the-text-a-terminal-capture-shows).
 
 sprintshow compares no screenshot with another: keeping reference images and comparing a
 run's screenshots with them is the consumer's work.
+
+### The record of each step
+
+A run with `--screenshots <dir>` also writes `<dir>.steps.json` beside the directory, such
+as `shots.steps.json` beside `shots/`. It says what each PNG shows: its step, how the step
+came out, and what each of the step's checks found. It names the script that ran and what
+made the PNGs, and says how the run reached its app or shell, with the commit when the run
+started the app itself. A reader can pair the captures of two revisions, and their
+outcomes, from the records alone, without running the app again.
+
+This is the record of `demos/sample.md` run from a clean checkout, cut to its first step:
+
+```json
+{
+  "capture": 1,
+  "title": "Sprint board — add and complete tasks",
+  "script": {
+    "file": "sample.md",
+    "sha256": "3523aa948b4b99e4fab0ec6233fdc00686602df99f30397ca2d1412794ed3151"
+  },
+  "surface": "page",
+  "maker": {
+    "name": "@zookanalytics/sprintshow",
+    "version": "0.3.0",
+    "browser": { "name": "chromium", "version": "153.0.8010.12" },
+    "platform": "darwin",
+    "arch": "arm64"
+  },
+  "reach": {
+    "how": "started",
+    "by": "serve-dir",
+    "checkout": {
+      "commit": "2799cf37837f4ca84904ec3c0b4313590a88baab",
+      "changed": false,
+      "untracked": 0,
+      "dir": "examples/sample-app",
+      "servedUntracked": false
+    }
+  },
+  "steps": [
+    {
+      "step": 1,
+      "caption": "The board boots empty",
+      "file": "shots/01-the-board-boots-empty.png",
+      "outcome": "passed",
+      "reason": "",
+      "checks": [
+        { "check": "prove", "sentence": "the empty-state hint is showing — `visible #empty-hint`", "assertion": "visible #empty-hint", "outcome": "passed" },
+        { "check": "fail-if", "sentence": "a task somehow already exists — `count .task >= 1`", "assertion": "count .task >= 1", "outcome": "passed" }
+      ]
+    }
+  ],
+  "text": null
+}
+```
+
+- `capture` is the record's format. A format that changes what a field means takes
+  another number.
+- `script` names the script's file and the SHA-256 of the bytes the run read, so the
+  records of two runs of one script carry the same digest. It is null for a demo a library
+  caller passes already parsed.
+- `surface` is `page`, `terminal` or `ios`.
+- `maker` names the sprintshow and the Chromium build that made the PNGs, and the host's
+  platform and processor architecture as Node names them. Its `browser` is null for an iOS
+  app, whose screenshots are the device's own.
+- `reach` says how the run reached the app or shell its script drives, by `how`:
+  - `started`: the run started it, `by` a `--serve` command (`serve`), the built-in server
+    over `--serve-dir`'s directory (`serve-dir`), or a terminal script's shell (`shell`).
+    Its `checkout` is the git checkout of the directory it started in, read before
+    anything started there. `commit` is the commit HEAD named. `changed` says whether a
+    tracked file differed from it, staged or not. `untracked` counts the paths git lists
+    as untracked and not ignored, a directory of them once. `dir` is the directory from
+    the checkout's root. For `--serve-dir`, `servedUntracked` says whether the served
+    directory held a file git does not track, an ignored one included, such as a build's
+    output. A directory that gives no commit has a null `checkout`, and `noCheckout` says
+    why: `not-a-checkout`, `no-git`, `no-commit`, or `unreadable` for a checkout git
+    refuses to read.
+  - `named`: `--base-url` named the app. `address` is the URL's origin, with no path,
+    query, user or password, or an iOS app's simulator URL.
+  - `found`: an app answered at `address` that the run cannot tie to anything it started.
+    `why` is `already-answering` when something answered on `--serve`'s port before the
+    run started its command, which then never runs. It is `other-listener` when the
+    command does not listen on the port, or another process listens there too, and
+    `listener-unknown` when the host cannot say which process listens there.
+- `steps` holds each step in order. `file` is relative to the record's directory.
+  `outcome` is `passed`, `failed`, or `manual` for a step with no machine assertion, which
+  nothing checked. `reason` is why the step failed, as the run's log gives it. `checks`
+  holds the step's `_Prove:_` and `_Fail if:_` lines, in that order, each with its
+  `sentence`, `assertion` and `outcome`. The sentence is the line as the script writes it
+  after `_Prove:_` or `_Fail if:_`, code spans and bold markers included. The assertion is
+  the line's machine check as the script writes it, or null for a line in words alone. The
+  outcome is `passed`, `failed`, `error` for a check that could not be checked,
+  `not-reached` for a `_Fail if:_` left unchecked because the `_Prove:_` had already failed
+  the step, or `manual`.
+- `text` names the [text record](#the-text-a-terminal-capture-shows) beside it for a
+  terminal script, and is null for any other.
+
+A record ties a capture to a commit only when the run started the app or shell itself, and
+then it says only what git and the host can tell:
+
+- An app at `--base-url`, or one already answering on `--serve`'s port, is named or found,
+  with no commit.
+- A `--serve` command counts as started only when its process group alone listens on its
+  port. A command whose server runs outside that group, such as in a container, or that
+  moves to another port when its own is taken, as Vite does, gives `found`. On macOS, a
+  process another user runs on the same port goes unseen.
+- `changed` and `untracked` describe the whole checkout as it was before the app or shell
+  started. A file git ignores counts for neither, so a stale build or a changed dependency in
+  `node_modules` can change what an app serves with no trace in the record. Only
+  `servedUntracked` shows such a file, and only in the directory `--serve-dir` serves.
+- An iOS app's start command and a terminal script's shell are tied to the checkout of the
+  directory they start in, whatever the command builds or the script's commands run.
+
+If the record cannot be written, or an earlier one cannot be removed, the run fails with
+exit code 1 and saves nothing. A run without `--screenshots`, and `sprintshow screenshot`,
+write no record.
 
 ### An app behind Vercel's sign-in
 
@@ -420,7 +540,7 @@ The record's name is the output path plus `.text.json`:
 
 This applies to walkthroughs, proof videos and screenshots, including `--full-page`
 and `--no-video`. The screenshots directory contains only PNGs; its record sits beside
-it. Page and iOS captures do not produce text records, and neither does `assemble`.
+it. Page and iOS captures, `assemble` and `showcase` do not produce text records.
 Before saving, they remove a record that an earlier capture left beside the same output.
 
 ```json
@@ -573,10 +693,126 @@ the video opens on the cover.
 `specs/ss-rmvnx/design.md` records why the surface is built this way, and
 `specs/ss-f5wor/stale-proof-frame.md` why a proof's frames are the device's screenshots.
 
+## A showcase from validation runs
+
+A showcase of a change can be made from evidence recorded before, with nothing run again.
+An agent writes a showcase request, which states the change, names each item of evidence
+once and arranges the scenes, and `sprintshow showcase` makes from it a narrated video, a
+still of each scene, and an account of everything shown. The evidence this version reads is
+a completed run of [Attest](https://www.npmjs.com/package/@sageox/attest), written by one of
+the Attest versions `ATTEST_VERSIONS_READ` names.
+
+```bash
+# what each run in a directory of runs recorded, in the order the runs were made
+sprintshow evidence .attest/runs
+# one run's scenarios, steps, checks and pictures, each outcome as recorded
+sprintshow evidence .attest/runs/<run-id>
+# check the request against the evidence it names (--strict makes warnings non-zero)
+sprintshow lint showcase.json
+# the stills and the account, to inspect before the video
+sprintshow showcase showcase.json -o review --stills
+# the video too, as review/showcase.mp4
+sprintshow showcase showcase.json -o review
+```
+
+`sprintshow --help` says what `evidence` prints and when it exits 1, and `readEvidence`
+returns the same object. A checkout's
+[`test/fixtures/attest`](test/fixtures/attest) holds real Attest runs of the sample app's
+Clear done change, at the change and at its parent, and `showcase.json` beside them is a
+request over them.
+
+### The request
+
+A request names evidence and arranges it, and never states an outcome: the engine reads
+each outcome, check and recorded value from the run.
+
+```json
+{
+  "showcase": 1,
+  "change": {
+    "title": "Clear the board's done tasks, once a confirmation is answered",
+    "summary": ["The board offers Clear done beside its counts."],
+    "base": { "revision": "a6737817904f5864ba556d24d10c180fa8d4cb98" },
+    "proposed": { "revision": "69e6e4a1dc5ee3a7697ec9e1d5b265c216f4b07e" }
+  },
+  "evidence": {
+    "base-run": {
+      "kind": "validation-run", "tool": "attest", "run": "runs/base", "revision": "base"
+    },
+    "proposed-run": {
+      "kind": "validation-run", "tool": "attest", "run": "runs/proposed", "revision": "proposed"
+    }
+  },
+  "story": [
+    { "caption": "With this change, the board can clear its done tasks.", "change": true },
+    {
+      "caption": "Before, the board offers no Clear done. After, it does.",
+      "compare": {
+        "base": {
+          "from": "base-run",
+          "scenario": "The board offers Clear done",
+          "steps": ["Sam is offered Clear done"],
+          "picture": "web/002-inspect.png"
+        },
+        "proposed": {
+          "from": "proposed-run",
+          "scenario": "The board offers Clear done",
+          "steps": ["Sam is offered Clear done"],
+          "picture": "web/002-inspect.png",
+          "callout": [246, 410, 112, 50]
+        }
+      }
+    },
+    {
+      "caption": "Both scenarios failed before the change and pass with it.",
+      "results": { "runs": ["base-run", "proposed-run"] }
+    }
+  ],
+  "limits": ["The runs drove the board in a phone-sized browser, so a desktop layout is not shown."]
+}
+```
+
+- `change` is the agent's statement of the change: its title, a summary, an optional
+  `why`, and its base and proposed revisions, each with an optional `label`. An optional
+  top-level `label` is a line the cover shows under the title.
+- `evidence` names each item once. A run's path is relative to the request's directory.
+  Its `revision` is `"base"`, `"proposed"` or `null`, and its `role` is the revision's own
+  by default, or `repeat`, `deliberately-broken-copy` or `superseded-attempt`, with a
+  `note` that says what it is. An item no scene shows is set aside, and its `note` says
+  why.
+- `absent` lists evidence looked for and not found, each with its `kind`, a `note` and,
+  when it was looked for in one place, its `location`.
+- `story` is the scenes in order. Each has a `caption`, an optional `narration` that the
+  voice speaks in place of the caption, an optional `hold` in seconds, and one of
+  `change: true`, `compare` (a `base` and a `proposed` side, or `{ "absent": "<why>" }`
+  for a side with no counterpart), `evidence` (a list of sides) or `results` (the `runs`
+  whose every scenario it lists, with any `repeats` and `excluded` runs).
+- A side names its item (`from`), the `scenario` and `steps` by the names `evidence`
+  prints, and optionally a `picture` one of those steps recorded, a `crop` and a `callout`
+  as `[left, top, width, height]` in the picture's pixels, a `zoom`, the `recorded` values
+  to show, and a `note`.
+- `limits` is what the evidence cannot show. `hold` takes the cover's and the closing
+  card's seconds.
+
+An Attest run records no revision of the app it tested. The commit its
+`run-admission.json` holds is the checkout `attest exec` ran in, which need not be where
+the app came from. So the request states each run's revision.
+
+### Lint the request
+
+`sprintshow lint` on a `.json` file checks it as a showcase request against the evidence it
+names. `resolveRequest` holds each check it makes, and `lintRequest` returns its findings.
+
+### What comes back
+
+`sprintshow --help` names the files `showcase` writes into the directory `-o` names and the
+codes it exits with, and `makeShowcase` makes them.
+
 ## Exit codes
 
-The exit code of `run` and `screenshot` says what was saved. Outputs include the MP4,
-PNGs and, for terminal scripts, their text records.
+The exit code of `run` and `screenshot` says what was saved. Outputs include the MP4, the
+PNGs and the record of each step beside them, and, for terminal scripts, their text
+records.
 
 - **0**: the outputs are saved and every step's proof held.
 - **3**: the outputs are saved, but at least one step's proof failed. They still show what
@@ -722,9 +958,23 @@ built-in captures do. For a terminal script, a driver takes a `cwd` in place of 
 `baseUrl`, and for an iOS app script, the app's simulator URL as its `baseUrl` and a port for
 each of its servers as its `port`, as `--port` names them.
 
+A showcase is made the same way from the library. `readEvidence(location)` returns what
+`sprintshow evidence` prints, and `readAttestRun(dir)` a run as the reader reads it.
+`lintRequest(path)` resolves a showcase request against its evidence and returns the
+findings with what it resolved, and `makeShowcase({ requestPath, outDir, stills })` makes
+the showcase as `sprintshow showcase` does.
+
 For terminal scripts, the built-in drivers save a
 [text record](#the-text-a-terminal-capture-shows) beside each output.
 `textRecordPath(output)` returns its path; `TextRecord` describes its JSON shape.
+
+Given a screenshot directory, the drivers write the
+[record of each step](#the-record-of-each-step) beside it. `stepRecordPath(dir)` returns
+its path; `StepRecord` describes its JSON shape. A driver records how its run reached the
+app from its `reach` option, which the `reach` of the handle `ensureServer` or
+`ensureIosApp` returns gives for an app they bring up. Without one, it records a terminal
+script's shell as started in the checkout of its `cwd`, and any other app as named at its
+`baseUrl`. `runStep`'s result says how each check came out, in its `checks`.
 
 `openSurface` brings up what any script drives: the app at its start path, the engine's
 terminal and its shell, or an iOS app, connected through Appium and shown in the page.

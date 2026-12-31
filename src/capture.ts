@@ -13,7 +13,8 @@
 // context, which the caller makes with contextOptions (browser.ts), as runDemo does.
 //
 // Given a screenshot directory, it also saves a PNG of the state each step leaves
-// (screenshot.ts), before it draws the step's caption.
+// (screenshot.ts), before it draws the step's caption, and the record of each step beside
+// the directory (step-record.ts).
 //
 // For a terminal script, it writes the text the video shows beside it (capture-text.ts):
 // the text of its cover, of each step's frame, the caption and the terminal's window,
@@ -29,9 +30,10 @@ import { loadDemo } from './script-file.ts';
 import { encodeVideo, type Frame, type Manifest } from './assemble.ts';
 import { runStep, openSurface, contextOptions, videoFrame, type Surface } from './browser.ts';
 import { showCaption, removeCaption, coverInnerHtml, scrutinyInnerHtml, cardDocument, CAPTION_BAR } from './overlay.ts';
-import { captureOf, stepFileName, stepScreenshots, withOutputHeld, type StepScreenshots } from './screenshot.ts';
+import { captureOf, driverReach, stepFileName, stepScreenshots, withOutputHeld, type StepScreenshots } from './screenshot.ts';
 import { shownLines } from './terminal.ts';
 import { dropTextRecord, laidOutLines, saveTextBeside, videoText } from './capture-text.ts';
+import type { Reach } from './server.ts';
 
 const BRAND = 'sprintshow · proof';
 
@@ -95,8 +97,10 @@ export interface CaptureProofOptions {
   keep?: boolean;
   /** Where the `.captures/<run>/` working dir is created (default: cwd). */
   captureRoot?: string;
-  /** Also save a PNG of the state each step leaves into this directory, a new or empty one (stepScreenshots). */
+  /** Also save a PNG of the state each step leaves into this directory, a new or empty one (stepScreenshots), with the record of each step beside it. */
   screenshotDir?: string;
+  /** How the run reached the app or shell, for the record of each step beside `screenshotDir` (CaptureScreenshotsOptions.reach). */
+  reach?: Reach;
   log?: (m: string) => void;
 }
 
@@ -125,12 +129,13 @@ async function saveFrame(page: Page, capturesDir: string, file: string): Promise
 }
 
 async function proofStep(page: Page, base: string, step: DemoStep, total: number, capturesDir: string, surface: Surface, shots: StepScreenshots | null, log: (m: string) => void): Promise<StepResult> {
-  const { proved, manual, reason } = await runStep(page, base, step, total, false, log);
+  const proof = await runStep(page, base, step, total, false, log);
+  const { proved, manual, reason } = proof;
   await surface.settle();
 
   const file = stepFileName(step, total);
   const lines = await withOutputHeld(surface, async () => {
-    await shots?.take(page, surface, step);
+    await shots?.take(page, surface, step, proof);
     await showCaption(page, step.index, total, step.narration, !proved);
     const shown = surface.shell ? [...(await shownLines(page)), ...(await laidOutLines(page, CAPTION_BAR))] : [];
     await saveFrame(page, capturesDir, file);
@@ -183,7 +188,8 @@ export async function captureProof(opts: CaptureProofOptions): Promise<CaptureRe
   // Read before anything is written: a device the registry does not hold throws here.
   const start = contextOptions(demo).viewport as ViewportSize;
   const frameSize = videoFrame(demo);
-  const shots = opts.screenshotDir ? stepScreenshots(demo, opts.screenshotDir, log, [opts.outputPath, capturesRoot(opts.captureRoot)]) : null;
+  // Read before a terminal script's shell starts, which can write into its checkout.
+  const shots = opts.screenshotDir ? stepScreenshots(demo, opts.screenshotDir, log, await driverReach(demo, opts), [opts.outputPath, capturesRoot(opts.captureRoot)]) : null;
   try {
     return await proofVideo(opts, demo, start, frameSize, shots, log);
   } catch (e) {
@@ -233,9 +239,9 @@ async function proofVideo(opts: CaptureProofOptions, demo: Demo, start: Viewport
   writeFileSync(path.join(capturesDir, 'manifest.json'), JSON.stringify(manifest, null, 2));
   writeFileSync(path.join(capturesDir, 'issues.json'), JSON.stringify(issues, null, 2));
 
-  // Before the video exists, so a run whose screenshots' record cannot be written, or whose
+  // Before the video exists, so a run whose screenshots' records cannot be written, or whose
   // video's earlier record cannot be removed, saves nothing.
-  shots?.saveText();
+  shots?.saveRecords();
   if (!shell) {
     try {
       dropTextRecord(opts.outputPath);

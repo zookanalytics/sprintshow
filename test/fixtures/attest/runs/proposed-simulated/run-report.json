@@ -1,0 +1,595 @@
+{
+  "version": 4,
+  "runId": "run_my6u20am-02185af9b8af1297",
+  "engine": {
+    "name": "@sageox/attest",
+    "version": "0.5.2",
+    "corpusHash": "sha256:e3350f802d0f799d7687bc3efa1f0ee4348e3b792e08358a83ecf10f111f1d02",
+    "fixtures": [
+      {
+        "location": "/fixtures/sample-app/index.html",
+        "size": 6987,
+        "sha256": "5e04045d7430b97350a3275565513bdc420e1666ae1f18262bc22fac74084227"
+      }
+    ],
+    "corpusRoot": "acceptance"
+  },
+  "createdAt": "2026-12-28T05:24:48.952Z",
+  "durationMs": 3398,
+  "finalizeStatus": "failed",
+  "scenarios": [
+    {
+      "scenarioInstanceId": "features-clear-done-the-board-offers-clear-done-i0-d59ba8dc",
+      "feature": "features/clear-done.feature",
+      "report": {
+        "version": 2,
+        "scenario": "The board offers Clear done",
+        "rule": null,
+        "outcome": "failed",
+        "sessionStatus": "completed",
+        "startedAt": "2026-12-28T05:24:48.952Z",
+        "durationMs": 2876,
+        "sessions": [
+          {
+            "persona": "sam",
+            "sessionId": "sid_my6u20fs-f0105f88fabca445",
+            "baseRelease": "985189021f0c0c7f"
+          }
+        ],
+        "steps": [
+          {
+            "stepText": "Sam opens the board",
+            "phase": "given",
+            "persona": "sam",
+            "source": {
+              "l2File": "business-actions/open-board.md",
+              "kind": "action"
+            },
+            "status": "passed",
+            "startedAt": "2026-12-28T05:24:51.745Z",
+            "durationMs": 19,
+            "operations": [
+              {
+                "call": {
+                  "surface": "web",
+                  "module": "tasks",
+                  "verb": "openBoard"
+                },
+                "status": "passed",
+                "durationMs": 1,
+                "diagnostics": [
+                  {
+                    "severity": "info",
+                    "code": "attest.web.dispatch",
+                    "message": "web goto → file://fixtures/sample-app/index.html (timeout 30000ms)",
+                    "detail": {
+                      "action": "goto",
+                      "effectiveTimeoutMs": 30000
+                    }
+                  },
+                  {
+                    "severity": "info",
+                    "code": "attest.web.cache-decision",
+                    "message": "web cache bypass for web-goto",
+                    "detail": {
+                      "action": "goto",
+                      "slug": "web-goto",
+                      "status": "bypass",
+                      "cacheRoot": ".attest/cache/web",
+                      "promoted": false
+                    }
+                  }
+                ],
+                "evidence": [
+                  {
+                    "kind": "screenshot",
+                    "path": "web/001-goto.png",
+                    "label": "goto after-screenshot"
+                  }
+                ],
+                "envelope": {
+                  "version": 1,
+                  "status": "completed",
+                  "data": {
+                    "opened": true
+                  },
+                  "diagnostics": [
+                    {
+                      "severity": "info",
+                      "code": "attest.web.dispatch",
+                      "message": "web goto → file://fixtures/sample-app/index.html (timeout 30000ms)",
+                      "detail": {
+                        "action": "goto",
+                        "effectiveTimeoutMs": 30000
+                      }
+                    },
+                    {
+                      "severity": "info",
+                      "code": "attest.web.cache-decision",
+                      "message": "web cache bypass for web-goto",
+                      "detail": {
+                        "action": "goto",
+                        "slug": "web-goto",
+                        "status": "bypass",
+                        "cacheRoot": ".attest/cache/web",
+                        "promoted": false
+                      }
+                    }
+                  ],
+                  "evidence": [
+                    {
+                      "kind": "screenshot",
+                      "path": "web/001-goto.png",
+                      "label": "goto after-screenshot"
+                    }
+                  ],
+                  "llm": [],
+                  "subActions": [
+                    {
+                      "seq": 1,
+                      "executor": "web",
+                      "kind": "goto",
+                      "label": "Open the sample app",
+                      "status": "completed",
+                      "durationMs": 1,
+                      "failureMessage": null,
+                      "cacheStatus": "bypass",
+                      "llm": null,
+                      "evidence": [
+                        {
+                          "kind": "screenshot",
+                          "path": "web/001-goto.png",
+                          "label": "goto after-screenshot"
+                        }
+                      ]
+                    }
+                  ],
+                  "verbTitle": "Open the board",
+                  "timing": {
+                    "startedAt": "2026-12-28T05:24:52.221Z",
+                    "durationMs": 1
+                  }
+                },
+                "checks": [
+                  {
+                    "check": "the board opened",
+                    "expr": ".data.opened == true",
+                    "outcome": "passed",
+                    "actual": null
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "stepText": "Sam is offered Clear done",
+            "phase": "then",
+            "persona": "sam",
+            "source": {
+              "l2File": "verifications/clear-done-offered.md",
+              "kind": "verification"
+            },
+            "status": "failed",
+            "startedAt": "2026-12-28T05:24:51.764Z",
+            "durationMs": 5,
+            "operations": [
+              {
+                "call": {
+                  "surface": "web",
+                  "module": "tasks",
+                  "verb": "clearDoneOffered"
+                },
+                "status": "failed",
+                "durationMs": 0,
+                "diagnostics": [
+                  {
+                    "severity": "error",
+                    "code": "attest.web.unsupported-browser",
+                    "message": "web.inspect requires a real browser; simulated mode provides no live browser coverage"
+                  },
+                  {
+                    "severity": "error",
+                    "code": "attest.runner.step-failed",
+                    "message": "the board shows a Clear done button: .data.offered == true but got false"
+                  }
+                ],
+                "evidence": [],
+                "envelope": {
+                  "version": 1,
+                  "status": "completed",
+                  "data": {
+                    "offered": false
+                  },
+                  "diagnostics": [
+                    {
+                      "severity": "error",
+                      "code": "attest.web.unsupported-browser",
+                      "message": "web.inspect requires a real browser; simulated mode provides no live browser coverage"
+                    }
+                  ],
+                  "evidence": [],
+                  "llm": [],
+                  "subActions": [
+                    {
+                      "seq": 1,
+                      "executor": "web",
+                      "kind": "inspect",
+                      "label": "Look for Clear done on the board",
+                      "status": "failed",
+                      "durationMs": 0,
+                      "failureMessage": "real browser required",
+                      "cacheStatus": "bypass",
+                      "llm": null,
+                      "evidence": []
+                    }
+                  ],
+                  "verbTitle": "Look for Clear done on the board",
+                  "timing": {
+                    "startedAt": "2026-12-28T05:24:52.238Z",
+                    "durationMs": 0
+                  }
+                },
+                "checks": [
+                  {
+                    "check": "the board shows a Clear done button",
+                    "expr": ".data.offered == true",
+                    "outcome": "failed",
+                    "actual": false
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "pulledEvidence": [],
+        "diagnostics": [
+          {
+            "severity": "error",
+            "code": "attest.runner.scenario-failed",
+            "message": "the board shows a Clear done button: .data.offered == true but got false"
+          },
+          {
+            "severity": "info",
+            "code": "attest.backend.shuru.substrate-version",
+            "message": "session substrate: shuru 0.13.0 (`shuru --version`, captured at spawn)"
+          },
+          {
+            "severity": "warning",
+            "code": "attest.runner.evidence-pull-failed",
+            "message": "evidence ref \"web/001-goto.png\" of session sid_my6u20fs-f0105f88fabca445 (persona \"sam\") has no bytes under the run directory — a step recorded the ref but the session's artifact listing never named it, so it was not pulled"
+          }
+        ],
+        "llm": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "reasoningTokens": 0,
+          "cachedInputTokens": 0,
+          "inferenceTimeMs": 0,
+          "costUsd": 0,
+          "verbCallCount": 0,
+          "meteredCallCount": 0,
+          "llmCallCount": 0
+        }
+      }
+    },
+    {
+      "scenarioInstanceId": "features-clear-done-clearing-removes-only-the-done-tasks-i1-d59ba8dc",
+      "feature": "features/clear-done.feature",
+      "report": {
+        "version": 2,
+        "scenario": "Clearing removes only the done tasks",
+        "rule": null,
+        "outcome": "failed",
+        "sessionStatus": "completed",
+        "startedAt": "2026-12-28T05:24:48.953Z",
+        "durationMs": 3210,
+        "sessions": [
+          {
+            "persona": "sam",
+            "sessionId": "sid_my6u20ft-93f1c795ebeaeef4",
+            "baseRelease": "985189021f0c0c7f"
+          }
+        ],
+        "steps": [
+          {
+            "stepText": "Sam has a list with one open task and one done task",
+            "phase": "given",
+            "persona": "sam",
+            "source": {
+              "l2File": "business-actions/list-with-one-done.md",
+              "kind": "action"
+            },
+            "status": "failed",
+            "startedAt": "2026-12-28T05:24:51.970Z",
+            "durationMs": 62,
+            "operations": [
+              {
+                "call": {
+                  "surface": "web",
+                  "module": "tasks",
+                  "verb": "listWithOneDone"
+                },
+                "status": "failed",
+                "durationMs": 16,
+                "diagnostics": [
+                  {
+                    "severity": "info",
+                    "code": "attest.web.dispatch",
+                    "message": "web goto → file://fixtures/sample-app/index.html (timeout 30000ms)",
+                    "detail": {
+                      "action": "goto",
+                      "effectiveTimeoutMs": 30000
+                    }
+                  },
+                  {
+                    "severity": "info",
+                    "code": "attest.web.cache-decision",
+                    "message": "web cache bypass for web-goto",
+                    "detail": {
+                      "action": "goto",
+                      "slug": "web-goto",
+                      "status": "bypass",
+                      "cacheRoot": ".attest/cache/web",
+                      "promoted": false
+                    }
+                  },
+                  {
+                    "severity": "error",
+                    "code": "attest.web.unsupported-browser",
+                    "message": "web.fill requires a real browser; simulated mode provides no live browser coverage"
+                  },
+                  {
+                    "severity": "error",
+                    "code": "attest.web.unsupported-browser",
+                    "message": "web.fill requires a real browser; simulated mode provides no live browser coverage"
+                  },
+                  {
+                    "severity": "error",
+                    "code": "attest.web.unsupported-browser",
+                    "message": "web.click requires a real browser; simulated mode provides no live browser coverage"
+                  },
+                  {
+                    "severity": "error",
+                    "code": "attest.runner.step-failed",
+                    "message": "both tasks were added: .data.added == 2 but got 0"
+                  }
+                ],
+                "evidence": [
+                  {
+                    "kind": "screenshot",
+                    "path": "web/001-goto.png",
+                    "label": "goto after-screenshot"
+                  }
+                ],
+                "envelope": {
+                  "version": 1,
+                  "status": "completed",
+                  "data": {
+                    "added": 0,
+                    "markedDone": false
+                  },
+                  "diagnostics": [
+                    {
+                      "severity": "info",
+                      "code": "attest.web.dispatch",
+                      "message": "web goto → file://fixtures/sample-app/index.html (timeout 30000ms)",
+                      "detail": {
+                        "action": "goto",
+                        "effectiveTimeoutMs": 30000
+                      }
+                    },
+                    {
+                      "severity": "info",
+                      "code": "attest.web.cache-decision",
+                      "message": "web cache bypass for web-goto",
+                      "detail": {
+                        "action": "goto",
+                        "slug": "web-goto",
+                        "status": "bypass",
+                        "cacheRoot": ".attest/cache/web",
+                        "promoted": false
+                      }
+                    },
+                    {
+                      "severity": "error",
+                      "code": "attest.web.unsupported-browser",
+                      "message": "web.fill requires a real browser; simulated mode provides no live browser coverage"
+                    },
+                    {
+                      "severity": "error",
+                      "code": "attest.web.unsupported-browser",
+                      "message": "web.fill requires a real browser; simulated mode provides no live browser coverage"
+                    },
+                    {
+                      "severity": "error",
+                      "code": "attest.web.unsupported-browser",
+                      "message": "web.click requires a real browser; simulated mode provides no live browser coverage"
+                    }
+                  ],
+                  "evidence": [
+                    {
+                      "kind": "screenshot",
+                      "path": "web/001-goto.png",
+                      "label": "goto after-screenshot"
+                    }
+                  ],
+                  "llm": [],
+                  "subActions": [
+                    {
+                      "seq": 1,
+                      "executor": "web",
+                      "kind": "goto",
+                      "label": "Open the sample app",
+                      "status": "completed",
+                      "durationMs": 15,
+                      "failureMessage": null,
+                      "cacheStatus": "bypass",
+                      "llm": null,
+                      "evidence": [
+                        {
+                          "kind": "screenshot",
+                          "path": "web/001-goto.png",
+                          "label": "goto after-screenshot"
+                        }
+                      ]
+                    },
+                    {
+                      "seq": 2,
+                      "executor": "web",
+                      "kind": "fill",
+                      "label": "Type \"Write the release notes\"",
+                      "status": "failed",
+                      "durationMs": 0,
+                      "failureMessage": "real browser required",
+                      "cacheStatus": "bypass",
+                      "llm": null,
+                      "evidence": []
+                    },
+                    {
+                      "seq": 3,
+                      "executor": "web",
+                      "kind": "fill",
+                      "label": "Type \"Fix the login bug\"",
+                      "status": "failed",
+                      "durationMs": 0,
+                      "failureMessage": "real browser required",
+                      "cacheStatus": "bypass",
+                      "llm": null,
+                      "evidence": []
+                    },
+                    {
+                      "seq": 4,
+                      "executor": "web",
+                      "kind": "click",
+                      "label": "Mark \"Write the release notes\" done",
+                      "status": "failed",
+                      "durationMs": 0,
+                      "failureMessage": "real browser required",
+                      "cacheStatus": "bypass",
+                      "llm": null,
+                      "evidence": []
+                    }
+                  ],
+                  "verbTitle": "Start a list with one open task and one done task",
+                  "timing": {
+                    "startedAt": "2026-12-28T05:24:52.464Z",
+                    "durationMs": 16
+                  }
+                },
+                "checks": [
+                  {
+                    "check": "both tasks were added",
+                    "expr": ".data.added == 2",
+                    "outcome": "failed",
+                    "actual": 0
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "stepText": "Sam clears the done tasks",
+            "phase": "when",
+            "persona": "sam",
+            "source": {
+              "l2File": "business-actions/clear-done.md",
+              "kind": "action"
+            },
+            "status": "skipped",
+            "startedAt": "2026-12-28T05:24:52.032Z",
+            "durationMs": 0,
+            "operations": [
+              {
+                "call": {
+                  "surface": "web",
+                  "module": "tasks",
+                  "verb": "clearDone"
+                },
+                "status": "skipped",
+                "durationMs": 0,
+                "diagnostics": [],
+                "evidence": [],
+                "checks": []
+              }
+            ]
+          },
+          {
+            "stepText": "only the open task is left",
+            "phase": "then",
+            "persona": "sam",
+            "source": {
+              "l2File": "verifications/only-open-left.md",
+              "kind": "verification"
+            },
+            "status": "skipped",
+            "startedAt": "2026-12-28T05:24:52.032Z",
+            "durationMs": 0,
+            "operations": [
+              {
+                "call": {
+                  "surface": "web",
+                  "module": "tasks",
+                  "verb": "listedTasks"
+                },
+                "status": "skipped",
+                "durationMs": 0,
+                "diagnostics": [],
+                "evidence": [],
+                "checks": []
+              }
+            ]
+          }
+        ],
+        "pulledEvidence": [],
+        "diagnostics": [
+          {
+            "severity": "error",
+            "code": "attest.runner.scenario-failed",
+            "message": "both tasks were added: .data.added == 2 but got 0"
+          },
+          {
+            "severity": "info",
+            "code": "attest.backend.shuru.substrate-version",
+            "message": "session substrate: shuru 0.13.0 (`shuru --version`, captured at spawn)"
+          },
+          {
+            "severity": "warning",
+            "code": "attest.runner.evidence-pull-failed",
+            "message": "evidence ref \"web/001-goto.png\" of session sid_my6u20ft-93f1c795ebeaeef4 (persona \"sam\") has no bytes under the run directory — a step recorded the ref but the session's artifact listing never named it, so it was not pulled"
+          }
+        ],
+        "llm": {
+          "promptTokens": 0,
+          "completionTokens": 0,
+          "reasoningTokens": 0,
+          "cachedInputTokens": 0,
+          "inferenceTimeMs": 0,
+          "costUsd": 0,
+          "verbCallCount": 0,
+          "meteredCallCount": 0,
+          "llmCallCount": 0
+        }
+      }
+    }
+  ],
+  "network": {
+    "allowHosts": [],
+    "enforced": true,
+    "unrestricted": false
+  },
+  "browser": {
+    "mode": "simulated"
+  },
+  "diagnostics": [],
+  "llmTotals": {
+    "promptTokens": 0,
+    "completionTokens": 0,
+    "reasoningTokens": 0,
+    "cachedInputTokens": 0,
+    "inferenceTimeMs": 0,
+    "costUsd": 0,
+    "verbCallCount": 0,
+    "meteredCallCount": 0,
+    "llmCallCount": 0
+  }
+}

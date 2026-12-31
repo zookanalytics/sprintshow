@@ -21,18 +21,19 @@
 // before the step ended (ios.ts).
 //
 // Given a screenshot directory, it saves a PNG of the state each step leaves
-// (screenshot.ts) in the page it films. That page alone holds the app's state, since
-// another page would have to drive the app again, so a still that leaves out the engine's
-// chrome is a frame the filmed page draws, and the recording can show it. A surface that
-// takes its own stills, such as an iOS app, whose still is the device's own screenshot,
-// changes nothing in the page, so the video cuts nothing for it. The video cuts
-// the frames of the stretch in which each still is taken, reaching a little before the
-// still and a little past the first frame of the recording that shows the walkthrough
-// again (stillCuts). A still waits for the animations running in the page to end, the
-// engine's as well as the app's, and the engine changes nothing else the video can show
-// for a while on either side of it. So unless the app moves on its own, the page holds
-// one state on both sides of a cut, and the video runs on as if no still were taken. Each
-// mark the narration is laid on moves up by the frames the cuts before it drop.
+// (screenshot.ts) in the page it films, and the record of each step beside the directory
+// (step-record.ts). That page alone holds the app's state, since another page would have
+// to drive the app again, so a still that leaves out the engine's chrome is a frame the
+// filmed page draws, and the recording can show it. A surface that takes its own stills,
+// such as an iOS app, whose still is the device's own screenshot, changes nothing in the
+// page, so the video cuts nothing for it. The video cuts the frames of the stretch in
+// which each still is taken, reaching a little before the still and a little past the
+// first frame of the recording that shows the walkthrough again (stillCuts). A still
+// waits for the animations running in the page to end, the engine's as well as the app's,
+// and the engine changes nothing else the video can show for a while on either side of
+// it. So unless the app moves on its own, the page holds one state on both sides of a
+// cut, and the video runs on as if no still were taken. Each mark the narration is laid
+// on moves up by the frames the cuts before it drop.
 //
 // For a terminal script, it writes the text the video shows beside it (capture-text.ts):
 // each line its cover, captions and closing card show, and each line the terminal's window
@@ -48,9 +49,10 @@ import { type Browser, type BrowserContextOptions, type Page } from 'playwright'
 import type { Demo, DemoStep, ViewportSize } from './demo-script.ts';
 import { loadDemo } from './script-file.ts';
 import { requireFfmpeg, run, probeDuration, buildNarration, mixMusicBed, muxOrCopy } from './ffmpeg.ts';
-import { installPointer, runStep, connectSurface, contextOptions, launchChromium, videoFrame, type Surface } from './browser.ts';
+import { installPointer, runStep, connectSurface, contextOptions, launchChromium, videoFrame, type StepProof, type Surface } from './browser.ts';
 import { keepCaption, markFrame, removeMarker, coverInnerHtml, scrutinyInnerHtml, showCardOverlay, CAPTION_BAR, CARD } from './overlay.ts';
-import { stepScreenshots, type StepScreenshots } from './screenshot.ts';
+import { driverReach, stepScreenshots, type StepScreenshots } from './screenshot.ts';
+import type { Reach } from './server.ts';
 import { capturesRoot, makeCapturesDir, type CaptureResult } from './capture.ts';
 import { drawnLines } from './terminal.ts';
 import { dropTextRecord, laidOutLines, saveTextBeside, videoText } from './capture-text.ts';
@@ -84,8 +86,10 @@ export interface CaptureWalkthroughOptions {
   captureRoot?: string;
   /** Launch headed (ignored when `browser` is supplied). */
   headed?: boolean;
-  /** Also save a PNG of the state each step leaves into this directory, a new or empty one (stepScreenshots). */
+  /** Also save a PNG of the state each step leaves into this directory, a new or empty one (stepScreenshots), with the record of each step beside it. */
   screenshotDir?: string;
+  /** How the run reached the app or shell, for the record of each step beside `screenshotDir` (CaptureScreenshotsOptions.reach). */
+  reach?: Reach;
   log?: (m: string) => void;
 }
 
@@ -212,38 +216,39 @@ export async function watchRecording(page: Page): Promise<RecordingFrames> {
 }
 
 /**
- * Walk one step, and resolve with whether its proof held and when the browser first showed
+ * Walk one step, and resolve with what its proof came to and when the browser first showed
  * its caption. The caption stays up, through each page the step's actions load, until the
  * next step's replaces it. Given `shown`, it hands it each caption it shows, with when the
  * browser first showed it.
  */
-async function walkStep(page: Page, base: string, step: DemoStep, total: number, log: (m: string) => void, shown: ((at: number) => Promise<void>) | null): Promise<{ proved: boolean; shownAt: number }> {
+async function walkStep(page: Page, base: string, step: DemoStep, total: number, log: (m: string) => void, shown: ((at: number) => Promise<void>) | null): Promise<{ proof: StepProof; shownAt: number }> {
   let shownAt = Date.now();
-  const { proved } = await runStep(page, base, step, total, true, log, async () => {
+  const proof = await runStep(page, base, step, total, true, log, async () => {
     shownAt = await keepCaption(page, step.index, total, step.narration, false);
     await shown?.(shownAt);
   });
-  if (!proved) {
+  if (!proof.proved) {
     const failedAt = await keepCaption(page, step.index, total, step.narration, true);
     await shown?.(failedAt);
     await page.waitForTimeout(FAIL_HOLD_MS);
   }
-  return { proved, shownAt };
+  return { proof, shownAt };
 }
 
 /**
- * Save the screenshot of the step just walked, once the surface has settled, and return
- * the stretch of the recording that taking it can show, or null for a surface that takes
- * its own stills (Surface.still), which changes nothing in the page. Once the still is
- * taken, a frame that shows nothing new is drawn (markFrame), and every frame drawn after
- * the one the browser first shows it in shows the walkthrough again. A recording places a
- * frame at the time it was drawn, which comes before the time it was shown, and it can
- * miss a frame, holding the still's page for as long as the page draws no other. So such
- * frames are drawn until one drawn after the first reaches the recording.
+ * Save the screenshot of the step just walked, whose proof came to `proof`, once the
+ * surface has settled, and return the stretch of the recording that taking it can show, or
+ * null for a surface that takes its own stills (Surface.still), which changes nothing in
+ * the page. Once the still is taken, a frame that shows nothing new is drawn (markFrame),
+ * and every frame drawn after the one the browser first shows it in shows the walkthrough
+ * again. A recording places a frame at the time it was drawn, which comes before the time
+ * it was shown, and it can miss a frame, holding the still's page for as long as the page
+ * draws no other. So such frames are drawn until one drawn after the first reaches the
+ * recording.
  */
-export async function screenshotStep(page: Page, surface: Surface, shots: StepScreenshots, recording: RecordingFrames, step: DemoStep, log: (m: string) => void): Promise<Still | null> {
+export async function screenshotStep(page: Page, surface: Surface, shots: StepScreenshots, recording: RecordingFrames, step: DemoStep, proof: StepProof, log: (m: string) => void): Promise<Still | null> {
   await surface.settle();
-  const from = await shots.take(page, surface, step, QUIET_MS);
+  const from = await shots.take(page, surface, step, proof, QUIET_MS);
   if (surface.still) return null;
   const shown = (await markFrame(page)) ?? Date.now();
   try {
@@ -279,7 +284,8 @@ export async function captureWalkthrough(opts: CaptureWalkthroughOptions): Promi
   // Read before anything is written or launched: a device the registry does not hold throws here.
   const device = contextOptions(demo);
   const frameSize = videoFrame(demo);
-  const shots = opts.screenshotDir ? stepScreenshots(demo, opts.screenshotDir, log, [opts.outputPath, capturesRoot(opts.captureRoot)]) : null;
+  // Read before a terminal script's shell starts, which can write into its checkout.
+  const shots = opts.screenshotDir ? stepScreenshots(demo, opts.screenshotDir, log, await driverReach(demo, opts), [opts.outputPath, capturesRoot(opts.captureRoot)]) : null;
   try {
     return await walkthroughVideo(opts, demo, device, frameSize, shots, log);
   } catch (e) {
@@ -296,9 +302,9 @@ async function walkthroughVideo(opts: CaptureWalkthroughOptions, demo: Demo, dev
   const { segments, stills, failures, webmPath, flushedAt, recording, openedAt, shell, shown } = await withBrowser(opts, (browser) => film(browser, opts, demo, recorded, shots, log));
 
   if (!webmPath) throw new Error('walkthrough: recording produced no video (recordVideo did not write a file)');
-  // Before the video exists, so a run whose screenshots' record cannot be written, or whose
+  // Before the video exists, so a run whose screenshots' records cannot be written, or whose
   // video's earlier record cannot be removed, saves nothing.
-  shots?.saveText();
+  shots?.saveRecords();
   if (!shell) {
     try {
       dropTextRecord(opts.outputPath);
@@ -455,14 +461,14 @@ async function film(browser: Browser, opts: CaptureWalkthroughOptions, demo: Dem
       segments.push({ narration: demo.title, wall: cover, card: true });
 
       for (const step of demo.steps) {
-        const { proved, shownAt } = await walkStep(page, opts.baseUrl ?? '', step, demo.steps.length, log, note?.(CAPTION_BAR) ?? null);
+        const { proof, shownAt } = await walkStep(page, opts.baseUrl ?? '', step, demo.steps.length, log, note?.(CAPTION_BAR) ?? null);
         segments.push({ narration: step.narration, wall: shownAt, card: false });
-        if (!proved) failures++;
+        if (!proof.proved) failures++;
         // The surface settles before the next step starts, so the video films where the step
         // ends, and a capture fails here, instead of filming on, once the frames of an iOS
         // app's screen stop reaching the page. Taking a still settles it first.
         if (shots) {
-          const still = await screenshotStep(page, surface, shots, recording, step, log);
+          const still = await screenshotStep(page, surface, shots, recording, step, proof, log);
           if (still) stills.push(still);
         } else {
           await surface.settle();

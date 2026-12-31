@@ -303,7 +303,7 @@ describe('the terminal surface', { concurrency: true, skip }, () => {
     const { dir, cleanup } = scratchDir();
     try {
       await withTerminal(md, dir, async (page, demo, lines) => {
-        assert.deepEqual(await runSteps(page, demo, lines), [{ proved: true, manual: false, reason: '' }], lines.join('\n'));
+        assert.deepEqual(await runSteps(page, demo, lines), [{ proved: true, manual: false, reason: '', checks: [{ check: 'prove', outcome: 'passed' }] }], lines.join('\n'));
         // `$ echo abc…z` takes rows 1 and 2, its output rows 3 and 4, and the prompt row 5.
         for (const [a, holds] of [
           ['row 3 ~ /^abcdefghijklmnopqrst$/', true],
@@ -338,7 +338,7 @@ describe('the terminal surface', { concurrency: true, skip }, () => {
     const { dir, cleanup } = scratchDir();
     try {
       await withTerminal(md, dir, async (page, demo, lines) => {
-        assert.deepEqual(await runSteps(page, demo, lines), [{ proved: true, manual: false, reason: '' }], lines.join('\n'));
+        assert.deepEqual(await runSteps(page, demo, lines), [{ proved: true, manual: false, reason: '', checks: [{ check: 'prove', outcome: 'passed' }] }], lines.join('\n'));
         await terminalWaitForScreen(page, parseMatcher('/^ready$/i'), ACTION_TIMEOUT);
         // `$ echo READY` is row 1 and its output row 2. An m of the script's own is not added twice.
         for (const [a, holds] of [

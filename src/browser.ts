@@ -372,6 +372,22 @@ export async function awaitAssertion(page: Page, a: Assertion, timeoutMs: number
   return pollAssertion(page, a, timeoutMs, (holds) => holds);
 }
 
+/**
+ * How one of a step's checks came out. `passed`: its `_Prove:_` held, or its `_Fail if:_`
+ * did not match. `failed`: its `_Prove:_` did not hold, or its `_Fail if:_` matched.
+ * `error`: it could not be checked, because checking it still threw once the step's time
+ * to settle had passed. `not-reached`: a `_Fail if:_` left unchecked because the step's
+ * `_Prove:_` had already failed it. `manual`: a line that carries no machine assertion, so
+ * nothing checked it against the page.
+ */
+export type CheckOutcome = 'passed' | 'failed' | 'error' | 'not-reached' | 'manual';
+
+/** One of a step's checks, its `_Prove:_` or its `_Fail if:_`, and how it came out. */
+export interface CheckResult {
+  check: 'prove' | 'fail-if';
+  outcome: CheckOutcome;
+}
+
 /** What one step's proof came to. */
 export interface StepProof {
   /** The step's `_Prove:_` held and its `_Fail if:_` did not match. A step with neither records a manual proof. */
@@ -380,6 +396,8 @@ export interface StepProof {
   manual: boolean;
   /** Why the proof failed, or '' when it held. */
   reason: string;
+  /** How each of the step's `_Prove:_` and `_Fail if:_` lines came out, in that order, for each it has. */
+  checks: CheckResult[];
 }
 
 /**
@@ -409,15 +427,21 @@ export async function runStep(page: Page, base: string, step: DemoStep, total: n
   let reason = '';
   const prove = step.prove?.assertion;
   const failIf = step.failIf?.assertion;
+  // A line with no machine assertion is the reader's to check.
+  let proveOutcome: CheckOutcome = 'manual';
+  let failIfOutcome: CheckOutcome = 'manual';
   if (prove) {
     try {
       proved = await awaitAssertion(page, prove, PROVE_TIMEOUT);
+      proveOutcome = proved ? 'passed' : 'failed';
       if (!proved) reason = `_Prove:_ did not hold: \`${prove.raw}\``;
     } catch (e) {
       proved = false;
+      proveOutcome = 'error';
       reason = `_Prove:_ could not be checked: \`${prove.raw}\` (${(e as Error).message.split('\n')[0]})`;
     }
   }
+  if (failIf && !proved) failIfOutcome = 'not-reached';
   if (proved && failIf) {
     // A `_Fail if:_` is checked once, when it first answers. A check that throws is tried
     // again for as long as a `_Prove:_` is polled, which is the time a step's page is given
@@ -425,16 +449,24 @@ export async function runStep(page: Page, base: string, step: DemoStep, total: n
     try {
       if (await pollAssertion(page, failIf, PROVE_TIMEOUT, () => true)) {
         proved = false;
+        failIfOutcome = 'failed';
         reason = `_Fail if:_ condition matched: \`${failIf.raw}\``;
+      } else {
+        failIfOutcome = 'passed';
       }
     } catch (e) {
       proved = false;
+      failIfOutcome = 'error';
       reason = `_Fail if:_ could not be checked: \`${failIf.raw}\` (${(e as Error).message.split('\n')[0]})`;
     }
   }
   const manual = !prove && !failIf;
+  const checks: CheckResult[] = [
+    ...(step.prove ? [{ check: 'prove' as const, outcome: proveOutcome }] : []),
+    ...(step.failIf ? [{ check: 'fail-if' as const, outcome: failIfOutcome }] : []),
+  ];
   log(proved ? (manual ? '  ✓ (manual — no machine assertion)' : '  ✓ proof held') : `  ✗ ${reason}`);
-  return { proved, manual, reason };
+  return { proved, manual, reason, checks };
 }
 
 /** What a capture drives a demo's steps against, once it is up in a page. */

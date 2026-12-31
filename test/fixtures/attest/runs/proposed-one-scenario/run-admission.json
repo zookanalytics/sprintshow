@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "runId": "run_my6u1dsd-72b615ddd742fe3c",
+  "producer": {
+    "name": "@sageox/attest",
+    "version": "0.5.2"
+  },
+  "git": {
+    "branch": null,
+    "commitSha": "69e6e4a1dc5ee3a7697ec9e1d5b265c216f4b07e",
+    "dirty": true
+  },
+  "startedAt": "2026-12-28T05:24:19.596Z",
+  "corpusKey": "attest:zookanalytics/sprintshow:attest-showcase/acceptance/features"
+}

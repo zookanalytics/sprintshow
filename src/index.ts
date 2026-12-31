@@ -1,7 +1,7 @@
 // Public library API for @zookanalytics/sprintshow.
 //
-// The CLI (`sprintshow run|screenshot|assemble|lint|surface|provision`) is one consumer of
-// this API; the same functions are importable for the seed-test bootstrap (hand
+// The CLI (`sprintshow run|screenshot|assemble|evidence|showcase|lint|surface|provision`)
+// is one consumer of this API; the same functions are importable for the seed-test bootstrap (hand
 // `captureProof` or `captureScreenshot` a ready page) and for embedding the engine in
 // another tool.
 
@@ -23,11 +23,26 @@ export { runDemo, runScreenshot, type RunDemoOptions, type RunResult, type RunSc
 // what it holds, the text each picture or video shows and the command its shell ran under.
 export { textRecordPath, type TextRecord } from './capture-text.ts';
 
+// The record a run writes beside its screenshots: where it is, and what it holds, each
+// step's outcome and checks, what made the PNGs, and how the run reached its app.
+export { stepRecordPath, type StepRecord, type StepEntry, type StepOutcome, type Maker } from './step-record.ts';
+export { type Checkout, type NoCheckout } from './checkout.ts';
+
 // The linter core + CLI.
 export { lintDemo, lintCli, looksLikeDirective, looksLikeAssertion, outputPathFor, type Finding, type Severity, type LintEnv } from './lint.ts';
 
+// Evidence a showcase draws on: a completed Attest run read as recorded (readAttestRun), and
+// what a location holds (readEvidence), which `sprintshow evidence` prints.
+export { readAttestRun, ATTEST_ENGINE, ATTEST_VERSIONS_READ, type AttestRun, type AttestScenario, type AttestStep, type AttestOperation, type AttestCheck, type AttestEvidence, type AttestNotRun, type AttestCheckout } from './attest.ts';
+export { readEvidence, type Evidence, type ValidationRunEvidence, type RunListing, type RunListingEntry } from './evidence.ts';
+
+// The showcase request, request lint over its evidence, and the showcase made from it.
+export { parseRequest, REQUEST_VERSION, type ShowcaseRequest, type Scene, type Side, type EvidenceEntry, type Absence, type Role } from './showcase-request.ts';
+export { lintRequest, lintRequestCli, resolveRequest, type Resolution } from './request-lint.ts';
+export { makeShowcase, type ShowcaseOptions, type ShowcaseResult } from './showcase.ts';
+
 // The server seam, and the app an iOS app script drives.
-export { ensureServer, ensureIosApp, DEFAULT_PORT, type ServeOptions, type ServerHandle } from './server.ts';
+export { ensureServer, ensureIosApp, DEFAULT_PORT, type ServeOptions, type ServerHandle, type Reach, type StartedBy, type FoundWhy } from './server.ts';
 export { parseSimulatorUrl, simulatorUrl, SIMULATOR_URL_FORM, type SimulatorApp } from './simulator.ts';
 
 // What `sprintshow provision` installs. `appium`, for an iOS app script: Appium and its
@@ -45,7 +60,7 @@ export { copySamples } from './samples.ts';
 // runs its steps through `runStep` checks each proof as the built-in captures do, and one
 // that brings its script up with `openSurface` drives a terminal or iOS app script as they
 // do. A page made with `contextOptions` is the device the script names, as theirs is.
-export { installPointer, glideAndClick, glideAndType, glideTo, runAction, runStep, checkAssertion, awaitAssertion, chromiumLaunchArgs, connectSurface, openSurface, contextOptions, videoFrame, VIEWPORT, type StepProof, type Surface, type SurfaceConnection, type OpenSurfaceOptions } from './browser.ts';
+export { installPointer, glideAndClick, glideAndType, glideTo, runAction, runStep, checkAssertion, awaitAssertion, chromiumLaunchArgs, connectSurface, openSurface, contextOptions, videoFrame, VIEWPORT, type StepProof, type CheckResult, type CheckOutcome, type Surface, type SurfaceConnection, type OpenSurfaceOptions } from './browser.ts';
 
 // ffmpeg plumbing, for callers assembling audio themselves.
 export { ffmpegBin, probeDuration, buildNarration, mixMusicBed, type NarrationSegment, type NarrationTrack } from './ffmpeg.ts';

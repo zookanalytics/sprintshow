@@ -84,6 +84,17 @@ export async function serveSite(files: Record<string, string>): Promise<Site> {
   };
 }
 
+/** Write the README's example showcase request to `dir`, each run named by its path in the committed Attest fixtures, and return the file's path. */
+export function readmeRequest(dir: string): string {
+  const block = /### The request\n[\s\S]*?```json\n([\s\S]*?)\n```/.exec(readFileSync(path.join(REPO, 'README.md'), 'utf8'));
+  assert.ok(block, "the README's request section holds a JSON example");
+  const request = JSON.parse(block[1]);
+  for (const entry of Object.values<any>(request.evidence)) entry.run = path.join(REPO, 'test', 'fixtures', 'attest', entry.run);
+  const file = path.join(dir, 'readme.json');
+  writeFileSync(file, JSON.stringify(request));
+  return file;
+}
+
 /**
  * A stand-in ffmpeg that writes an empty file at its last argument. With narration off
  * and no music bed, every ffmpeg call the still-frame assembly makes names its output
