@@ -1,5 +1,4 @@
-// Tests for a watched device (test/watched-device.ts), the live iOS tests' device, which
-// goes with its scratch dir once the test file's process ends, however it ends. A holder
+// Tests for a watched device (test/watched-device.ts), the live iOS tests' device. A holder
 // process stands in for the test file, and a stand-in xcrun, first on PATH, records each
 // command the watcher runs, so these need no simulator and run where the live tests skip.
 

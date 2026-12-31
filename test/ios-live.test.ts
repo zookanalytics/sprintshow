@@ -22,9 +22,9 @@
 // two must leave the device as it was given: the app installed and running in the same
 // process, no runner app, and its appearance and status bar as before.
 //
-// The file's device and its scratch dir go once the file's process ends, however it ends:
-// after deletes them, and when the process ends before after has, such as at a stop of the
-// run, the device's watcher does (watched-device.ts).
+// The after hook deletes the file's device and removes its scratch dir. The device comes
+// from watched-device.ts, whose header says what becomes of both when the file's process
+// ends before after has run.
 
 import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -172,8 +172,7 @@ describe('an iOS app on a simulator, through Appium', { skip }, () => {
   let pid: number | null = null;
 
   before(async () => {
-    // The device is created first, so its watcher also removes the build, should the run
-    // end during it.
+    // The device is created first, so that its watcher runs during the build too.
     const runtime = newestRuntime() as Runtime;
     const type = runtime.supportedDeviceTypes.find((t) => t.productFamily === 'iPhone');
     assert.ok(type, `iOS ${runtime.version} runs no iPhone`);
