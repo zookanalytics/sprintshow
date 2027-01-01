@@ -606,9 +606,14 @@ function withinQuotes(line: string, quotes: number): string {
   return rest;
 }
 
-/** Whether `line` closes the code block `fence` opened inside `quotes` quotes: a run of its character at least as long, and nothing else, inside those quotes. A `>` past them is the block's own text. */
+/** Whether `line` closes the code block `fence` opened inside `quotes` quotes: every one of those quotes' markers, then a run of its character at least as long, and nothing else. A `>` past them is the block's own text, and a fence short of them leaves the block open. */
 function closesFence(line: string, fence: string, quotes: number): boolean {
-  const rest = withinQuotes(line, quotes).trim();
+  let rest = line;
+  for (let n = 0; n < quotes; n++) {
+    if (!QUOTE_MARKER.test(rest)) return false;
+    rest = rest.replace(QUOTE_MARKER, '');
+  }
+  rest = rest.trim();
   return rest.length >= fence.length && [...rest].every((c) => c === fence[0]);
 }
 
