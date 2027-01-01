@@ -24,7 +24,7 @@ import { AppiumSession, freePorts } from '../src/appium.ts';
 import { connectIosApp, iosPorts, showIosApp, hasIosApp, runIosAction, type IosConnection } from '../src/ios.ts';
 import { runStep, VIEWPORT } from '../src/browser.ts';
 import { standInAppium, type Board, type StandIn } from './appium-stand-in.ts';
-import { stepScreenshots } from '../src/screenshot.ts';
+import { stepScreenshots, untilDrawn } from '../src/screenshot.ts';
 import { stepRecordPath, type StepRecord } from '../src/step-record.ts';
 import { launchBrowser, scratchDir } from './browser-fixture.ts';
 
@@ -59,6 +59,7 @@ async function solid(color: string): Promise<{ jpeg: Buffer; png: Buffer }> {
   const page = await browser!.newPage({ viewport: { width: 200, height: 400 } });
   try {
     await page.setContent(`<body style="margin:0;background:${color}"></body>`);
+    await untilDrawn(page);
     return { jpeg: await page.screenshot({ type: 'jpeg', quality: 90 }), png: await page.screenshot({ type: 'png' }) };
   } finally {
     await page.close();

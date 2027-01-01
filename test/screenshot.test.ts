@@ -14,7 +14,8 @@
 // to hold a row of it saves nothing, and says the scale is too large. So does a viewport
 // one capture cannot hold whole, before the page is driven, while an element at that
 // scale is captured whole. A capture that leaves out the page's white background gives it
-// back, so the next capture of the same page has it.
+// back, so the next capture of the same page has it. A capture starts only once the page
+// has begun two animation frames since it was asked for.
 //
 // The tests that drive a page need a headless Chromium and skip without one (see
 // browser-fixture.ts).
@@ -26,7 +27,7 @@ import path from 'node:path';
 import type { Page } from 'playwright';
 
 import { parseDemoScript } from '../src/demo-script.ts';
-import { captureHeightLimit, captureScreenshot, checkViewportScale, AREA_CONFLICT } from '../src/screenshot.ts';
+import { captureHeightLimit, captureOf, captureScreenshot, checkViewportScale, AREA_CONFLICT } from '../src/screenshot.ts';
 import { ensureServer } from '../src/server.ts';
 import { launchBrowser, serveSite, scratchDir, writeFiles, runCli, stepLines, pngSize, pngPixels, pixelsApart, alphaAt, HIGH_DPI_ARGS, REPO } from './browser-fixture.ts';
 
@@ -492,6 +493,32 @@ test('a capture after a transparent one on the same page has the default white b
     }
   } finally {
     await site.close();
+  }
+});
+
+test('a capture waits until the page has begun two animation frames since it was asked for', { skip }, async () => {
+  const { dir, cleanup } = scratchDir();
+  const page = await browser!.newPage();
+  try {
+    // Each frame keeps the page busy for 200 ms, so no two begin in the moment between asking
+    // for a capture and starting it unless the capture waits for them.
+    await page.setContent(
+      '<body><script>window.begun = 0; requestAnimationFrame(function frame() { begun++; const end = performance.now() + 200; while (performance.now() < end); requestAnimationFrame(frame); });</script></body>',
+    );
+    const begun = (): Promise<number> => page.evaluate(() => (window as unknown as { begun: number }).begun);
+    const capture = await captureOf(page, 'viewport', 'a viewport');
+    const asked = await begun();
+    let started = -1;
+    const screenshot = page.screenshot.bind(page);
+    (page as { screenshot: Page['screenshot'] }).screenshot = async (opts) => {
+      started = await begun();
+      return screenshot(opts);
+    };
+    await capture.save({ path: path.join(dir, 'drawn.png') });
+    assert.ok(started >= asked + 2, `the capture started ${started - asked} frame(s) after it was asked for`);
+  } finally {
+    await page.close();
+    cleanup();
   }
 });
 
