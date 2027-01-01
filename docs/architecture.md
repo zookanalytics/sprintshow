@@ -220,8 +220,7 @@ What a user runs, and the domains each draws on:
 ## Decisions
 
 - A demo script is markdown that reads as a walkthrough and carries its directives in
-  backticks, so one file documents a demo and drives it. A fenced code block in it is an
-  example, and nothing in one runs.
+  backticks, so one file documents a demo and drives it.
 - The parser keeps what it does not recognize as prose, and the linter reports it. A
   draft in the generic `demo:capture` dialect runs unedited, and adapting one only adds
   lines.
