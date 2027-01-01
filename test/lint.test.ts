@@ -399,9 +399,9 @@ test('a resize whose size does not parse is an ERROR; a bare resize and a well-f
   const form = '<width>x<height>, each side from 200 to 3840 CSS pixels';
   assert.deepEqual(
     findings.filter((f) => f.severity === 'error'),
-    ['resize 1280x80O', 'resize 99999x800'].map((code) => ({ severity: 'error', step: 1, message: `\`${code}\` does not name a size, ${form} — it is IGNORED at capture time, and the steps after it run at the size before it.` })),
+    ['resize 1280x80O', 'resize 99999x800'].map((code, i) => ({ severity: 'error', step: 1, line: 8 + i, message: `\`${code}\` does not name a size, ${form} — it is IGNORED at capture time, and the steps after it run at the size before it.` })),
   );
-  assert.deepEqual(findings.filter((f) => f.step === 2), [{ severity: 'warn', step: 2, message: `\`resize\` has malformed arguments: it needs a size, ${form} — it is IGNORED at capture time.` }]);
+  assert.deepEqual(findings.filter((f) => f.step === 2), [{ severity: 'warn', step: 2, line: 14, message: `\`resize\` has malformed arguments: it needs a size, ${form} — it is IGNORED at capture time.` }]);
 });
 
 test('a terminal script that names a device is warned that its captures ignore it', () => {
@@ -455,4 +455,60 @@ test("a press in an iOS app script is warned of each key the app has none of, wh
     [['warn', 2, '`press "a" Escape Shift+Tab` presses Escape, Shift+Tab, which an iOS app has no key for — the capture SKIPS the whole press. An iOS app takes Enter, Tab, Backspace, Space or a "quoted string".']],
   );
   assert.deepEqual(messagesFor(steps('**Start:** `/`')).filter((f) => /presses/.test(f.message)), []);
+});
+
+test('a directive or assertion in a code block is warned of at its line, a block of other code is not, and an unclosed block is an ERROR', () => {
+  const md = [
+    '# Demo: X', // 1
+    '**Start:** `/?seed=board`', // 2
+    '## Steps', // 3
+    '1. **Add a task**', // 4
+    '   `click #add`', // 5
+    '   ```md', // 6
+    '   Then `goto /admin`.', // 7
+    '   `type #x hello`', // 8
+    '   ```', // 9
+    '   ```bash', // 10
+    '   npm run dev', // 11
+    '   ```', // 12
+    '   _Prove:_ it shows — `visible #board`', // 13
+    '2. **Show the list**', // 14
+    '   ~~~', // 15
+    '   count .task >= 1', // 16
+    '   ~~~', // 17
+    '   ```', // 18
+    '   `click #b`', // 19
+  ].join('\n');
+  const findings = messagesFor(md).filter((f) => f.step !== null && /code block/.test(f.message));
+  assert.deepEqual(findings, [
+    { severity: 'warn', step: 1, line: 7, message: '`goto /admin` is in the code block that opens on line 6, and nothing in a code block runs — it is NOT run at capture time. To run it, write it as a code span on a line of the step, outside the block.' },
+    { severity: 'warn', step: 2, line: 16, message: '`count .task >= 1` is in the code block that opens on line 15, and nothing in a code block runs — it is NOT run at capture time. To run it, write it as a code span on a line of the step, outside the block.' },
+    { severity: 'warn', step: 2, line: 19, message: '`click #b` is in the code block that opens on line 18, and nothing in a code block runs — it is NOT run at capture time. To run it, write it as a code span on a line of the step, outside the block.' },
+    { severity: 'error', step: 2, line: 18, message: 'the code block that opens on this line is never closed — every line after it is code, so no directive, assertion or step after it runs. Close it with a line of the fence that opened it.' },
+  ]);
+  const inScrutiny = messagesFor(`${ADAPTED_SCRIPT}\n## Scrutiny\n\n\`\`\`\n- a bullet\n`).filter((f) => f.severity === 'error');
+  assert.deepEqual(inScrutiny.map((f) => [f.step, f.line]), [[null, ADAPTED_SCRIPT.split('\n').length + 3]]);
+});
+
+test('a directive that lacks what its verb acts on is warned of at its line', () => {
+  const md = `# Demo: X\n\n**Start:** \`/?seed=board\`\n\n## Steps\n\n1. **Add a task**\n   \`click #add\`\n   The word \`click\` alone is prose, and \`wait\` is a pause.\n   _Prove:_ it shows — \`visible #board\`\n`;
+  assert.deepEqual(
+    messagesFor(md).filter((f) => f.step === 1),
+    [
+      { severity: 'warn', step: 1, line: 9, message: '`click` has malformed arguments: it needs the element it clicks — it is IGNORED at capture time.' },
+      { severity: 'warn', step: 1, line: 9, message: '`wait` has malformed arguments: it needs a number of milliseconds — it is IGNORED at capture time.' },
+    ],
+  );
+});
+
+test('sprintshow lint names the step and the line of a finding about one', async () => {
+  const { dir, cleanup } = scratchDir();
+  try {
+    writeFiles(dir, { 'demo.md': ADAPTED_SCRIPT.replace('   `waitFor #board`\n', '   `waitFor #board`\n   ```\n   `goto /admin`\n   ```\n') });
+    const r = await runCli(['lint', 'demo.md'], { cwd: dir });
+    assert.equal(r.code, 0, `${r.stdout}${r.stderr}`);
+    assert.match(r.stdout, /^⚠ step 1, line 10: `goto \/admin` is in the code block that opens on line 9/m);
+  } finally {
+    cleanup();
+  }
 });

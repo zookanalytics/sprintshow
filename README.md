@@ -874,6 +874,14 @@ records.
 [its own](#terminal-demos), an iOS app script [a page's less goto and resize](#ios-app-demos),
 and each kind of script reads only its own actions and assertions.
 
+An action runs when it is a code span on one of a step's lines and carries what its verb acts
+on. A `click`, `goto` or `wait` with nothing after it is prose, as any other code span is. A
+fenced code block, between lines of ```` ``` ```` or `~~~`, is an example: nothing in it is
+read, so a script can show an action or an assertion without running it. An indented code
+block is not set apart, and its lines read as the step's other lines do. A fenced block with
+no closing fence runs to the end of the script. [`sprintshow lint`](#lint-before-you-capture)
+reports each of these at its step and line.
+
 `press <keys>` presses each key in turn, as it does in a terminal script: a key as
 Playwright names it (`Tab`, `Shift+Tab`, `Enter`, `Escape`, `ArrowDown`, `Space`), or a
 `"quoted string"`, which it types. The keys go wherever the page's focus is, as a user's

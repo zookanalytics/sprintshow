@@ -435,3 +435,72 @@ test('platform: **Platform:** reads iOS in any letter case and refuses anything 
   assert.throws(() => parseDemoScript(IOS.replace('**Platform:** iOS', '**Platform:** iOS\n**Terminal:** 80x24')), /a script drives one surface; declare \*\*Terminal:\*\* for a terminal or \*\*Platform:\*\* for an app on its simulator, not both/);
   assert.throws(() => parseDemoScript(IOS.replace('**Platform:** iOS\n', '')), /missing "\*\*Start:\*\* <url>" \(or "\*\*Terminal:\*\*" for a terminal script, or "\*\*Platform:\*\* iOS" for an iOS app\)/);
 });
+
+test('nothing in a fenced code block is read: no action, assertion, step, heading or prose', () => {
+  const d = parseDemoScript(
+    [
+      '# Demo: X',
+      '**Start:** /',
+      '## Steps',
+      '1. **Add a task**',
+      '   `click #add`',
+      '   ```md',
+      '   `goto /admin`',
+      '   `type #x hello`',
+      '   _Prove:_ the admin page — `visible #admin`',
+      '2. **Not a step**',
+      '## Scrutiny',
+      '   ```',
+      '   ~~~',
+      '   wait 500',
+      '   ~~~~',
+      '   The board shows the task.',
+      '   _Prove:_ it shows — `visible #board .task`',
+      '## Scrutiny',
+      '- the task is new',
+    ].join('\n'),
+  );
+  assert.equal(d.steps.length, 1);
+  const [step] = d.steps;
+  assert.deepEqual(step.actions.map((a) => a.raw), ['click #add']);
+  assert.equal(step.prove?.assertion?.raw, 'visible #board .task');
+  assert.equal(step.description, 'The board shows the task.');
+  assert.deepEqual(step.droppedCodes, []);
+  assert.deepEqual(step.codeBlocks, [
+    {
+      line: 6,
+      lines: [7, 8, 9, 10, 11].map((line) => ({ line, text: ['   `goto /admin`', '   `type #x hello`', '   _Prove:_ the admin page — `visible #admin`', '2. **Not a step**', '## Scrutiny'][line - 7] })),
+    },
+    { line: 13, lines: [{ line: 14, text: '   wait 500' }] },
+  ]);
+  assert.deepEqual(d.scrutiny, ['the task is new']);
+  assert.equal(d.unclosedFence, undefined);
+});
+
+test('a line of backticks with a backtick after them opens no code block, and a shorter or other fence closes none', () => {
+  const [step] = parseDemoScript('# Demo: X\n**Start:** /\n## Steps\n1. **s**\n   ```a`b\n   `click #b`\n   ````\n   ```\n   ~~~\n   `click #c`\n   ````\n   `click #d`\n').steps;
+  assert.deepEqual(step.actions.map((a) => a.raw), ['click #b', 'click #d']);
+  assert.deepEqual(step.codeBlocks?.map((b) => b.line), [7]);
+});
+
+test('a code block no fence closes runs to the end of the script, and the script says where it opens', () => {
+  const d = parseDemoScript('# Demo: X\n**Start:** /\n## Steps\n1. **s**\n   `click #a`\n   ```\n   `click #b`\n2. **t**\n');
+  assert.equal(d.steps.length, 1);
+  assert.deepEqual(d.steps[0].actions.map((a) => a.raw), ['click #a']);
+  assert.equal(d.unclosedFence, 6);
+  assert.throws(() => parseDemoScript('# Demo: X\n**Start:** /\n```\n## Steps\n1. **s**\n'), /no steps found under "## Steps" \(the code block that opens on line 3 is never closed, so every line after it is code\)/);
+});
+
+test('a directive that lacks what its verb acts on is dropped, with the line it is on, and the step keeps its others', () => {
+  const [step] = parseDemoScript(
+    '# Demo: X\n**Start:** /\n## Steps\n1. **s**\n   `click #add`\n   The word `click` alone is prose, as are `goto`, `waitFor`, `scroll` and `type`.\n   `waitForText` `wait` `wait soon` `wait 0`\n',
+  ).steps;
+  assert.deepEqual(step.actions.map((a) => a.raw), ['click #add', 'wait 0']);
+  assert.equal(step.actions[1].ms, 0);
+  assert.deepEqual(step.droppedCodes, ['click', 'goto', 'waitFor', 'scroll', 'type', 'waitForText', 'wait', 'wait soon']);
+  assert.deepEqual(step.droppedLines, [6, 6, 6, 6, 6, 7, 7, 7]);
+  for (const code of ['goto', 'wait', 'waitFor', 'waitForText', 'click', 'type', 'scroll']) assert.equal(parseAction(code), null, code);
+  for (const code of ['wait', 'waitFor', 'waitForText', 'click', 'type', 'scroll']) assert.equal(parseAction(code, 'ios'), null, code);
+  assert.equal(parseAction('wait', 'terminal'), null);
+  assert.deepEqual(parseAction('type #new'), { verb: 'type', target: '#new', text: '', raw: 'type #new' });
+});
