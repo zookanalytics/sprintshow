@@ -1,0 +1,144 @@
+{
+  "capture": 1,
+  "title": "Sprint board — by keyboard alone",
+  "script": {
+    "file": "keyboard.md",
+    "sha256": "4b9b9adf8b387c5d0aaeace2d39a7f408d51a5d26a5c72122a4d2ee6d82d04d0"
+  },
+  "surface": "page",
+  "maker": {
+    "name": "@zookanalytics/sprintshow",
+    "version": "0.3.0",
+    "browser": {
+      "name": "chromium",
+      "version": "153.0.8010.12"
+    },
+    "platform": "darwin",
+    "arch": "arm64"
+  },
+  "reach": {
+    "how": "started",
+    "by": "serve-dir",
+    "checkout": {
+      "commit": "69e6e4a1dc5ee3a7697ec9e1d5b265c216f4b07e",
+      "changed": false,
+      "untracked": 0,
+      "dir": "examples/sample-app",
+      "servedUntracked": false
+    }
+  },
+  "steps": [
+    {
+      "step": 1,
+      "caption": "Tab moves focus into the new-task field",
+      "file": "proposed/01-tab-moves-focus-into-the-new-task-field.png",
+      "outcome": "passed",
+      "reason": "",
+      "checks": [
+        {
+          "check": "prove",
+          "sentence": "the field has focus — `focused #new-task`",
+          "assertion": "focused #new-task",
+          "outcome": "passed"
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "caption": "Typing a title and pressing Enter adds the task",
+      "file": "proposed/02-typing-a-title-and-pressing-enter-adds-the-task.png",
+      "outcome": "passed",
+      "reason": "",
+      "checks": [
+        {
+          "check": "prove",
+          "sentence": "one task is on the board — `count .task == 1`",
+          "assertion": "count .task == 1",
+          "outcome": "passed"
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "caption": "Tab passes Add and reaches the task's Done button",
+      "file": "proposed/03-tab-passes-add-and-reaches-the-task-s-done.png",
+      "outcome": "passed",
+      "reason": "",
+      "checks": [
+        {
+          "check": "prove",
+          "sentence": "the task's Done button has focus — `focused .task .done-btn`",
+          "assertion": "focused .task .done-btn",
+          "outcome": "passed"
+        }
+      ]
+    },
+    {
+      "step": 4,
+      "caption": "Enter presses Done, and the task is marked done",
+      "file": "proposed/04-enter-presses-done-and-the-task-is-marked-done.png",
+      "outcome": "passed",
+      "reason": "",
+      "checks": [
+        {
+          "check": "prove",
+          "sentence": "one task reads as done — `count .task.done == 1`",
+          "assertion": "count .task.done == 1",
+          "outcome": "passed"
+        }
+      ]
+    },
+    {
+      "step": 5,
+      "caption": "Tab reaches Clear done, and Enter opens its dialog",
+      "file": "proposed/05-tab-reaches-clear-done-and-enter-opens-its.png",
+      "outcome": "passed",
+      "reason": "",
+      "checks": [
+        {
+          "check": "prove",
+          "sentence": "focus moved into the dialog, onto Cancel — `focused #confirm-cancel`",
+          "assertion": "focused #confirm-cancel",
+          "outcome": "passed"
+        }
+      ]
+    },
+    {
+      "step": 6,
+      "caption": "Escape closes the dialog, and focus returns to Clear done",
+      "file": "proposed/06-escape-closes-the-dialog-and-focus-returns-to.png",
+      "outcome": "passed",
+      "reason": "",
+      "checks": [
+        {
+          "check": "prove",
+          "sentence": "focus is back on the button that opened the dialog — `focused #clear-done`",
+          "assertion": "focused #clear-done",
+          "outcome": "passed"
+        },
+        {
+          "check": "fail-if",
+          "sentence": "the done task was removed — `count .task == 0`",
+          "assertion": "count .task == 0",
+          "outcome": "passed"
+        }
+      ]
+    },
+    {
+      "step": 7,
+      "caption": "Shift+Tab steps back to the task, and Enter undoes it",
+      "file": "proposed/07-shift-tab-steps-back-to-the-task-and-enter.png",
+      "outcome": "passed",
+      "reason": "",
+      "checks": [
+        {
+          "check": "prove",
+          "sentence": "no task reads as done — `count .task.done == 0`",
+          "assertion": "count .task.done == 0",
+          "outcome": "passed"
+        }
+      ]
+    }
+  ],
+  "text": null
+}

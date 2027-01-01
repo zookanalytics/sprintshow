@@ -32,7 +32,10 @@
 // change scene holds the change alone, and the closing card lists the limits, the absences
 // and the items no scene shows. A
 // run whose browser Attest simulated is tagged so wherever its result shows, a results table's
-// repeats and set-aside runs included, and is never summed up with a real run.
+// repeats and set-aside runs included, and is never summed up with a real run. A showcase of
+// the committed captures (test/fixtures/captures) shows each step by number in a capture's
+// words and none of a run's, and its account gives each capture's facts as its record holds
+// them.
 //
 // The tests that draw need a headless Chromium and skip without one (see browser-fixture.ts).
 // The video goes through a stand-in ffmpeg, except where the narration is checked: there the
@@ -46,7 +49,7 @@ import path from 'node:path';
 
 import { closingSections, makeShowcase, sceneDocuments } from '../src/showcase.ts';
 import { lintRequest, type Resolution, type ResolvedScene } from '../src/request-lint.ts';
-import { readEvidence, type ValidationRunEvidence } from '../src/evidence.ts';
+import { readEvidence, type CaptureEvidence, type ValidationRunEvidence } from '../src/evidence.ts';
 import { VIEWPORT } from '../src/browser.ts';
 import { ffmpegBin } from '../src/ffmpeg.ts';
 import { textRecordPath } from '../src/capture-text.ts';
@@ -59,6 +62,8 @@ const needsFfmpeg = ffmpegBin() ? false : "ffmpeg un-provisioned (npm ≥12 bloc
 
 const FIXTURES = path.join(REPO, 'test', 'fixtures', 'attest');
 const SAMPLE = path.join(FIXTURES, 'showcase.json');
+const CAPTURES = path.join(REPO, 'test', 'fixtures', 'captures');
+const CAPTURE_SAMPLE = path.join(CAPTURES, 'showcase.json');
 const scratch = scratchDir();
 after(() => scratch.cleanup());
 const quiet = { ...process.env, OPENAI_API_KEY: '' };
@@ -174,6 +179,7 @@ describe('sprintshow showcase --stills', { skip }, () => {
       { ...base, ranIn: { ...base.ranIn, note: undefined }, fullResults: undefined },
       {
         side: 'base',
+        kind: 'validation-run',
         evidence: 'base-run',
         role: 'base revision',
         revision: 'a6737817904f5864ba556d24d10c180fa8d4cb98',
@@ -527,7 +533,7 @@ describe('sprintshow showcase --stills', { skip }, () => {
   test('a scene gives the picture its room and leaves runs and picture paths to the account; the change scene holds the change, and the closing card what the scenes leave out', async () => {
     const resolution = lintRequest(SAMPLE);
     const page = await (browser as NonNullable<typeof browser>).newPage({ viewport: VIEWPORT });
-    const runIds = [...resolution.items.values()].map((item) => item.evidence?.run.id as string);
+    const runIds = [...resolution.items.values()].map((item) => (item.evidence?.kind === 'validation-run' ? item.evidence.run.id : ''));
     try {
       for (const i of [1, 2, 3]) {
         const [html] = await sceneDocuments(page, resolution, resolution.scenes[i] as ResolvedScene);
@@ -551,6 +557,73 @@ describe('sprintshow showcase --stills', { skip }, () => {
       { title: 'looked for and not found', items: ['The repository keeps no reference picture of the board, so nothing here is a visual-test result.'] },
       { title: 'set aside', items: ["The superseded attempt at the proposed revision, run failed · 0 of 2 scenarios passed (simulated browser): A dry run, whose web outcomes Attest's stub decided, so it shows nothing of the app."] },
     ]);
+  });
+
+  test("a showcase of captures shows each step by number with its outcome in a capture's words, and the account gives each capture's facts as its record holds them", async () => {
+    const out = path.join(scratch.dir, 'captures');
+    const res = await runCli(['showcase', path.relative(REPO, CAPTURE_SAMPLE), '-o', out, '--stills'], { env: quiet });
+    assert.equal(res.code, 0, res.stdout + res.stderr);
+    const account = JSON.parse(readFileSync(path.join(out, 'account.json'), 'utf8'));
+    assert.deepEqual(account.scenes.map((s: any) => s.kind), ['change', 'compare', 'compare', 'compare', 'results', 'results']);
+    assert.equal(account.scenes[1].definitions, "the two captures' records give one script's SHA-256");
+    const [base, proposed] = account.scenes[1].items;
+    const printed = readEvidence(path.join(CAPTURES, 'base')) as CaptureEvidence;
+    assert.deepEqual(
+      { ...base, fullResults: undefined },
+      {
+        side: 'base',
+        kind: 'capture',
+        evidence: 'base-capture',
+        role: 'base revision',
+        revision: 'a6737817904f5864ba556d24d10c180fa8d4cb98',
+        revisionKnownFrom: `${printed.revision.knownFrom}, and it is the base revision this request states`,
+        recordedCommit: 'a6737817904f5864ba556d24d10c180fa8d4cb98',
+        tool: printed.maker,
+        madeWith: printed.madeWith,
+        script: printed.script,
+        surface: 'page',
+        reach: printed.reach,
+        captureOutcome: 'failed',
+        stepCounts: { failed: 2, passed: 5 },
+        steps: [{ step: 5, caption: 'Tab reaches Clear done, and Enter opens its dialog', outcome: 'failed', reason: printed.steps[4].reason, checks: printed.steps[4].checks }],
+        picture: 'base/05-tab-reaches-clear-done-and-enter-opens-its.png',
+        note: null,
+        fullResults: undefined,
+      },
+    );
+    assert.deepEqual(base.fullResults.map((ref: string) => follow(out, ref)), [realpathSync(path.join(CAPTURES, 'base.steps.json'))]);
+    assert.deepEqual([proposed.captureOutcome, proposed.steps[0].outcome], ['passed', 'passed']);
+    assert.deepEqual(account.scenes[4].runs.map((r: any) => [r.kind, r.evidence, r.captureOutcome]), [['capture', 'base-capture', 'failed'], ['capture', 'proposed-capture', 'passed']]);
+    assert.deepEqual(account.evidence.map((e: any) => [e.kind, e.evidence, follow(out, e.location), e.steps?.length ?? e.scenarios.length]), [
+      ['capture', 'base-capture', realpathSync(path.join(CAPTURES, 'base')), 7],
+      ['capture', 'proposed-capture', realpathSync(path.join(CAPTURES, 'proposed')), 7],
+      ['validation-run', 'base-run', fixtureRun('base'), 2],
+      ['validation-run', 'proposed-run', fixtureRun('proposed'), 2],
+    ]);
+
+    // A capture's scenes show its steps by number in a capture's words, never a run's.
+    const resolution = lintRequest(CAPTURE_SAMPLE);
+    const page = await (browser as NonNullable<typeof browser>).newPage({ viewport: VIEWPORT });
+    try {
+      const textOf = async (i: number): Promise<string> => {
+        const [html] = await sceneDocuments(page, resolution, resolution.scenes[i] as ResolvedScene);
+        await page.setContent(html);
+        return page.evaluate(() => document.body.textContent as string);
+      };
+      const compare = await textOf(2);
+      assert.match(compare, /^Before and after: the same script and step, captured at each revision/);
+      assert.match(compare, /“Sprint board — by keyboard alone”/);
+      assert.match(compare, /step 6 · “Escape closes the dialog, and focus returns to Clear done”/);
+      assert.match(compare, /WHAT THE CAPTURES CHECKED AT THIS STEPProve: “focus is back on the button that opened the dialog — `focused #clear-done`”  ?base: failed proposed: passed/i);
+      assert.match(compare, /Fail if: “the done task was removed — `count \.task == 0`” +base: no result proposed: passed/i);
+      assert.match(compare, /Outcomes as sprintshow \d+\.\d+\.\d+ recorded them\.$/);
+      const results = await textOf(4);
+      assert.match(results, /^Every step of the captures, so the highlights keep their meaning/);
+      assert.match(results, /capture failed · 5 of 7 steps passed/);
+      for (const text of [compare, results]) assert.ok(!/scenario|operation|session|corpus/i.test(text), text);
+    } finally {
+      await page.close();
+    }
   });
 
   test("a story that opens with its change scene opens the video with it, in the cover's place, and a story that opens otherwise keeps the cover", async () => {

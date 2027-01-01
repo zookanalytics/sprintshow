@@ -1,0 +1,43 @@
+{
+  "showcase": 1,
+  "label": "Made from captures and Attest runs recorded of sprintshow's sample app at each revision. Nothing was rerun to make it.",
+  "change": {
+    "title": "Clear the board's done tasks, once a confirmation is answered",
+    "summary": [
+      "The board offers Clear done beside its counts, and a keyboard reaches it.",
+      "Clear done asks before it removes anything, and Escape closes the question."
+    ],
+    "why": "Before this change, a done task stayed on the board until it was undone.",
+    "base": { "revision": "a6737817904f5864ba556d24d10c180fa8d4cb98", "label": "the sample app before the change" },
+    "proposed": { "revision": "69e6e4a1dc5ee3a7697ec9e1d5b265c216f4b07e", "label": "the sample app with Clear done and its confirmation" }
+  },
+  "evidence": {
+    "base-capture": { "kind": "capture", "screenshots": "base", "revision": "base" },
+    "proposed-capture": { "kind": "capture", "screenshots": "proposed", "revision": "proposed" },
+    "base-run": { "kind": "validation-run", "tool": "attest", "run": "../attest/runs/base", "revision": "base" },
+    "proposed-run": { "kind": "validation-run", "tool": "attest", "run": "../attest/runs/proposed", "revision": "proposed" }
+  },
+  "story": [
+    { "caption": "With this change, the board can clear its done tasks.", "change": true },
+    { "caption": "Before, Tab and Enter open nothing. After, they open Clear done's question.", "compare": {
+      "base": { "from": "base-capture", "step": 5, "crop": [300, 160, 680, 370] },
+      "proposed": { "from": "proposed-capture", "step": 5, "crop": [300, 160, 680, 370] } } },
+    { "caption": "After, Escape closes the question and keeps the done task.", "compare": {
+      "base": { "from": "base-capture", "step": 6, "crop": [300, 160, 680, 370] },
+      "proposed": { "from": "proposed-capture", "step": 6, "crop": [300, 160, 680, 370] } } },
+    { "caption": "The Attest runs agree: before, no Clear done; after, it is offered.", "compare": {
+      "base": { "from": "base-run", "scenario": "The board offers Clear done", "steps": ["Sam is offered Clear done"],
+        "picture": "web/002-inspect.png", "crop": [0, 220, 390, 270] },
+      "proposed": { "from": "proposed-run", "scenario": "The board offers Clear done", "steps": ["Sam is offered Clear done"],
+        "picture": "web/002-inspect.png", "crop": [0, 220, 390, 270] } } },
+    { "caption": "Every other step of the keyboard script passes at both revisions.",
+      "results": { "runs": ["base-capture", "proposed-capture"] } },
+    { "caption": "Both Attest scenarios failed before the change and pass with it.",
+      "results": { "runs": ["base-run", "proposed-run"] } }
+  ],
+  "limits": [
+    "The captures ran demos/keyboard.md, written for the proposed revision, so at the base its Clear done steps fail.",
+    "The caller checked out each revision and started each capture there; sprintshow brought neither up itself.",
+    "Attest records no revision of the app it tested, so each run's revision is the one the request states."
+  ]
+}

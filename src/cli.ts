@@ -35,8 +35,9 @@ Usage:
   sprintshow skill                             Print the directory of the skill that
                                                guides an agent through making a showcase:
                                                read its SKILL.md before writing a request
-  sprintshow evidence <location>               Print what a completed Attest run, or a
-                                               directory of runs, recorded, as JSON
+  sprintshow evidence <location>               Print what a completed Attest run, a
+                                               directory of runs, or a capture's
+                                               screenshots directory recorded, as JSON
   sprintshow showcase <request.json> -o <dir> [--stills] [--no-narrate]
                                                Make a showcase of a change from the
                                                evidence its request names
@@ -164,9 +165,13 @@ evidence output:
   returned and the body it was called with. The object names the scenarios of the run's
   corpus it did not run, and why, and the files of its full results. For a directory of runs, such
   as an Attest project's .attest/runs: each run's location, id, time, result, maker,
-  browser mode, corpus hash and checkout, in the order the runs were created. It exits 1,
-  with nothing on stdout, when the location holds neither, or a run written by an Attest
-  version this sprintshow does not read.
+  browser mode, corpus hash and checkout, in the order the runs were created. For a
+  capture's screenshots directory, which run --screenshots saved with its record of each
+  step beside it: its kind, its maker, its revision facts from how the run reached its app,
+  its script and its digest, its result, and each step with its PNG, outcome and checks, as
+  the record holds them. It exits 1, with nothing on stdout, when the location holds none
+  of these, a run written by an Attest version this sprintshow does not read, or a capture
+  whose record or PNG is missing or in a format it does not read.
 
 showcase options:
   -o, --output <dir>          The directory the showcase goes in (required): a still of
@@ -175,9 +180,9 @@ showcase options:
                               account.json, and showcase.mp4.
   --stills                    Write the stills and the account, and no video.
   --no-narrate                Force a silent video even with OPENAI_API_KEY set.
-  account.json names its stills, its runs, their full results and each location the request
-  declared absent by their paths from the directory -o names, and a picture by the path its
-  run records for it, as a request names it.
+  account.json names its stills, its runs and captures, their full results and each
+  location the request declared absent by their paths from the directory -o names, and a
+  picture by the path its run or capture records for it.
   It exits 0 once the showcase is saved, whatever outcomes it shows. It exits 1, having
   drawn nothing, when the request has an error lint reports, and 1 when a scene holds more
   than its still shows or an output cannot be saved.
@@ -396,7 +401,7 @@ function skillCommand(rest: string[]): number {
 function evidenceCommand(rest: string[]): number {
   const { positional: location } = collect('evidence', rest);
   if (!location) {
-    console.error('evidence: name a location: a completed Attest run\'s directory, or a directory of runs');
+    console.error('evidence: name a location: a completed Attest run\'s directory, a directory of runs, or a capture\'s screenshots directory');
     return 1;
   }
   console.log(JSON.stringify(readEvidence(location), null, 2));

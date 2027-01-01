@@ -16,6 +16,16 @@
 // Each case starts from the sample-app request, test/fixtures/attest/showcase.json, which
 // lints with only its two pairs' warnings, and changes one thing. The README's example
 // request lints against the same runs.
+//
+// A capture's side names its steps by number, and the parse refuses a validation run's
+// fields on it and a step number on a run's side. Lint's capture cases start from the
+// capture sample request, test/fixtures/captures/showcase.json, over the committed captures
+// beside it: a step the capture does not hold, a crop past its PNG, a pair of different
+// steps, a pair or a results scene of both kinds, a stated revision the recorded commit
+// contradicts or shortens, a record that is missing, in another format or names a missing
+// PNG, and a declared absence its location contradicts. It warns once for each capture of
+// the failed and unchecked steps no scene shows. The cases that rest on how a capture's run
+// reached its app are in capture-evidence.test.ts, over captures its test makes.
 
 import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -28,6 +38,8 @@ import { readmeRequest, runCli, scratchDir, REPO } from './browser-fixture.ts';
 
 const FIXTURES = path.join(REPO, 'test', 'fixtures', 'attest');
 const SAMPLE = path.join(FIXTURES, 'showcase.json');
+const CAPTURES = path.join(REPO, 'test', 'fixtures', 'captures');
+const CAPTURE_SAMPLE = path.join(CAPTURES, 'showcase.json');
 
 const scratch = scratchDir();
 after(() => scratch.cleanup());
@@ -50,6 +62,35 @@ function requestFile(change: (r: Record<string, any>) => void = () => {}): strin
 }
 
 const lint = (change?: (r: Record<string, any>) => void): Resolution => lintRequest(requestFile(change));
+
+/** The capture sample request, with each item named by its absolute path so it can be written anywhere. */
+function captureSample(): Record<string, any> {
+  const request = JSON.parse(readFileSync(CAPTURE_SAMPLE, 'utf8'));
+  for (const entry of Object.values<any>(request.evidence)) {
+    if (entry.kind === 'capture') entry.screenshots = path.join(CAPTURES, entry.screenshots);
+    else entry.run = path.join(CAPTURES, entry.run);
+  }
+  return request;
+}
+
+/** Lint the capture sample request with `change` applied. */
+function lintCaptures(change: (r: Record<string, any>) => void = () => {}): Resolution {
+  const request = captureSample();
+  change(request);
+  const file = path.join(scratch.dir, `request-${++written}.json`);
+  writeFileSync(file, JSON.stringify(request, null, 2));
+  return lintRequest(file);
+}
+
+/** A copy of the committed capture `name` in a directory of its own, with `change` applied to its record, and its screenshots directory. */
+function capturedCopy(name: string, change: (record: Record<string, any>) => void = () => {}): string {
+  const dir = path.join(scratch.dir, `capture-${++written}`);
+  cpSync(path.join(CAPTURES, name), path.join(dir, name), { recursive: true });
+  const record = JSON.parse(readFileSync(path.join(CAPTURES, `${name}.steps.json`), 'utf8'));
+  change(record);
+  writeFileSync(path.join(dir, `${name}.steps.json`), JSON.stringify(record, null, 2));
+  return path.join(dir, name);
+}
 const errors = (r: Resolution): string[] => r.findings.filter((f) => f.severity === 'error').map((f) => `${f.step === null ? 'request' : `scene ${f.step}`}: ${f.message}`);
 const warnings = (r: Resolution): string[] => r.findings.filter((f) => f.severity === 'warn').map((f) => `${f.step === null ? 'request' : `scene ${f.step}`}: ${f.message}`);
 
@@ -83,10 +124,50 @@ describe('parseRequest', () => {
     refuse((r) => (r.hold = 10), /^Error: request: hold must be an object, which takes cover, limits$/);
   });
 
-  test('refuses a capture or a kept picture as evidence this version does not read', () => {
-    refuse((r) => (r.evidence.walk = { kind: 'capture', screenshots: 'shots', revision: 'base' }), /request: evidence\.walk\.kind is "capture", which this version of sprintshow does not read yet; it reads "validation-run"/);
-    refuse((r) => (r.evidence.golden = { kind: 'kept-picture', path: 'list.png', revision: 'base' }), /evidence\.golden\.kind is "kept-picture"/);
+  test('refuses a kept picture as evidence this version does not read, and a kind or a tool it does not know', () => {
+    refuse((r) => (r.evidence.golden = { kind: 'kept-picture', path: 'list.png', revision: 'base' }), /request: evidence\.golden\.kind is "kept-picture", which this version of sprintshow does not read yet; it reads "validation-run" and "capture"$/);
+    refuse((r) => (r.evidence.walk = { kind: 'video', revision: 'base' }), /request: evidence\.walk\.kind must be "validation-run" or "capture", the kinds of evidence this version reads$/);
     refuse((r) => (r.evidence['base-run'].tool = 'playwright'), /evidence\.base-run\.tool must be "attest"/);
+  });
+
+  test('reads a capture, and a capture side that names its steps by number, with the PNG of the step it names alone or of the one picture names', () => {
+    const request = parseRequest(readFileSync(CAPTURE_SAMPLE, 'utf8'));
+    assert.deepEqual(request.evidence.slice(0, 2), [
+      { id: 'base-capture', kind: 'capture', screenshots: 'base', revision: 'base', role: 'base', note: null },
+      { id: 'proposed-capture', kind: 'capture', screenshots: 'proposed', revision: 'proposed', role: 'proposed', note: null },
+    ]);
+    const compare = request.story[1].kind === 'compare' ? request.story[1] : null;
+    assert.deepEqual(compare?.base, { kind: 'capture', from: 'base-capture', steps: [5], picture: 5, crop: [300, 160, 680, 370], callout: null, zoom: null, note: null });
+    const sideOf = (fields: Record<string, unknown>): unknown => {
+      const r = captureSample();
+      r.story[1].compare.base = { from: 'base-capture', ...fields };
+      const parsed = parseRequest(JSON.stringify(r)).story[1];
+      return parsed.kind === 'compare' ? parsed.base : null;
+    };
+    assert.deepEqual(sideOf({ steps: [4, 5], picture: 5 }), { kind: 'capture', from: 'base-capture', steps: [4, 5], picture: 5, crop: null, callout: null, zoom: null, note: null });
+    assert.deepEqual(sideOf({ steps: [4, 5] }), { kind: 'capture', from: 'base-capture', steps: [4, 5], picture: null, crop: null, callout: null, zoom: null, note: null });
+    assert.deepEqual(sideOf({}), { kind: 'capture', from: 'base-capture', steps: [], picture: null, crop: null, callout: null, zoom: null, note: null });
+  });
+
+  test("refuses a capture side that names a validation run's fields, a run side that names a step by number, and a step that is no step's number", () => {
+    const refuseCapture = (change: (r: Record<string, any>) => void, reason: RegExp): void => {
+      const request = captureSample();
+      change(request);
+      assert.throws(() => parseRequest(JSON.stringify(request)), reason);
+    };
+    const base = (r: Record<string, any>): any => r.story[1].compare.base;
+    refuseCapture((r) => (base(r).scenario = 'x'), /request: story\[1\]\.compare\.base\.scenario is a field of a validation run's side, and "base-capture" is a capture, whose side names its steps by number with step or steps$/);
+    refuseCapture((r) => (base(r).recorded = ['count']), /story\[1\]\.compare\.base\.recorded is a field of a validation run's side/);
+    refuseCapture((r) => (r.story[3].compare.base.step = 2), /request: story\[3\]\.compare\.base\.step is a field of a capture's side, and "base-run" is a validation run, whose side names its steps by their text with steps$/);
+    refuseCapture((r) => (base(r).steps = [5]), /story\[1\]\.compare\.base\.step names one step, whose PNG the side shows, so it takes neither steps nor picture$/);
+    refuseCapture((r) => (base(r).step = 0), /story\[1\]\.compare\.base\.step must be a step's number, a whole number from 1$/);
+    refuseCapture((r) => (base(r).step = '5'), /story\[1\]\.compare\.base\.step must be a step's number/);
+    refuseCapture((r) => (r.story[1].compare.base = { from: 'base-capture', steps: [4, 4] }), /story\[1\]\.compare\.base\.steps names step 4 more than once$/);
+    refuseCapture((r) => (r.story[1].compare.base = { from: 'base-capture', steps: [4, 5], picture: 6 }), /story\[1\]\.compare\.base\.picture names step 6, which the side's steps do not hold; it names 4, 5$/);
+    refuseCapture((r) => (r.story[1].compare.base = { from: 'base-capture', steps: [4], crop: [0, 0, 10, 10] }), /story\[1\]\.compare\.base frames or marks a picture it does not name/);
+    refuseCapture((r) => delete r.evidence['base-capture'].screenshots, /evidence\.base-capture\.screenshots must be text that is not empty/);
+    refuseCapture((r) => (r.evidence['base-capture'].run = 'base'), /evidence\.base-capture\.run is not a field this version reads; evidence\.base-capture takes kind, screenshots, revision, role, note/);
+    refuseCapture((r) => (r.evidence['base-capture'].role = 'proposed'), /evidence\.base-capture\.role is "proposed", which is evidence of the proposed revision/);
   });
 
   test('holds each role to the revision it is evidence of', () => {
@@ -183,7 +264,7 @@ describe('lintRequest', () => {
     assert.deepEqual(errors(one), []);
     const resolved = one.scenes[3]?.kind === 'evidence' ? one.scenes[3].items[0] : null;
     assert.equal(path.relative(folder, resolved?.picture?.file ?? ''), path.join('alex', 'web', '001-goto.png'));
-    assert.deepEqual(resolved?.recorded, [{ key: 'count', value: 1, from: 'result', step: 'only the open task is left' }]);
+    assert.deepEqual(resolved?.kind === 'validation-run' ? resolved.recorded : null, [{ key: 'count', value: 1, from: 'result', step: 'only the open task is left' }]);
   });
 
   test('a scenario the run did not run is an error saying why it holds no result', () => {
@@ -322,6 +403,85 @@ describe('lintRequest', () => {
     assert.deepEqual(r.notShown, [
       'evidence "twice", scenario "The board offers Clear done" (features-clear-done-the-board-offers-clear-done-i0-d59ba8dc-again): its outcome is failed; step "Sam is offered Clear done" failed at "the board shows a Clear done button"',
     ]);
+  });
+});
+
+describe('lintRequest over captures', () => {
+  test('the capture sample request resolves: a pair of captures stands on one script digest, beside a pair of runs in a scene of its own', () => {
+    const r = lintCaptures();
+    assert.deepEqual(errors(r), []);
+    assert.deepEqual(warnings(r).map((w) => w.replace(/ the two runs' corpus hashes differ.*/, '')), ['scene 4:']);
+    assert.deepEqual(r.scenes.map((s) => (s?.kind === 'compare' ? s.definitions : null)), [null, 'script-digest', 'script-digest', 'step-texts-and-files', null, null]);
+    const side = r.scenes[1]?.kind === 'compare' && !('absent' in r.scenes[1].base) ? r.scenes[1].base : null;
+    assert.equal(side?.kind, 'capture');
+    assert.deepEqual(side?.kind === 'capture' ? [side.steps.map((s) => s.step), side.picture?.step.step, side.picture?.width, side.picture?.height] : null, [[5], 5, 1280, 900]);
+    assert.deepEqual(r.notShown, []);
+  });
+
+  test('a step number the capture does not hold, or a crop past its PNG, is an error naming what it holds', () => {
+    assert.deepEqual(errors(lintCaptures((r) => (r.story[1].compare.base.step = 9))), [
+      'scene 2: the base side: evidence "base-capture" holds no step 9; its capture holds the steps 1 "Tab moves focus into the new-task field", 2 "Typing a title and pressing Enter adds the task", 3 "Tab passes Add and reaches the task\'s Done button", 4 "Enter presses Done, and the task is marked done", 5 "Tab reaches Clear done, and Enter opens its dialog", 6 "Escape closes the dialog, and focus returns to Clear done", 7 "Shift+Tab steps back to the task, and Enter undoes it"',
+    ]);
+    assert.deepEqual(errors(lintCaptures((r) => (r.story[1].compare.base.crop = [800, 0, 600, 100]))), ["scene 2: the base side: crop [800, 0, 600, 100] reaches past step 5's PNG, which is 1280×900"]);
+  });
+
+  test('a pair whose sides name different steps, a pair of a capture and a run, and a results scene of both kinds are errors', () => {
+    assert.deepEqual(errors(lintCaptures((r) => (r.story[1].compare.proposed.step = 6))), ['scene 2: the two sides name different steps, so they do not show the same check']);
+    assert.deepEqual(errors(lintCaptures((r) => (r.story[3].compare.base = { from: 'base-capture', step: 5 }))), [
+      "scene 4: the base side is a capture and the proposed side a validation run, and a compare's two sides are the same kind of evidence in this version",
+    ]);
+    assert.deepEqual(errors(lintCaptures((r) => (r.story[4].results.runs = ['base-capture', 'proposed-run']))), [
+      'scene 5: the results name validation runs and captures together, and a results scene lists one kind of evidence in this version',
+    ]);
+  });
+
+  test('a stated revision the capture\'s recorded commit contradicts is an error giving the commit, and a shortened name of it is one too', () => {
+    const other = '1111111111111111111111111111111111111111';
+    assert.deepEqual(errors(lintCaptures((r) => (r.change.base.revision = other))), [
+      `request: evidence "base-capture" at ${path.join(CAPTURES, 'base')} records commit a6737817904f5864ba556d24d10c180fa8d4cb98, where the request states the base revision as "${other}"`,
+    ]);
+    assert.deepEqual(errors(lintCaptures((r) => (r.change.proposed.revision = '69e6e4a'))), [
+      `request: evidence "proposed-capture" at ${path.join(CAPTURES, 'proposed')} records commit 69e6e4a1dc5ee3a7697ec9e1d5b265c216f4b07e, where the request states the proposed revision as "69e6e4a", a shortened name of it: state the proposed revision as the full commit, since nothing here can resolve a shorter one`,
+    ]);
+  });
+
+  test('warns once for each capture of the failures and unchecked steps no scene shows', () => {
+    const r = lintCaptures((req) => {
+      req.story = [req.story[0], { caption: 'The first step at the base.', evidence: [{ from: 'base-capture', step: 1 }] }];
+      req.evidence = { 'base-capture': req.evidence['base-capture'] };
+    });
+    assert.deepEqual(errors(r), []);
+    assert.deepEqual(r.notShown, [`evidence "base-capture", the capture at ${path.join(CAPTURES, 'base')}: step 5 "Tab reaches Clear done, and Enter opens its dialog" failed; step 6 "Escape closes the dialog, and focus returns to Clear done" failed`]);
+    const manual = capturedCopy('base', (record) => {
+      for (const step of record.steps.slice(0, 2)) step.outcome = 'manual';
+    });
+    const unchecked = lintCaptures((req) => {
+      req.evidence['base-capture'].screenshots = manual;
+      req.story = [req.story[0], { caption: 'The last step at the base.', evidence: [{ from: 'base-capture', steps: [5, 6, 7] }] }];
+      req.evidence = { 'base-capture': req.evidence['base-capture'] };
+    });
+    assert.deepEqual(unchecked.notShown, [`evidence "base-capture", the capture at ${manual}: 2 steps carry no machine check, so nothing checked them`]);
+  });
+
+  test('a capture whose record is missing, in another format, or names a missing PNG is an error naming the item', () => {
+    const at = (screenshots: string): string => errors(lintCaptures((r) => (r.evidence['base-capture'].screenshots = screenshots)))[0];
+    const bare = path.join(scratch.dir, `bare-${++written}`);
+    cpSync(path.join(CAPTURES, 'base'), bare, { recursive: true });
+    assert.equal(at(bare), `request: evidence "base-capture" at ${bare}: ${bare} has no record of each step beside it, at ${bare}.steps.json, which sprintshow run --screenshots writes`);
+    const newer = capturedCopy('base', (record) => (record.capture = 2));
+    assert.equal(at(newer), `request: evidence "base-capture" at ${newer}: the record beside ${newer}, base.steps.json, has a capture format that is 2, where this sprintshow reads format 1`);
+    const lost = capturedCopy('base');
+    rmSync(path.join(lost, '05-tab-reaches-clear-done-and-enter-opens-its.png'));
+    assert.equal(at(lost), `request: evidence "base-capture" at ${lost}: step 5's PNG, base/05-tab-reaches-clear-done-and-enter-opens-its.png, is missing from ${lost}`);
+    const outside = capturedCopy('base', (record) => (record.steps[0].file = '../attest/runs/base/x.png'));
+    assert.match(at(outside), /names "\.\.\/attest\/runs\/base\/x\.png" as step 1's PNG, a path outside the capture's directory$/);
+  });
+
+  test('a declared absence of a capture whose location is one is an error, and one whose location holds none agrees', () => {
+    const declare = (location: string): string[] => errors(lintCaptures((r) => (r.absent = [{ kind: 'capture', note: 'No capture of the base.', location }])));
+    assert.deepEqual(declare(path.join(CAPTURES, 'base')), [`request: absent[0] declares no capture, where ${path.join(CAPTURES, 'base')} is a capture's screenshots directory, with its record of each step beside it`]);
+    assert.deepEqual(declare(CAPTURES), []);
+    assert.deepEqual(declare(path.join(scratch.dir, 'no-shots')), []);
   });
 });
 
