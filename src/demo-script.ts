@@ -233,7 +233,7 @@ export interface Contract {
 export interface CodeBlock {
   /** The line its opening fence is on, counted from 1. */
   line: number;
-  /** The lines between its fences, as the script writes them. */
+  /** The lines between its fences, as the block holds them: without the markers of the quotes it sits in. */
   lines: { line: number; text: string }[];
 }
 
@@ -663,7 +663,7 @@ export function parseDemoScript(md: string): Demo {
 
     if (fence) {
       if (closesFence(line, fence.mark, fence.quotes)) fence = null;
-      else fence.block?.lines.push({ line: lineNo, text: rawLine });
+      else fence.block?.lines.push({ line: lineNo, text: withinQuotes(rawLine, fence.quotes) });
       continue;
     }
     const opened = openingFence(line);

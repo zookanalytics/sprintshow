@@ -490,6 +490,19 @@ test('a directive or assertion in a code block is warned of at its line, a block
   assert.deepEqual(inScrutiny.map((f) => [f.step, f.line]), [[null, ADAPTED_SCRIPT.split('\n').length + 3]]);
 });
 
+test('a code block is warned of for a directive its line writes bare, with code spans in it, or inside the quote the block sits in', () => {
+  const page = ['# Demo: X', '**Start:** `/`', '## Steps', '1. **Quoted**', '   > ```', '   > click #example', '   > ```'].join('\n');
+  assert.deepEqual(
+    messagesFor(page).filter((f) => /code block/.test(f.message)).map((f) => [f.step, f.line, f.message.split(' is in ')[0]]),
+    [[1, 6, '`click #example`']],
+  );
+  const terminal = ['# Demo: X', '**Terminal:**', '## Steps', '1. **Shell**', '   ```bash', '   run echo `pwd`', '   ```'].join('\n');
+  assert.deepEqual(
+    messagesFor(terminal).filter((f) => /code block/.test(f.message)).map((f) => [f.step, f.line, f.message.split(' is in ')[0]]),
+    [[1, 6, '`run echo `pwd``']],
+  );
+});
+
 test('a directive that lacks what its verb acts on is warned of at its line', () => {
   const md = `# Demo: X\n\n**Start:** \`/?seed=board\`\n\n## Steps\n\n1. **Add a task**\n   \`click #add\`\n   The word \`click\` alone is prose, and \`wait\` is a pause.\n   _Prove:_ it shows — \`visible #board\`\n`;
   assert.deepEqual(

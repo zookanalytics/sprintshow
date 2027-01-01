@@ -16,8 +16,8 @@
 // app script can name a key the app has none of, which a capture skips, and the linter
 // warns of it.
 //
-// Nothing in a fenced code block runs, so a block holding what would run outside it, a
-// directive or an assertion of the script's surface, is reported at the line it is on. A
+// Nothing in a fenced code block runs, so a block holding a directive or an assertion of
+// the script's surface, as a code span or as a whole line, is reported at the line it is on. A
 // block no fence closes is an error, since every step after it is lost to it.
 //
 // A device a page script names is checked against the device names in the environment,
@@ -268,12 +268,11 @@ export function lintDemo(demo: Demo, env: LintEnv): Finding[] {
       );
     }
 
-    // A code block is an example, so what would run outside one is reported once for
-    // each block, at the first line that holds it.
+    // A code block is an example, so a directive or an assertion in one, a line's code span
+    // or the whole line, is reported once for each block, at the first line that holds it.
     for (const block of step.codeBlocks ?? []) {
       const runnable = block.lines.flatMap(({ line, text }) => {
-        const spans = inlineCodes(text);
-        return (spans.length ? spans : [text.trim()]).filter((c) => parseAction(c, surface) || parseAssertion(c, surface)).map((code) => ({ code, line }));
+        return [text.trim(), ...inlineCodes(text)].filter((c) => parseAction(c, surface) || parseAssertion(c, surface)).map((code) => ({ code, line }));
       })[0];
       if (runnable) {
         add('warn', step.index, `\`${runnable.code}\` is in the code block that opens on line ${block.line}, and nothing in a code block runs — it is NOT run at capture time. To run it, write it as a code span on a line of the step, outside the block.`, runnable.line);
