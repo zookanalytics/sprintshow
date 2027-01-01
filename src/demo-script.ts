@@ -29,6 +29,14 @@
 //   ## Scrutiny                (optional)
 //   - <thing a viewer should check critically>
 //
+// A fenced code block, between two lines of ``` or ~~~ as CommonMark reads them, is an
+// example: nothing in it is read, as a directive, an assertion, a heading, a step or
+// prose. Its opening fence can follow the marker of a list item or a quote, and its closing
+// fence sits inside the same quotes, so a quoted fence in an unquoted block is the block's
+// text. A step keeps its blocks, with their lines, for the linter. A block no fence
+// closes runs to the script's end, as it does in CommonMark. An indented code block is
+// not set apart: a step's lines are list-item content, whose indent varies.
+//
 // ── Three surfaces ──
 //
 // A page script drives an app in a browser page, and its `**Start:**` path is joined
@@ -41,7 +49,8 @@
 // script's actions and assertions with a page script's grammar, less those that have no
 // meaning on a device: `goto`, `resize`, `focused` and `eval`. A directive or an
 // assertion of another surface stays prose, as any unrecognised code span does, and the
-// linter reports it.
+// linter reports it. So does a directive that lacks what its verb needs, such as a `click`
+// with no target or a `wait` with no number of milliseconds.
 //
 // ── A page script's device ──
 //
@@ -220,6 +229,14 @@ export interface Contract {
   raw: string;
 }
 
+/** A fenced code block in a step: an example, which nothing runs. */
+export interface CodeBlock {
+  /** The line its opening fence is on, counted from 1. */
+  line: number;
+  /** The lines between its fences, as the block holds them: without the markers of the quotes it sits in. */
+  lines: { line: number; text: string }[];
+}
+
 export interface DemoStep {
   /** 1-based step number, in document order (independent of the markdown list number). */
   index: number;
@@ -237,6 +254,10 @@ export interface DemoStep {
    * its wait or click — so the linter gets to see them.
    */
   droppedCodes: string[];
+  /** The line each of droppedCodes is on, counted from 1, at the same index. Set when the step was parsed from a script. */
+  droppedLines?: number[];
+  /** The step's fenced code blocks. Set when the step was parsed from a script. */
+  codeBlocks?: CodeBlock[];
 }
 
 export interface Demo {
@@ -254,6 +275,8 @@ export interface Demo {
   device?: DeviceSpec;
   /** Set when the script declares `**Platform:** iOS`: its steps drive an iOS app on a simulator, not a page. */
   platform?: Platform;
+  /** Set when a fenced code block is never closed: the line its opening fence is on. Every line after it is the block's. */
+  unclosedFence?: number;
   /** Set when the demo was read from its script's file (loadDemo in script-file.ts): the file's path and the SHA-256 of the bytes it was parsed from. */
   scriptFile?: { path: string; sha256: string };
 }
@@ -298,8 +321,9 @@ function proseOf(line: string): string {
  * `waitForText #z ~ hi`, `wait 500`, `click #b`, `type #i ~ hello`, `press Shift+Tab`,
  * `resize 1280x800`; in a terminal, `run ls -la`, `press ArrowDown "text" Enter`,
  * `waitForScreen /ready/`, `wait 500`; in an iOS app, a page's, less `goto` and `resize`,
- * such as `click add` or `type new-task ~ hello`. Returns null for anything else, another
- * surface's verbs included.
+ * such as `click add` or `type new-task ~ hello`. Returns null for anything else: another
+ * surface's verbs, and a verb without what it acts on, such as `click` with no target or
+ * `wait` with no number.
  */
 export function parseAction(code: string, surface: SurfaceKind = 'page'): DemoAction | null {
   const raw = code.trim();
@@ -308,12 +332,12 @@ export function parseAction(code: string, surface: SurfaceKind = 'page'): DemoAc
   if (!SURFACE_VOCABULARY[surface].verbs.includes(verb as ActionVerb)) return null;
   const rest = sp === -1 ? '' : raw.slice(sp + 1).trim();
   if (verb === 'wait') {
-    const ms = Number(rest);
-    return { verb, target: rest, ms: Number.isFinite(ms) ? ms : 0, raw };
+    const ms = rest ? Number(rest) : NaN;
+    return Number.isFinite(ms) ? { verb, target: rest, ms, raw } : null;
   }
   if (verb === 'waitForText' || verb === 'type') {
     const [sel, ...matchParts] = rest.split(' ~ ');
-    return { verb, target: sel.trim(), text: matchParts.join(' ~ ').trim(), raw };
+    return sel.trim() ? { verb, target: sel.trim(), text: matchParts.join(' ~ ').trim(), raw } : null;
   }
   if (verb === 'run') return rest ? { verb, target: rest, raw } : null;
   if (verb === 'press') {
@@ -325,7 +349,8 @@ export function parseAction(code: string, surface: SurfaceKind = 'page'): DemoAc
     const size = parseViewportSize(rest);
     return size ? { verb, target: rest, size, raw } : null;
   }
-  return { verb: verb as ActionVerb, target: rest, raw };
+  // goto, waitFor, click and scroll: the path or the element they act on.
+  return rest ? { verb: verb as ActionVerb, target: rest, raw } : null;
 }
 
 /**
@@ -561,6 +586,36 @@ const STEP_ITEM = /^\d+\.\s+\*\*(.+?)\*\*\s*$/;
 const BULLET = /^[-*]\s+(.+)$/;
 const PROVE = /^_Prove:_\s*(.*)$/i;
 const FAIL_IF = /^_Fail if:_\s*(.*)$/i;
+/** A fence that opens a code block: three or more backticks or tildes, and an info string, which after backticks holds none. */
+const FENCE_OPEN = /^(`{3,}|~{3,})(.*)$/;
+/** The markers of the list items and block quotes a line opens or continues, which a fence can follow. */
+const CONTAINER_MARKERS = /^(?:(?:[-*+]|\d{1,9}[.)])\s+|>\s*)*/;
+const QUOTE_MARKER = /^\s*>\s?/;
+
+/** The code block `line` opens: the fence it opens with and the number of quotes it sits in, or null when it opens none. The block can open a list item or a quote. */
+function openingFence(line: string): { mark: string; quotes: number } | null {
+  const prefix = line.match(CONTAINER_MARKERS)?.[0] ?? '';
+  const m = line.slice(prefix.length).match(FENCE_OPEN);
+  return m && !(m[1][0] === '`' && m[2].includes('`')) ? { mark: m[1], quotes: prefix.split('>').length - 1 } : null;
+}
+
+/** `line` without the markers of the first `quotes` quotes it opens with: the line as a block inside that many quotes holds it. */
+function withinQuotes(line: string, quotes: number): string {
+  let rest = line;
+  for (let n = 0; n < quotes && QUOTE_MARKER.test(rest); n++) rest = rest.replace(QUOTE_MARKER, '');
+  return rest;
+}
+
+/** Whether `line` closes the code block `fence` opened inside `quotes` quotes: every one of those quotes' markers, then a run of its character at least as long, and nothing else. A `>` past them is the block's own text, and a fence short of them leaves the block open. */
+function closesFence(line: string, fence: string, quotes: number): boolean {
+  let rest = line;
+  for (let n = 0; n < quotes; n++) {
+    if (!QUOTE_MARKER.test(rest)) return false;
+    rest = rest.replace(QUOTE_MARKER, '');
+  }
+  rest = rest.trim();
+  return rest.length >= fence.length && [...rest].every((c) => c === fence[0]);
+}
 
 /** A scrutiny bullet is read as human prose: markers and emphasis go, code-span TEXT stays. */
 function bulletText(s: string): string {
@@ -600,13 +655,29 @@ export function parseDemoScript(md: string): Demo {
   type Section = 'head' | 'steps' | 'scrutiny' | 'ignored';
   let section: Section = 'head';
   let cur: DemoStep | null = null;
+  /** The fence the code block the loop is in opened with, the line it is on, and the step it belongs to, if any. */
+  let fence: { mark: string; quotes: number; line: number; block: CodeBlock | null } | null = null;
   const pushDesc = (s: string): void => {
     if (!cur) return;
     cur.description = cur.description ? `${cur.description} ${s}` : s;
   };
 
-  for (const rawLine of lines) {
+  for (const [i, rawLine] of lines.entries()) {
     const line = rawLine.trim();
+    const lineNo = i + 1;
+
+    if (fence) {
+      if (closesFence(line, fence.mark, fence.quotes)) fence = null;
+      else fence.block?.lines.push({ line: lineNo, text: withinQuotes(rawLine, fence.quotes) });
+      continue;
+    }
+    const opened = openingFence(line);
+    if (opened) {
+      const block: CodeBlock | null = section === 'steps' && cur ? { line: lineNo, lines: [] } : null;
+      if (block) cur?.codeBlocks?.push(block);
+      fence = { ...opened, line: lineNo, block };
+      continue;
+    }
 
     const sec = line.match(SECTION);
     if (sec) {
@@ -666,7 +737,7 @@ export function parseDemoScript(md: string): Demo {
     // Inside the steps section.
     const item = line.match(STEP_ITEM);
     if (item) {
-      cur = { index: steps.length + 1, narration: item[1].trim(), actions: [], description: '', droppedCodes: [] };
+      cur = { index: steps.length + 1, narration: item[1].trim(), actions: [], description: '', droppedCodes: [], droppedLines: [], codeBlocks: [] };
       steps.push(cur);
       continue;
     }
@@ -691,7 +762,9 @@ export function parseDemoScript(md: string): Demo {
     // Spans that are not directives: usually prose citing a selector or a URL, but
     // a typo'd verb is indistinguishable here — keep them for the linter to judge.
     for (const c of codes) {
-      if (parseAction(c, surface) === null) cur.droppedCodes.push(c);
+      if (parseAction(c, surface) !== null) continue;
+      cur.droppedCodes.push(c);
+      cur.droppedLines?.push(lineNo);
     }
     if (actions.length) {
       cur.actions.push(...actions);
@@ -707,7 +780,10 @@ export function parseDemoScript(md: string): Demo {
   if (!title) throw new Error('demo script: missing "# Demo: <title>" heading');
   if (terminal && platform) throw new Error('demo script: a script drives one surface; declare **Terminal:** for a terminal or **Platform:** for an app on its simulator, not both');
   if (!start && !terminal && !platform) throw new Error('demo script: missing "**Start:** <url>" (or "**Terminal:**" for a terminal script, or "**Platform:** iOS" for an iOS app)');
-  if (steps.length === 0) throw new Error('demo script: no steps found under "## Steps"');
+  if (steps.length === 0) {
+    const unclosed = fence ? ` (the code block that opens on line ${fence.line} is never closed, so every line after it is code)` : '';
+    throw new Error(`demo script: no steps found under "## Steps"${unclosed}`);
+  }
 
   return {
     title,
@@ -718,6 +794,7 @@ export function parseDemoScript(md: string): Demo {
     ...(terminal ? { terminal } : {}),
     ...(device ? { device } : {}),
     ...(platform ? { platform } : {}),
+    ...(fence ? { unclosedFence: fence.line } : {}),
   };
 }
 

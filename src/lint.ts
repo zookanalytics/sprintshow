@@ -16,6 +16,10 @@
 // app script can name a key the app has none of, which a capture skips, and the linter
 // warns of it.
 //
+// Nothing in a fenced code block runs, so a block holding a directive or an assertion of
+// the script's surface, as a code span or as a whole line, is reported at the line it is on. A
+// block no fence closes is an error, since every step after it is lost to it.
+//
 // A device a page script names is checked against the device names in the environment,
 // which the CLI reads from Playwright's registry, the one a capture looks it up in.
 
@@ -23,7 +27,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { devices } from 'playwright';
 
-import { parseDemoScript, deviceName, keysIosLacks, unknownDevice, ACTION_VERBS, ASSERTION_KINDS, IOS_KEYS, REGEX_FLAGS, TERMINAL_VERBS, TERMINAL_ASSERTION_KINDS, SURFACE_VOCABULARY, VIEWPORT_SIZE_FORM, outputSlug, surfaceOf, type Demo, type Matcher, type SurfaceKind } from './demo-script.ts';
+import { parseDemoScript, parseAction, parseAssertion, inlineCodes, deviceName, keysIosLacks, unknownDevice, ACTION_VERBS, ASSERTION_KINDS, IOS_KEYS, REGEX_FLAGS, TERMINAL_VERBS, TERMINAL_ASSERTION_KINDS, SURFACE_VOCABULARY, VIEWPORT_SIZE_FORM, outputSlug, surfaceOf, type Demo, type Matcher, type SurfaceKind } from './demo-script.ts';
 
 /** Step-count window from the demo-authoring contract: under 5 is thin, over 12 spans too much. */
 const MIN_STEPS = 5;
@@ -43,6 +47,8 @@ export interface Finding {
   severity: Severity;
   /** Step number the finding belongs to, or null for script-level findings. */
   step: number | null;
+  /** The script's line the finding is about, counted from 1, when it is about one. */
+  line?: number;
   message: string;
 }
 
@@ -93,6 +99,13 @@ const OF_SURFACE: Record<SurfaceKind, string> = { page: 'a page', terminal: 'a t
 
 /** What a directive's arguments lack, for each verb whose arguments parseAction can refuse. */
 const ARGUMENTS: Record<string, string> = {
+  goto: 'it needs a path',
+  wait: 'it needs a number of milliseconds',
+  waitFor: 'it needs the element it waits for',
+  waitForText: 'it needs the element it waits for',
+  click: 'it needs the element it clicks',
+  type: 'it needs the element it types into',
+  scroll: 'it needs the element it scrolls to',
   run: 'it needs a command line',
   press: 'a quote is left open or sits inside a word, a string is empty, or there are no keys',
   waitForScreen: 'it needs a matcher',
@@ -159,8 +172,8 @@ function matcherFault(m: Matcher, uncompiled: string): string | null {
 /** Apply every rule to a parsed script. Order: script-level findings first, then per step. */
 export function lintDemo(demo: Demo, env: LintEnv): Finding[] {
   const out: Finding[] = [];
-  const add = (severity: Severity, step: number | null, message: string): void => {
-    out.push({ severity, step, message });
+  const add = (severity: Severity, step: number | null, message: string, line?: number): void => {
+    out.push({ severity, step, ...(line === undefined ? {} : { line }), message });
   };
 
   // ── Substrate: does the demo actually interact with the page or the terminal? ──
@@ -206,6 +219,12 @@ export function lintDemo(demo: Demo, env: LintEnv): Finding[] {
     add('warn', null, `${demo.steps.length} steps — over ${MAX_STEPS}. Split it, or narrow to the highest-impact behaviour.`);
   }
 
+  // ── A code block no fence closes: every line after it is the block's ──
+  const unclosedFence = 'the code block that opens on this line is never closed — every line after it is code, so no directive, assertion or step after it runs. Close it with a line of the fence that opened it.';
+  if (demo.unclosedFence !== undefined && !demo.steps.some((s) => s.codeBlocks?.some((b) => b.line === demo.unclosedFence))) {
+    add('error', null, unclosedFence, demo.unclosedFence);
+  }
+
   // ── Per step ──
   for (const step of demo.steps) {
     const long = overlongCaption(step.narration);
@@ -228,13 +247,15 @@ export function lintDemo(demo: Demo, env: LintEnv): Finding[] {
       add('warn', step.index, `\`_Fail if:_\` is prose only — the condition is never evaluated.`);
     }
 
-    for (const code of step.droppedCodes.filter(looksLikeDirective)) {
+    for (const [i, code] of step.droppedCodes.entries()) {
+      if (!looksLikeDirective(code)) continue;
+      const line = step.droppedLines?.[i];
       const own = ownVerb(code, surface);
       const other = otherSurface(code, surface, 'verbs');
       // A dropped resize leaves every step after it at the size before it, a layout the
       // script did not mean to show, so a size that does not parse is an error.
       if (own === 'resize' && code.trim() !== own) {
-        add('error', step.index, `\`${code}\` does not name a size, ${VIEWPORT_SIZE_FORM} — it is IGNORED at capture time, and the steps after it run at the size before it.`);
+        add('error', step.index, `\`${code}\` does not name a size, ${VIEWPORT_SIZE_FORM} — it is IGNORED at capture time, and the steps after it run at the size before it.`, line);
         continue;
       }
       add(
@@ -243,7 +264,22 @@ export function lintDemo(demo: Demo, env: LintEnv): Finding[] {
         own
           ? `\`${code}\` has malformed arguments: ${ARGUMENTS[own] ?? 'they do not parse'} — it is IGNORED at capture time.`
           : `\`${code}\` ${other ? `is ${OF_SURFACE[other]} directive in ${SCRIPT_KIND[surface]}` : 'is not a known directive'} — it is IGNORED at capture time (verbs: ${verbs.join(', ')}).`,
+        line,
       );
+    }
+
+    // A code block is an example, so a directive or an assertion in one, a line's code span
+    // or the whole line, is reported once for each block, at the first line that holds it.
+    for (const block of step.codeBlocks ?? []) {
+      const runnable = block.lines.flatMap(({ line, text }) => {
+        return [text.trim(), ...inlineCodes(text)].filter((c) => parseAction(c, surface) || parseAssertion(c, surface)).map((code) => ({ code, line }));
+      })[0];
+      if (runnable) {
+        add('warn', step.index, `\`${runnable.code}\` is in the code block that opens on line ${block.line}, and nothing in a code block runs — it is NOT run at capture time. To run it, write it as a code span on a line of the step, outside the block.`, runnable.line);
+      }
+    }
+    if (demo.unclosedFence !== undefined && step.codeBlocks?.some((b) => b.line === demo.unclosedFence)) {
+      add('error', step.index, unclosedFence, demo.unclosedFence);
     }
 
     // An iOS app types a character for only some keys, so a capture skips a press that has
@@ -330,7 +366,7 @@ export function lintCli(scriptArg: string | undefined, strict: boolean): number 
   console.log('');
   const mark = { error: '✖', warn: '⚠', info: 'ℹ' } as const;
   for (const f of findings) {
-    console.log(`${mark[f.severity]} ${f.step === null ? 'script' : `step ${f.step}`}: ${f.message}`);
+    console.log(`${mark[f.severity]} ${f.step === null ? 'script' : `step ${f.step}`}${f.line === undefined ? '' : `, line ${f.line}`}: ${f.message}`);
   }
 
   const errors = findings.filter((f) => f.severity === 'error').length;
