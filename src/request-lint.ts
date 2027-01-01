@@ -3,8 +3,9 @@
 // names, and returns what it resolved with a finding for each thing it could not, each side of
 // the wrong role, each pair that is not exact, each revision the request states that an item
 // contradicts, each outcome of the named evidence that no scene shows, and a cover hold where
-// the story's change scene opens the video in the cover's place. `sprintshow lint` prints the findings, and `sprintshow showcase` draws from the
-// resolution and refuses to draw on any error.
+// the story's change scene opens the video in the cover's place. `sprintshow lint` prints the
+// findings, and `sprintshow showcase` draws from the resolution and refuses to draw on any
+// error.
 //
 // It chooses nothing. A name matches only the same name in the evidence's results, and a name
 // the results hold more than once is refused rather than picked.
