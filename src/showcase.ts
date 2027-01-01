@@ -182,11 +182,16 @@ function runLine(item: ValidationRunEvidence): string {
 /** A capture's overall result as a mention of it words it. */
 const CAPTURE_RESULT: Record<CaptureEvidence['run']['outcome'], string> = { passed: 'passed', failed: 'failed', unchecked: 'not fully checked' };
 
-/** The facts of one capture that every mention of it on screen carries: its result and its step counts, a step with no machine check counted apart from the passed. */
-function captureLine(item: CaptureEvidence): string {
+/** The facts of one capture that every mention of it on screen carries, as plain text: its result and its step counts, a step with no machine check counted apart from the passed. */
+function captureSummary(item: CaptureEvidence): string {
   const { run, steps } = item;
   const manual = run.counts.manual ?? 0;
-  return esc(`capture ${CAPTURE_RESULT[run.outcome]} · ${run.counts.passed ?? 0} of ${steps.length} step${steps.length === 1 ? '' : 's'} passed${manual ? `, ${manual} not checked` : ''}`);
+  return `capture ${CAPTURE_RESULT[run.outcome]} · ${run.counts.passed ?? 0} of ${steps.length} step${steps.length === 1 ? '' : 's'} passed${manual ? `, ${manual} not checked` : ''}`;
+}
+
+/** A capture's summary (captureSummary), as HTML. */
+function captureLine(item: CaptureEvidence): string {
+  return esc(captureSummary(item));
 }
 
 /** The facts of an item that every mention of it on screen carries, by its kind. */
@@ -772,11 +777,7 @@ function setAsideLine(item: ResolvedItem): string {
   const { role, revision, note } = item.entry;
   const what = `The ${ROLE_WORDS[role]}${revision ? ` at the ${revision} revision` : ''}`;
   if (item.evidence === null) return `${what}: ${note}`;
-  if (item.evidence.kind === 'capture') {
-    const { run, steps } = item.evidence;
-    const manual = run.counts.manual ?? 0;
-    return `${what}, capture ${CAPTURE_RESULT[run.outcome]} · ${run.counts.passed ?? 0} of ${steps.length} step${steps.length === 1 ? '' : 's'} passed${manual ? `, ${manual} not checked` : ''}: ${note}`;
-  }
+  if (item.evidence.kind === 'capture') return `${what}, ${captureSummary(item.evidence)}: ${note}`;
   const { run, scenarios, standIn } = item.evidence;
   return `${what}, run ${run.outcome} · ${run.counts.passed ?? 0} of ${scenarios.length} scenario${scenarios.length === 1 ? '' : 's'} passed${standIn ? ` (${standIn.tag})` : ''}: ${note}`;
 }
