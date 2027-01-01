@@ -31,7 +31,7 @@
 //
 // A fenced code block, between two lines of ``` or ~~~ as CommonMark reads them, is an
 // example: nothing in it is read, as a directive, an assertion, a heading, a step or
-// prose. A step keeps its blocks, with their lines, for the linter. A block no fence
+// prose. Its opening fence can follow the marker of a list item or a quote. A step keeps its blocks, with their lines, for the linter. A block no fence
 // closes runs to the script's end, as it does in CommonMark. An indented code block is
 // not set apart: a step's lines are list-item content, whose indent varies.
 //
@@ -586,16 +586,20 @@ const PROVE = /^_Prove:_\s*(.*)$/i;
 const FAIL_IF = /^_Fail if:_\s*(.*)$/i;
 /** A fence that opens a code block: three or more backticks or tildes, and an info string, which after backticks holds none. */
 const FENCE_OPEN = /^(`{3,}|~{3,})(.*)$/;
+/** The markers of the list items and block quotes a line opens or continues, which a fence can follow. */
+const CONTAINER_MARKERS = /^(?:(?:[-*+]|\d{1,9}[.)])\s+|>\s*)*/;
+const QUOTE_MARKERS = /^(?:>\s*)*/;
 
-/** The fence `line` opens a code block with, or null when it opens none. */
+/** The fence `line` opens a code block with, or null when it opens none. The block can open a list item or a quote. */
 function openingFence(line: string): string | null {
-  const m = line.match(FENCE_OPEN);
+  const m = line.replace(CONTAINER_MARKERS, '').match(FENCE_OPEN);
   return m && !(m[1][0] === '`' && m[2].includes('`')) ? m[1] : null;
 }
 
-/** Whether `line` closes the code block `fence` opened: a run of its character at least as long, and nothing else. */
+/** Whether `line` closes the code block `fence` opened: a run of its character at least as long, and nothing else, inside any quote the block is in. */
 function closesFence(line: string, fence: string): boolean {
-  return line.length >= fence.length && [...line].every((c) => c === fence[0]);
+  const rest = line.replace(QUOTE_MARKERS, '').trim();
+  return rest.length >= fence.length && [...rest].every((c) => c === fence[0]);
 }
 
 /** A scrutiny bullet is read as human prose: markers and emphasis go, code-span TEXT stays. */
