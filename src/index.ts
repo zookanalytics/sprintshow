@@ -32,14 +32,19 @@ export { type Checkout, type NoCheckout } from './checkout.ts';
 export { lintDemo, lintCli, looksLikeDirective, looksLikeAssertion, outputPathFor, type Finding, type Severity, type LintEnv } from './lint.ts';
 
 // Evidence a showcase draws on: what a location holds (readEvidence), which `sprintshow
-// evidence` prints, and the one run a location holds (readRunEvidence), which request lint
-// and the showcase read.
+// evidence` prints, and the one run or capture a location holds (readRunEvidence,
+// readCaptureEvidence), which request lint and the showcase read.
 export {
   readEvidence,
   readRunEvidence,
+  readCaptureEvidence,
   EVIDENCE_KINDS_READ,
   type Evidence,
+  type ItemEvidence,
   type ValidationRunEvidence,
+  type CaptureEvidence,
+  type CaptureStep,
+  type StepCounts,
   type EvidenceScenario,
   type EvidenceStep,
   type EvidenceOperation,
@@ -52,7 +57,7 @@ export {
 } from './evidence.ts';
 
 // The showcase request, request lint over its evidence, and the showcase made from it.
-export { parseRequest, REQUEST_VERSION, type ShowcaseRequest, type Scene, type Side, type EvidenceEntry, type Absence, type Role } from './showcase-request.ts';
+export { parseRequest, REQUEST_VERSION, type ShowcaseRequest, type Scene, type Side, type RunSide, type CaptureSide, type EvidenceEntry, type ValidationRunEntry, type CaptureEntry, type Absence, type Role } from './showcase-request.ts';
 export { lintRequest, lintRequestCli, resolveRequest, type Resolution } from './request-lint.ts';
 export { makeShowcase, type ShowcaseOptions, type ShowcaseResult } from './showcase.ts';
 

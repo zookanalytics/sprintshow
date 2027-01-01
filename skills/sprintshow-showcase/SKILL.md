@@ -1,6 +1,6 @@
 ---
 name: sprintshow-showcase
-description: Make a showcase of a change, such as a pull request, from evidence recorded before, with the sprintshow command this skill ships with, and deliver it to the person it is for. A showcase is a captioned video, a still of each scene and an account of where each item shown came from. This version reads the completed runs of an Attest acceptance suite. Use when asked to show what a change did, to make a showcase or a video of a pull request, or to present a change's validation before and after it. It guides each judgment a showcase needs, such as what the change is for, which evidence and which before and after show it, what each caption claims, what is missing or tells against the change, and how the video reaches its reviewer, and it names the command for each mechanical step.
+description: Make a showcase of a change, such as a pull request, from evidence recorded before, with the sprintshow command this skill ships with, and deliver it to the person it is for. A showcase is a captioned video, a still of each scene and an account of where each item shown came from. This version reads the completed runs of an Attest acceptance suite, and captures of a web app or a terminal program that sprintshow makes from a demo script at each of the change's revisions. Use when asked to show what a change did, to make a showcase or a video of a pull request, or to present a change's validation before and after it. It guides each judgment a showcase needs, such as what the change is for, which evidence and which before and after show it, what each caption claims, what is missing or tells against the change, and how the video reaches its reviewer, and it names the command for each mechanical step.
 license: AGPL-3.0-only
 ---
 
@@ -19,26 +19,35 @@ contradictions included, and whether to accept the change stays a person's call.
 
 ## What this version reads
 
-This version reads one kind of evidence: the completed runs of an Attest acceptance suite.
-`sprintshow evidence <location>` reads a run's directory or a directory of runs, and when it
-refuses a location it names the kinds and the Attest versions it reads. It reads no other evidence,
-such as a capture made from a demo script, a picture a repository keeps, or another tool's
-results. When no completed Attest run of the change is in reach, no showcase can be made
-from evidence at this version. Say so in your hand-off, with what you looked for and where.
-Recording an app from a demo script is another use of sprintshow, which the README's section
-"Run a demo" covers and this skill does not guide.
+This version reads these kinds of evidence:
+
+- the completed runs of an Attest acceptance suite, a run's directory or a directory of
+  runs;
+- captures: the screenshots a run of a demo script saved with `--screenshots`, with the
+  record of each step beside them. You make the captures of the change yourself, at
+  each of its two revisions, as [step 3](#the-steps) says, where the app shows in a browser
+  page or a terminal. This skill does not guide capturing an iOS app at two revisions.
+
+`sprintshow evidence <location>` reads each of them, and when it refuses a location it names
+the kinds it reads. It reads no other evidence, such as a picture a repository keeps or another
+tool's results. A before and after pairs two items of one kind, so show Attest runs and
+captures in scenes of their own. Writing a demo script is covered by the README's section
+"Demo-script format", which this skill does not guide.
 
 ## Where things are
 
 - `sprintshow skill` prints this skill's directory in the installed package. The package's
   README is two directories above it. The README's section "The request" says what each
-  field of a request means, and its section "A showcase from validation runs" shows the
-  commands together.
+  field of a request means, and its sections "A showcase from validation runs" and
+  "A showcase from captures" show the commands together.
 - `sprintshow --help` lists each command and its options, and says what `evidence` and
   `showcase` print and when each exits 1.
 - [references/attest-runs.md](references/attest-runs.md) says what a completed Attest run
   records and leaves unsaid, and how to tell its runs apart. Read it before you take stock
   of the evidence.
+- [references/captures.md](references/captures.md) says what a capture records, how its
+  revision is known, and what to look for before a capture is a side. Read it before you
+  make captures or take stock of them.
 
 The commands below are written as the package's bin names them. Where that bin is not on
 the PATH, put `npx` before each command in a project that installed the package. With no
@@ -74,7 +83,8 @@ install, run each one through `npx @zookanalytics/sprintshow`.
    out and why. Copy each name, step text and picture path from what
    `sprintshow evidence <location>` prints, never from memory.
 3. **The before and after.** The before and after is the change's two revisions, at the
-   behavior the change alters: an item at each revision, at the same scenario and step. It
+   behavior the change alters: an item at each revision, at the same scenario and step of
+   two runs, or the same step of one script's two captures. It
    is never two attempts at one revision, and never a copy broken on purpose to test a
    check, which have roles of their own. A behavior new in the proposed revision has a base
    side that failed or holds nothing for it. Show that side as it was recorded, or as absent
@@ -133,7 +143,7 @@ install, run each one through `npx @zookanalytics/sprintshow`.
 6. **Inspecting and refining.** Render the stills and the account, look at each still as the
    viewer will, and hold the showcase to [the checklist](#the-checklist). Edit the request
    and render again until the checklist holds, and only then make the video. Check the
-   video itself before you deliver it, as step 6 says. The loop refines the showcase, never
+   video itself before you deliver it, as step 7 says. The loop refines the showcase, never
    the change.
    When the evidence shows that the change falls short, the showcase says so, and fixing
    the change is other work.
@@ -187,12 +197,52 @@ behavior, so the viewer has seen the change before its check is tested.
    sprintshow evidence <location>
    ```
 
-   A directory of items, such as an Attest project's `.attest/runs`, prints a listing of
+   A directory of runs, such as an Attest project's `.attest/runs`, prints a listing of
    them, and an item's own location prints the item. For each picture, it prints the `file`
    its bytes are in and its `size` in pixels, or why it has none.
-3. Write the request, a JSON file, by the README's section "The request". Each path in it,
+3. Capture what is missing, when the app shows in a browser page or a terminal and a demo
+   script reaches the behavior the change alters. Use a script the repository keeps, or
+   write one by the README's section "Demo-script format". Check the base revision out in a
+   checkout of its own, beside the change's:
+
+   ```bash
+   git worktree add <dir> <base>
+   ```
+
+   Prepare it as the repository prepares a checkout, such as by installing its
+   dependencies. Then run the same script, from the change's checkout, once against each
+   checkout's app, with the same options apart from a port, each into a directory of its
+   own. [references/captures.md](references/captures.md) says why each run must start its
+   own checkout's app. For a static app, serve each checkout's directory, which takes a free
+   port:
+
+   ```bash
+   sprintshow run <script.md> --serve-dir <app-dir> --screenshots <shots> --no-video
+   ```
+
+   For an app a command starts, give each checkout's run a port nothing answers on, and a
+   start command that binds that port, run in that checkout, in quotes when it has spaces.
+   `--port` names where the run waits and tells the command nothing. When the command binds
+   a fixed port, run the captures one after the other, and start the second once nothing
+   answers there:
+
+   ```bash
+   sprintshow run <script.md> --serve <start-command> --cwd <checkout> --port 4173 --screenshots <shots> --no-video
+   ```
+
+   A terminal script's shell starts in `--cwd`:
+
+   ```bash
+   sprintshow run <script.md> --cwd <checkout> --screenshots <shots> --no-video
+   ```
+
+   A run exits 3 when a step's proof failed, and its captures are saved all the same. A
+   script written for the proposed revision often fails at the base where it needs what the
+   change adds, and that step's PNG is the base's side of the pair. Read each capture with
+   `sprintshow evidence <shots>` before you name it.
+4. Write the request, a JSON file, by the README's section "The request". Each path in it,
    to an item or to an absence's location, is relative to the request's directory.
-4. Check the request against the evidence it names, and fix each error until it reports
+5. Check the request against the evidence it names, and fix each error until it reports
    none:
 
    ```bash
@@ -201,14 +251,14 @@ behavior, so the viewer has seen the change before its check is tested.
 
    Then read its warnings, which name the failures, skips and missing results that no scene
    shows. Responsibility 5 decides what becomes of each.
-5. Render the stills and the account, inspect them, edit the request, and render again:
+6. Render the stills and the account, inspect them, edit the request, and render again:
 
    ```bash
    sprintshow showcase <request.json> -o <dir> --stills
    ```
 
    Look at every still in the `scenes` directory, and read `account.json` beside it.
-6. Make the video:
+7. Make the video:
 
    ```bash
    sprintshow showcase <request.json> -o <dir>
@@ -225,8 +275,8 @@ behavior, so the viewer has seen the change before its check is tested.
 
    Where you cannot play a video, look at its frames in order instead, one for each second,
    so a scene shows in as many frames as the seconds it holds and each cut falls between
-   two frames. This prints the path of the ffmpeg the package uses, and fetches it first
-   when it is missing:
+   two frames. This says where the ffmpeg the package uses is, in a line that ends with
+   its path, and fetches it first when it is missing:
 
    ```bash
    sprintshow provision ffmpeg
@@ -237,14 +287,16 @@ behavior, so the viewer has seen the change before its check is tested.
    ```bash
    <ffmpeg> -i <dir>/showcase.mp4 -vf fps=1 <frames>/%03d.png
    ```
-7. Deliver the showcase, as [The hand-off](#the-hand-off) says.
+8. Deliver the showcase, as [The hand-off](#the-hand-off) says.
 
 ## Where the engine leaves work to you
 
 - **Each item's revision.** What `sprintshow evidence <location>` prints says, under
   `revision`, whether an item recorded the revision of the app it tested, and how its
-  revision is known when it did not. When it did not, the request states the revision. Establish it from your
-  record of the item, and say in the limits that the revisions rest on that record.
+  revision is known when it did not. A capture whose run started its app in a checkout
+  records that checkout's commit, and the request states that commit in full. When an item
+  recorded none, the request states the revision. Establish it from your record of the
+  item, and say in the limits that the revisions rest on that record.
 - **Framing a picture.** A `crop` frames the part of a picture that matters, as
   `[left, top, width, height]` in the picture's own pixels. Nothing measures it for you.
   Open the picture's `file`, look at it, and estimate the region with a margin around it,
@@ -296,7 +348,8 @@ Each item is a judgment, made from the stills, the account and the video.
   covers the thing a scene is about or its result, and each callout marks a thing the
   viewer could not find without it.
 - Each before and after pairs the base and proposed revisions at the same scenario and step,
-  and the difference on screen is the one the change says it makes.
+  or the same step of one script, and the difference on screen is the one the change says
+  it makes.
 - Each caption names a side by its role, and a deliberately broken copy is introduced as a
   diagnostic where it first appears.
 - No caption contradicts the outcome beside it, and none gives an outcome the evidence did

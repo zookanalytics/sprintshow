@@ -24,21 +24,21 @@
 // reaches the evidence by the same relative path, since each path it holds starts from its
 // own directory. The voice comes from the speech service.
 
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Page } from 'playwright';
 
 import { encodeVideo, type Frame, type Manifest } from './assemble.ts';
-import { dropTextRecord } from './capture-text.ts';
+import { textRecordPath } from './capture-text.ts';
 import { requireFfmpeg } from './ffmpeg.ts';
 import { launchChromium, VIEWPORT } from './browser.ts';
 import { showCaption, coverInnerHtml, cardDocument, esc, ACCENT, BG, FG, FONT, MUTED } from './overlay.ts';
 import { numberedFileName, untilDrawn } from './screenshot.ts';
-import { dropStepRecord } from './step-record.ts';
-import type { EvidenceCheck, EvidenceScenario, EvidenceStep, ValidationRunEvidence } from './evidence.ts';
-import { isAbsentSide, type AbsentSide, type Rect, type ShowcaseRequest } from './showcase-request.ts';
-import { lintRequest, picturesOf, ROLE_WORDS, type ReadItem, type Resolution, type ResolvedItem, type ResolvedScene, type ResolvedSide } from './request-lint.ts';
+import { stepRecordPath } from './step-record.ts';
+import type { CaptureEvidence, CaptureStep, EvidenceCheck, EvidenceScenario, EvidenceStep, ItemEvidence, ValidationRunEvidence } from './evidence.ts';
+import { entryLocation, isAbsentSide, type AbsentSide, type Rect, type ShowcaseRequest } from './showcase-request.ts';
+import { isCapture, lintRequest, picturesOf, ROLE_WORDS, type ReadCapture, type ReadItem, type ReadRun, type Resolution, type ResolvedCaptureSide, type ResolvedItem, type ResolvedRunSide, type ResolvedScene, type ResolvedSide } from './request-lint.ts';
 
 const BRAND = 'sprintshow · showcase';
 const SCENES_DIR = 'scenes';
@@ -119,7 +119,7 @@ ul.summary li::before { content: '•'; color: ${ACCENT}; margin-right: 10px; }
 .tag.proposed { background: #24453a; color: #a9e9c5; }
 .tag.other { background: #3a3550; color: #d6cdf5; }
 .tag.broken { background: repeating-linear-gradient(45deg, #5a2320, #5a2320 6px, #3d1a18 6px, #3d1a18 12px); color: #ffd2cc; }
-.tag.stand-in { background: #4d3d12; color: #ffe199; }
+.tag.stand-in, .tag.changed { background: #4d3d12; color: #ffe199; }
 .tag.passed { background: #1f4d33; color: #8ff0b4; }
 .tag.failed { background: #5a2320; color: #ffb4aa; }
 .tag.skipped { background: #333845; color: #c3c9d4; }
@@ -177,6 +177,38 @@ function runLine(item: ValidationRunEvidence): string {
   const { run, scenarios, standIn } = item;
   const tagged = standIn ? ` ${tag(standIn.tag, 'stand-in')}` : '';
   return `${esc(`run ${run.outcome} · ${run.counts.passed ?? 0} of ${scenarios.length} scenario${scenarios.length === 1 ? '' : 's'} passed`)}${tagged}`;
+}
+
+/** A capture's overall result as a mention of it words it. */
+const CAPTURE_RESULT: Record<CaptureEvidence['run']['outcome'], string> = { passed: 'passed', failed: 'failed', unchecked: 'not fully checked' };
+
+/** The facts of one capture that every mention of it on screen carries, as plain text: its result and its step counts, a step with no machine check counted apart from the passed. */
+function captureSummary(item: CaptureEvidence): string {
+  const { run, steps } = item;
+  const manual = run.counts.manual ?? 0;
+  return `capture ${CAPTURE_RESULT[run.outcome]} · ${run.counts.passed ?? 0} of ${steps.length} step${steps.length === 1 ? '' : 's'} passed${manual ? `, ${manual} not checked` : ''}`;
+}
+
+/** A capture's summary (captureSummary), as HTML. */
+function captureLine(item: CaptureEvidence): string {
+  return esc(captureSummary(item));
+}
+
+/** The facts of an item that every mention of it on screen carries, by its kind. */
+function itemLine(item: ItemEvidence): string {
+  return item.kind === 'capture' ? captureLine(item) : runLine(item);
+}
+
+/** Why a capture's check shows no result, beside that word, by its recorded outcome. */
+const CHECK_NOTE: Record<string, string> = {
+  'not-reached': 'not checked: the step had already failed',
+  error: 'could not be checked',
+  manual: 'no machine check',
+};
+
+/** A capture check's line as the capture's script writes it, after the word that names it. */
+function checkWords(c: CaptureStep['checks'][number]): string {
+  return `${c.check === 'prove' ? 'Prove' : 'Fail if'}: ${c.sentence}`;
 }
 
 /** The tag that says which side of the change an item is evidence of, and what it is. */
@@ -263,12 +295,36 @@ function failedBefore(scenario: EvidenceScenario, step: EvidenceStep): EvidenceS
 }
 
 /** The steps a side shows: the steps it names, or each step of its scenario when it names none. */
-function shownSteps(side: ResolvedSide): EvidenceStep[] {
+function shownSteps(side: ResolvedRunSide): EvidenceStep[] {
   return side.steps.length ? side.steps : side.scenario.steps;
+}
+
+/** The steps a capture's side shows: the steps it names, or each step of the capture when it names none. */
+function shownCaptureSteps(side: ResolvedCaptureSide): CaptureStep[] {
+  return side.steps.length ? side.steps : side.item.evidence.steps;
+}
+
+/** How many steps a side shows, and how many lines their checks take when it shows them. */
+function lineCount(side: ResolvedSide, withChecks: boolean): { steps: number; checks: number } {
+  const counts = side.kind === 'capture' ? shownCaptureSteps(side).map((s) => s.checks.length) : shownSteps(side).map((s) => checksOf(s).length);
+  return { steps: counts.length, checks: withChecks && side.steps.length ? counts.reduce((n, c) => n + Math.max(1, c), 0) : 0 };
+}
+
+/** Each step a capture's side shows, by number, with its outcome, and with each check and its outcome when `withChecks` and the side names its steps. */
+function captureStepLines(side: ResolvedCaptureSide, withChecks: boolean): string {
+  return shownCaptureSteps(side)
+    .map((step) => {
+      const head = `<div class="step">step ${step.step} · ${q(step.caption)} ${tag(screenWord(step.outcome))}</div>`;
+      if (!withChecks || !side.steps.length) return head;
+      const checks = step.checks.map((c) => `<div class="row">${tag(screenWord(c.outcome))}<span>${esc(checkWords(c))}${CHECK_NOTE[c.outcome] ? ` <span class="quiet">${esc(CHECK_NOTE[c.outcome])}</span>` : ''}</span></div>`);
+      return head + (checks.length ? checks.join('') : `<div class="quiet">The step has no Prove or Fail if line, so nothing checked it.</div>`);
+    })
+    .join('');
 }
 
 /** Each named step with its status and the checks it recorded, or each step of the scenario with its status when none is named. */
 function stepLines(side: ResolvedSide, withChecks: boolean): string {
+  if (side.kind === 'capture') return captureStepLines(side, withChecks);
   return shownSteps(side)
     .map((step) => {
       const head = `<div class="step">${esc(step.phase)} · ${q(step.text)} ${tag(screenWord(step.status))}</div>`;
@@ -285,7 +341,7 @@ function stepLines(side: ResolvedSide, withChecks: boolean): string {
 
 /** The values a side shows, each with the step that recorded it when the side names more than one. */
 function recordedLine(side: ResolvedSide): string {
-  if (!side.recorded.length) return '';
+  if (side.kind === 'capture' || !side.recorded.length) return '';
   const several = side.steps.length > 1;
   const values = side.recorded.map((r) => `<span class="mono">${esc(r.key)}</span> = <span class="mono">${esc(typeof r.value === 'string' ? r.value : JSON.stringify(r.value))}</span>${several ? ` at ${q(r.step)}` : ''}`);
   return `<div class="recorded">What the step${several ? 's' : ''} recorded: ${values.join(' · ')}</div>`;
@@ -305,6 +361,11 @@ function sideLines(side: ResolvedSide, withChecks: boolean): string {
 function panelHead(request: ShowcaseRequest, side: ResolvedSide): string {
   const broken = side.item.entry.role === 'deliberately-broken-copy';
   const what = broken && side.item.entry.note ? `<div class="what">${esc(side.item.entry.note)}</div>` : '';
+  if (side.kind === 'capture') {
+    const capture = side.item.evidence;
+    const changed = capture.revision.changed ? tag('commit with changes', 'changed') : '';
+    return `<div class="head"><div class="bar">${roleTag(request, side.item)}${tag(screenWord(capture.run.outcome))}${changed}<span class="scenario">${q(capture.title)}</span></div>${what}</div>`;
+  }
   const { standIn } = side.item.evidence;
   return `<div class="head"><div class="bar">${roleTag(request, side.item)}${scenarioOutcome(side.scenario)}${standIn ? tag(standIn.tag, 'stand-in') : ''}<span class="scenario">${q(side.scenario.name)}</span></div>${what}</div>`;
 }
@@ -326,9 +387,10 @@ function panel(request: ShowcaseRequest, side: ResolvedSide, body: string): stri
  * bytes never landed was still recorded, so its step is never said to have recorded none.
  */
 function noPicture(side: ResolvedSide): string {
-  const steps = shownSteps(side);
+  const steps = side.kind === 'capture' ? shownCaptureSteps(side) : shownSteps(side);
   const these = steps.length === 1 ? 'this step' : 'these steps';
-  const recorded = picturesOf(steps).length > 0;
+  // Each step of a capture has its PNG.
+  const recorded = side.kind === 'capture' || picturesOf(side.steps.length ? side.steps : side.scenario.steps).length > 0;
   return `<div class="nopicture">${recorded ? `No picture of ${these} is shown.` : `The run recorded no picture at ${these}.`}</div>`;
 }
 
@@ -394,9 +456,8 @@ const MIN_BOX = 120;
 
 /** The height of the lines a side's panel shows with its picture: its sideLines, and its note. */
 function linesHeight(side: ResolvedSide, withChecks: boolean): number {
-  const steps = shownSteps(side);
-  const checks = withChecks && side.steps.length ? steps.reduce((n, s) => n + Math.max(1, checksOf(s).length), 0) : 0;
-  return 16 + LINE * (steps.length + checks) + (side.recorded.length ? 2 * LINE : 0) + (side.side.note ? 2 * LINE : 0);
+  const { steps, checks } = lineCount(side, withChecks);
+  return 16 + LINE * (steps + checks) + (side.kind === 'validation-run' && side.recorded.length ? 2 * LINE : 0) + (side.side.note ? 2 * LINE : 0);
 }
 
 /**
@@ -418,34 +479,46 @@ interface Panels {
 
 type CompareScene = Extract<ResolvedScene, { kind: 'compare' }>;
 
-/** One check a compare shows: where it sits in the named steps, its sentence, the verb that recorded it, and each side's outcome there. */
+/**
+ * One check a compare shows: where it sits in the named steps, the word that names it, its
+ * sentence, what recorded it, as HTML, and each side's outcome there.
+ */
 interface CheckRow {
   step: number;
   operation: number;
   check: number;
+  lead: string;
   sentence: string;
-  call: string;
+  place: string;
   outcomes: Partial<Record<'base' | 'proposed', string>>;
 }
 
 /**
  * Each check the two sides recorded at their named steps, matched by its place: the same
  * step, the same operation in it and the same check of that operation, with the same
- * sentence. Lint holds the two sides to the same steps of one scenario definition, so a place
- * names one check on both; a place whose sentences differ gives a row to each.
+ * sentence, or for two captures the same step and the same line, its Prove or its Fail if.
+ * Lint holds the two sides to the same steps of one scenario definition or one script, so a
+ * place names one check on both; a place whose sentences differ gives a row to each.
  */
 function checkRows(scene: CompareScene): CheckRow[] {
   const rows: CheckRow[] = [];
+  const row = (which: 'base' | 'proposed', at: Omit<CheckRow, 'outcomes'>, outcome: string): void => {
+    let found = rows.find((r) => r.step === at.step && r.operation === at.operation && r.check === at.check && r.sentence === at.sentence);
+    if (!found) rows.push((found = { ...at, outcomes: {} }));
+    found.outcomes[which] = outcome;
+  };
   for (const which of ['base', 'proposed'] as const) {
     const side = scene[which];
     if (isAbsentSide(side)) continue;
+    if (side.kind === 'capture') {
+      side.steps.forEach((step, si) =>
+        step.checks.forEach((c) => row(which, { step: si, operation: c.check === 'prove' ? 0 : 1, check: 0, lead: c.check === 'prove' ? 'Prove: ' : 'Fail if: ', sentence: c.sentence, place: '' }, c.outcome)),
+      );
+      continue;
+    }
     side.steps.forEach((step, si) =>
       step.operations.forEach((op, oi) =>
-        op.checks.forEach((c, ci) => {
-          let row = rows.find((r) => r.step === si && r.operation === oi && r.check === ci && r.sentence === c.check);
-          if (!row) rows.push((row = { step: si, operation: oi, check: ci, sentence: c.check, call: op.call, outcomes: {} }));
-          row.outcomes[which] = c.outcome;
-        }),
+        op.checks.forEach((c, ci) => row(which, { step: si, operation: oi, check: ci, lead: '', sentence: c.check, place: `operation ${oi + 1} · <span class="mono">${esc(op.call)}</span>` }, c.outcome)),
       ),
     );
   }
@@ -459,14 +532,18 @@ function compareScene(request: ShowcaseRequest, scene: CompareScene): Panels {
   const room = layout(2, PANELS_HEIGHT - below - 12, Math.max(...present.map((s) => linesHeight(s, false))));
   // A sentence that more than one row shows is told apart by the step and operation it sits in.
   const repeated = new Set(checks.filter((r, i) => checks.findIndex((x) => x.sentence === r.sentence) !== i).map((r) => r.sentence));
-  const stepTexts = present[0].steps.map((step) => step.text);
+  const captures = present[0].kind === 'capture';
+  const first = present[0];
+  const stepTexts = first.kind === 'capture' ? first.steps.map((step) => step.caption) : first.steps.map((step) => step.text);
   const rows = checks.map((row) => {
     const cells = (['base', 'proposed'] as const).map((which) => `${which}: ${tag(screenWord(row.outcomes[which] ?? null))}`);
-    const where = repeated.has(row.sentence) ? ` <span class="where">${stepTexts.length > 1 ? `${q(stepTexts[row.step])}, ` : ''}operation ${row.operation + 1} · <span class="mono">${esc(row.call)}</span></span>` : '';
-    return `<div class="row"><span>${q(row.sentence)}${where}</span> ${cells.join(' ')}</div>`;
+    const within = stepTexts.length > 1 ? [q(stepTexts[row.step])] : [];
+    const place = [...within, ...(row.place ? [row.place] : [])].join(', ');
+    const where = repeated.has(row.sentence) && place ? ` <span class="where">${place}</span>` : '';
+    return `<div class="row"><span>${esc(row.lead)}${q(row.sentence)}${where}</span> ${cells.join(' ')}</div>`;
   });
   const definitions = scene.definitions === 'step-texts-and-files' ? "The two runs recorded the same step texts and definition files for this scenario; the definitions' contents were not compared." : '';
-  const checked = rows.length ? `<div class="rows"><span class="title">WHAT THE RUNS CHECKED AT ${present[0].steps.length > 1 ? 'THESE STEPS' : 'THIS STEP'}</span>${rows.join('')}</div>` : '';
+  const checked = rows.length ? `<div class="rows"><span class="title">WHAT THE ${captures ? 'CAPTURES' : 'RUNS'} CHECKED AT ${first.steps.length > 1 ? 'THESE STEPS' : 'THIS STEP'}</span>${rows.join('')}</div>` : '';
   const source = sourceLine(present.map((side) => side.item), ...(definitions ? [esc(definitions)] : []));
   const draw = (room: Layout): string => {
     const scale = sceneScale(present, room.boxW, room.boxH);
@@ -475,7 +552,8 @@ function compareScene(request: ShowcaseRequest, scene: CompareScene): Panels {
       if (isAbsentSide(side)) return counterpart(request, which, side);
       return gridPanel(request, side, scale, false);
     });
-    return page('Before and after: the same scenario and step, one run at each revision', revisionsHeader(request), `<div class="grid">${sides.join('')}</div>${checked}`, source);
+    const title = captures ? 'Before and after: the same script and step, captured at each revision' : 'Before and after: the same scenario and step, one run at each revision';
+    return page(title, revisionsHeader(request), `<div class="grid">${sides.join('')}</div>${checked}`, source);
   };
   return { room, pictureRows: 1, draw };
 }
@@ -490,7 +568,10 @@ function evidenceSides(scene: EvidenceScene): ResolvedSide[] {
 /** What an evidence scene's header calls it: a diagnostic when it shows a deliberately broken copy, so the copy is introduced as one. */
 function evidenceLabel(sides: ResolvedSide[]): string {
   if (sides.some((side) => side.item.entry.role === 'deliberately-broken-copy')) return 'Diagnostic: a copy of the app broken on purpose';
-  return sides.length === 1 ? 'What the run recorded' : 'What the runs recorded';
+  const kinds = new Set(sides.map((side) => side.kind));
+  if (kinds.size > 1) return 'What the evidence recorded';
+  const what = kinds.has('capture') ? 'capture' : 'run';
+  return sides.length === 1 ? `What the ${what} recorded` : `What the ${what}s recorded`;
 }
 
 function evidenceScene(request: ShowcaseRequest, scene: EvidenceScene): Panels {
@@ -531,7 +612,9 @@ function resultsRuns(scene: ResultsScene): ReadItem[] {
 
 /** A results table's head row, and a body row for each scenario name of its runs, in the order the runs give them. A run's cell holds each instance of the name it ran or did not run, each named by its instance id when there is more than one. */
 function resultsTable(request: ShowcaseRequest, scene: ResultsScene): { head: string; rows: string[] } {
-  const columns = resultsRuns(scene).map((item) => ({ item, evidence: item.evidence }));
+  const items = resultsRuns(scene);
+  if (items.every(isCapture)) return captureResultsTable(request, items as ReadCapture[]);
+  const columns = (items as ReadRun[]).map((item) => ({ item, evidence: item.evidence }));
   const names: string[] = [];
   for (const { evidence } of columns) for (const s of [...evidence.scenarios.map((x) => x.name), ...(evidence.notRun ?? []).map((x) => x.name)]) if (!names.includes(s)) names.push(s);
   const head = `<tr><th>Scenario</th>${columns.map(({ item, evidence }) => `<th>${roleTag(request, item)}<br><span class="mono">${esc(evidence.run.id)}</span> · ${runLine(evidence)}</th>`).join('')}</tr>`;
@@ -556,18 +639,43 @@ function resultsTable(request: ShowcaseRequest, scene: ResultsScene): { head: st
   return { head, rows };
 }
 
+/** A results table of captures: a head row naming each capture by its location, and a body row for each step, by its number and caption, in the order the captures give them. A cell holds the step's outcome, with the check that failed it or why nothing checked it. */
+function captureResultsTable(request: ShowcaseRequest, columns: ReadCapture[]): { head: string; rows: string[] } {
+  const label = (step: CaptureStep): string => `${step.step}. ${step.caption}`;
+  const names: string[] = [];
+  for (const item of columns) for (const step of item.evidence.steps) if (!names.includes(label(step))) names.push(label(step));
+  const head = `<tr><th>Step</th>${columns.map((item) => `<th>${roleTag(request, item)}<br><span class="mono">${esc(entryLocation(item.entry))}</span> · ${captureLine(item.evidence)}</th>`).join('')}</tr>`;
+  const rows = names.map((name) => {
+    const cells = columns.map((item) => {
+      const step = item.evidence.steps.find((s) => label(s) === name);
+      if (!step) return `<td>${tag('no result')}<span class="quiet">not in this capture</span></td>`;
+      const failed = step.checks.find((c) => c.outcome === 'failed' || c.outcome === 'error');
+      const why = step.outcome === 'failed' ? `<span class="why-not">${esc(failed ? checkWords(failed) : step.reason)}</span>` : step.outcome === 'manual' ? `<span class="quiet">no machine check</span>` : '';
+      return `<td>${tag(screenWord(step.outcome))}${why}</td>`;
+    });
+    return `<tr><td>${esc(name)}</td>${cells.join('')}</tr>`;
+  });
+  return { head, rows };
+}
+
+/** An item as a results table's notes and the closing card name it: a run by its id, a capture by its location. */
+function itemName(item: ReadItem): string {
+  return item.evidence.kind === 'capture' ? `capture ${entryLocation(item.entry)}` : `run ${item.evidence.run.id}`;
+}
+
 /** The lines under a results table, as HTML: its repeats, and the runs it sets aside. */
 function resultsNotes(scene: ResultsScene): string[] {
   const notes: string[] = [];
   for (const revision of [...new Set(scene.repeats.map((r) => r.entry.revision))]) {
     const at = scene.repeats.filter((r) => r.entry.revision === revision);
-    const lines = [...new Set(at.map((r) => runLine((r as ReadItem).evidence)))];
+    const lines = [...new Set(at.map((r) => itemLine((r as ReadItem).evidence)))];
     const each = lines.length > 1 ? lines.join('; ') : at.length > 1 ? `each ${lines[0]}` : lines[0];
-    notes.push(`Repeated at the ${revision} revision: ${at.length} more run${at.length > 1 ? 's' : ''}, ${each}.`);
+    const what = at[0].entry.kind === 'capture' ? 'capture' : 'run';
+    notes.push(`Repeated at the ${revision} revision: ${at.length} more ${what}${at.length > 1 ? 's' : ''}, ${each}.`);
   }
   for (const item of scene.excluded) {
-    const evidence = (item as ReadItem).evidence;
-    notes.push(`Set aside: run ${esc(evidence.run.id)}, the ${ROLE_WORDS[item.entry.role]}${item.entry.revision ? ` at the ${item.entry.revision} revision` : ''}, ${runLine(evidence)}.${item.entry.note ? ` ${esc(item.entry.note)}` : ''}`);
+    const read = item as ReadItem;
+    notes.push(`Set aside: ${esc(itemName(read))}, the ${ROLE_WORDS[item.entry.role]}${item.entry.revision ? ` at the ${item.entry.revision} revision` : ''}, ${itemLine(read.evidence)}.${item.entry.note ? ` ${esc(item.entry.note)}` : ''}`);
   }
   return notes;
 }
@@ -577,7 +685,8 @@ function resultsPage(request: ShowcaseRequest, scene: ResultsScene, head: string
   const cols = `<colgroup><col style="width:34%">${scene.runs.map(() => '<col>').join('')}</colgroup>`;
   const table = rows.length || !part ? `<table>${cols}<thead>${head}</thead><tbody>${rows.join('')}</tbody></table>` : '';
   const lines = notes.length ? `<div class="notes">${notes.map((t) => `<div>${t}</div>`).join('')}</div>` : '';
-  return page(`The whole run, so the highlights keep their meaning${part}`, comparison(request, resultsRuns(scene)), table + lines, sourceLine([...resultsRuns(scene), ...(scene.repeats as ReadItem[]), ...(scene.excluded as ReadItem[])]));
+  const whole = resultsRuns(scene).every(isCapture) ? 'Every step of the captures' : 'The whole run';
+  return page(`${whole}, so the highlights keep their meaning${part}`, comparison(request, resultsRuns(scene)), table + lines, sourceLine([...resultsRuns(scene), ...(scene.repeats as ReadItem[]), ...(scene.excluded as ReadItem[])]));
 }
 
 /** Runs in the page: how many of its table's body rows, counted from the first, end inside the scene's area above the line that says whose outcomes it shows. */
@@ -668,6 +777,7 @@ function setAsideLine(item: ResolvedItem): string {
   const { role, revision, note } = item.entry;
   const what = `The ${ROLE_WORDS[role]}${revision ? ` at the ${revision} revision` : ''}`;
   if (item.evidence === null) return `${what}: ${note}`;
+  if (item.evidence.kind === 'capture') return `${what}, ${captureSummary(item.evidence)}: ${note}`;
   const { run, scenarios, standIn } = item.evidence;
   return `${what}, run ${run.outcome} · ${run.counts.passed ?? 0} of ${scenarios.length} scenario${scenarios.length === 1 ? '' : 's'} passed${standIn ? ` (${standIn.tag})` : ''}: ${note}`;
 }
@@ -700,7 +810,8 @@ function closingInner(sections: { title: string; items: string[] }[]): string {
 
 function revisionFacts(request: ShowcaseRequest, item: ReadItem): { revision: string | null; revisionKnownFrom: string } {
   if (item.entry.revision === null) return { revision: null, revisionKnownFrom: `the request names it evidence of no revision of the change: a ${ROLE_WORDS[item.entry.role]}` };
-  return { revision: request.change[item.entry.revision].revision, revisionKnownFrom: `${item.evidence.revision.knownFrom}, and this request states the ${item.entry.revision} revision` };
+  const stated = item.evidence.revision.recorded === null ? `this request states the ${item.entry.revision} revision` : `it is the ${item.entry.revision} revision this request states`;
+  return { revision: request.change[item.entry.revision].revision, revisionKnownFrom: `${item.evidence.revision.knownFrom}, and ${stated}` };
 }
 
 /**
@@ -718,9 +829,28 @@ function fullResults(item: ReadItem, accountDir: string): string[] {
   return item.evidence.fullResults.map((f) => fromAccount(accountDir, path.resolve(f)));
 }
 
+/** The facts of an item every entry of the account that names it carries, by its kind. */
 function runFacts(request: ShowcaseRequest, item: ReadItem) {
+  if (isCapture(item)) {
+    const { maker, madeWith, script, surface, reach, run, revision } = item.evidence;
+    return {
+      kind: 'capture' as const,
+      evidence: item.entry.id,
+      role: ROLE_WORDS[item.entry.role],
+      ...revisionFacts(request, item),
+      recordedCommit: revision.recorded,
+      tool: maker,
+      madeWith,
+      script,
+      surface,
+      reach,
+      captureOutcome: run.outcome,
+      stepCounts: run.counts,
+    };
+  }
   const { maker, run, ranIn } = item.evidence;
   return {
+    kind: 'validation-run' as const,
     evidence: item.entry.id,
     role: ROLE_WORDS[item.entry.role],
     ...revisionFacts(request, item),
@@ -733,7 +863,21 @@ function runFacts(request: ShowcaseRequest, item: ReadItem) {
   };
 }
 
+/** A capture's step as the account lists it, with its checks when `withChecks`. */
+function captureStepEntry(step: CaptureStep, withChecks: boolean) {
+  return { step: step.step, caption: step.caption, outcome: step.outcome, ...(withChecks ? { reason: step.reason, checks: step.checks } : {}) };
+}
+
 function sideEntry(request: ShowcaseRequest, side: ResolvedSide, accountDir: string) {
+  if (side.kind === 'capture') {
+    return {
+      ...runFacts(request, side.item),
+      steps: shownCaptureSteps(side).map((s) => captureStepEntry(s, true)),
+      picture: side.picture?.step.recordedFile ?? null,
+      note: side.side.note,
+      fullResults: fullResults(side.item, accountDir),
+    };
+  }
   return {
     ...runFacts(request, side.item),
     scenario: side.scenario.name,
@@ -749,6 +893,16 @@ function sideEntry(request: ShowcaseRequest, side: ResolvedSide, accountDir: str
 }
 
 function itemEntry(request: ShowcaseRequest, item: ReadItem, accountDir: string) {
+  if (isCapture(item)) {
+    return {
+      ...runFacts(request, item),
+      location: fromAccount(accountDir, item.dir),
+      title: item.evidence.title,
+      note: item.entry.note,
+      steps: item.evidence.steps.map((s) => captureStepEntry(s, false)),
+      fullResults: fullResults(item, accountDir),
+    };
+  }
   const { run, scenarios, notRun } = item.evidence;
   return {
     ...runFacts(request, item),
@@ -773,7 +927,9 @@ function sceneEntry(request: ShowcaseRequest, scene: ResolvedScene, accountDir: 
             ? "the two runs' corpus hashes are equal"
             : scene.definitions === 'step-texts-and-files'
               ? "the two runs' corpus hashes are not equal or not both recorded; they recorded the same step texts and definition files for the scenario, and the definitions' contents were not compared"
-              : null,
+              : scene.definitions === 'script-digest'
+                ? "the two captures' records give one script's SHA-256"
+                : null,
         items: (['base', 'proposed'] as const).map((which) => {
           const side = scene[which];
           return isAbsentSide(side) ? { side: which, absent: side.absent } : { side: which, ...sideEntry(request, side, accountDir) };
@@ -791,23 +947,56 @@ function sceneEntry(request: ShowcaseRequest, scene: ResolvedScene, accountDir: 
 }
 
 /**
- * Remove the stills, the account and the video an earlier showcase left in `outDir`, before
- * this showcase writes any of its own, so that the directory never holds an earlier
- * showcase's outputs beside this one's, even when this one fails. A showcase writes no record
- * beside its video, its stills' directory or a still, so it also removes each record an
- * earlier capture left there, which would describe what that output held before: a text
- * record (capture-text.ts), and the record of each step beside a directory of screenshots
- * (step-record.ts). Throws when one cannot be removed.
+ * Each file in `outDir` that a showcase removes before it writes its own, so that the directory
+ * never holds an earlier showcase's outputs beside this one's, even when this one fails: the
+ * stills, the account and the video an earlier showcase left. A showcase writes no record beside
+ * its video, its stills' directory or a still, so it also removes each record an earlier capture
+ * left there, which would describe what that output held before: a text record
+ * (capture-text.ts), and the record of each step beside a directory of screenshots
+ * (step-record.ts). A still it writes takes a name the pattern here matches (numberedFileName),
+ * so no write lands on a file this list leaves out.
  */
-function clearOutputs(outDir: string): void {
+function replacedOutputs(outDir: string): string[] {
   const scenes = path.join(outDir, SCENES_DIR);
   const video = path.join(outDir, VIDEO);
-  dropTextRecord(video);
-  dropTextRecord(scenes);
-  dropStepRecord(scenes);
-  if (existsSync(scenes)) for (const name of readdirSync(scenes)) if (/^\d+-[a-z0-9-]*\.png(\.text\.json)?$/.test(name)) rmSync(path.join(scenes, name));
-  rmSync(path.join(outDir, ACCOUNT), { force: true });
-  rmSync(video, { force: true });
+  const stills = existsSync(scenes) ? readdirSync(scenes).filter((name) => /^\d+-[a-z0-9-]*\.png(\.text\.json)?$/.test(name)).map((name) => path.join(scenes, name)) : [];
+  return [textRecordPath(video), textRecordPath(scenes), stepRecordPath(scenes), ...stills, path.join(outDir, ACCOUNT), video].filter((file) => lstatSync(file, { throwIfNoEntry: false }));
+}
+
+/** Remove each of `outDir`'s replaced outputs, a link there and not what it leads to. Throws when one cannot be removed. */
+function clearOutputs(outDir: string): void {
+  for (const file of replacedOutputs(outDir)) rmSync(file, { force: true });
+}
+
+/** Each file `evidence` holds that a showcase reads or names: its pictures and its full results. */
+function evidenceFiles(evidence: ItemEvidence): string[] {
+  const pictures = evidence.kind === 'capture' ? evidence.steps.map((s) => s.file) : evidence.scenarios.flatMap((s) => picturesOf(s.steps).map((p) => p.ref.file));
+  return [...pictures, ...evidence.fullResults].filter((file): file is string => file !== null);
+}
+
+/**
+ * Throw, before anything in `outDir` is touched, when a file the request's evidence holds is one
+ * of the outputs a showcase there replaces, by whatever path leads to it, such as a capture saved
+ * into the output's stills' directory, a link to it or a second name of the same file.
+ */
+function refuseEvidenceAmongOutputs(resolution: Resolution, outDir: string): void {
+  const identity = (file: string): string | null => {
+    const stat = statSync(file, { bigint: true, throwIfNoEntry: false });
+    return stat ? `${stat.dev}:${stat.ino}` : null;
+  };
+  const outputs = new Map<string, string>();
+  for (const file of replacedOutputs(outDir)) {
+    const id = identity(file);
+    if (id) outputs.set(id, file);
+  }
+  if (!outputs.size) return;
+  for (const item of resolution.items.values()) {
+    if (!item.evidence) continue;
+    for (const file of evidenceFiles(item.evidence)) {
+      const output = outputs.get(identity(file) ?? '');
+      if (output) throw new Error(`showcase: evidence "${item.entry.id}" holds ${file}, which is ${output}, an output a showcase in ${outDir} replaces, so nothing was drawn; give -o a directory apart from the evidence`);
+    }
+  }
 }
 
 /** Runs in the page: whether everything it holds lies inside the still, in a scene's area above the caption bar or on a card. It measures main alone, so no box inside main but a picture's crop hides what overflows it. */
@@ -828,9 +1017,9 @@ async function still(page: Page, html: string, file: string, what: string, capti
 /**
  * Make the showcase `opts.requestPath` asks for into `opts.outDir`: the stills of each scene,
  * account.json and, unless `opts.stills`, showcase.mp4. Throws before drawing anything when
- * the request does not parse or request lint finds an error, and when a scene, the cover or
- * the closing card holds more than its still shows or an output cannot be saved. It saves
- * whatever outcomes the evidence holds.
+ * the request does not parse, when request lint finds an error or when the evidence holds an
+ * output the showcase replaces, and when a scene, the cover or the closing card holds more than
+ * its still shows or an output cannot be saved. It saves whatever outcomes the evidence holds.
  */
 export async function makeShowcase(opts: ShowcaseOptions): Promise<ShowcaseResult> {
   const log = opts.log ?? ((m: string) => console.log(m));
@@ -843,6 +1032,7 @@ export async function makeShowcase(opts: ShowcaseOptions): Promise<ShowcaseResul
   const { request } = resolution;
   const scenes = resolution.scenes as ResolvedScene[];
   const outDir = path.resolve(opts.outDir);
+  refuseEvidenceAmongOutputs(resolution, outDir);
   mkdirSync(path.join(outDir, SCENES_DIR), { recursive: true });
   clearOutputs(outDir);
 
@@ -891,7 +1081,7 @@ export async function makeShowcase(opts: ShowcaseOptions): Promise<ShowcaseResul
     change: request.change,
     scenes: scenes.map((scene, i) => ({ scene: i + 1, kind: scene.kind, caption: scene.scene.caption, narration: scene.scene.narration, stills: sceneStills[i].map((n) => `${SCENES_DIR}/${n}`), ...sceneEntry(request, scene, accountDir) })),
     evidence: ([...resolution.items.values()] as ReadItem[]).map((item) => itemEntry(request, item, accountDir)),
-    setAside: resolution.setAside.map((item) => ({ evidence: item.entry.id, run: item.evidence?.run.id ?? null, reason: item.entry.note })),
+    setAside: resolution.setAside.map((item) => (item.entry.kind === 'capture' ? { evidence: item.entry.id, capture: entryLocation(item.entry), reason: item.entry.note } : { evidence: item.entry.id, run: item.evidence?.kind === 'validation-run' ? item.evidence.run.id : null, reason: item.entry.note })),
     absent: request.absent.map((a) => ({ ...a, location: a.location === null ? null : fromAccount(accountDir, path.resolve(resolution.dir, a.location)) })),
     limits: request.limits,
     outcomesNotShown: resolution.notShown,

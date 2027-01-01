@@ -1,7 +1,8 @@
 // The showcase request: the data an agent writes to make a showcase of one change. It holds
 // the agent's statement of the change, names each item of evidence once with its revision and
 // role, and arranges the scenes. It names evidence by the names the evidence's own results
-// use and never states an outcome, which the engine reads from the results.
+// use, a capture's steps by their numbers, and never states an outcome, which the engine
+// reads from the results.
 //
 // parseRequest checks the request's own shape and reads no evidence. Each refusal names the
 // field. A field this version does not know is refused rather than ignored, so a misspelt
@@ -32,7 +33,22 @@ export interface ValidationRunEntry {
   note: string | null;
 }
 
-export type EvidenceEntry = ValidationRunEntry;
+export interface CaptureEntry {
+  id: string;
+  kind: 'capture';
+  /** The capture's screenshots directory, relative to the request's directory or absolute. */
+  screenshots: string;
+  revision: Revision | null;
+  role: Role;
+  note: string | null;
+}
+
+export type EvidenceEntry = ValidationRunEntry | CaptureEntry;
+
+/** Where an item of evidence is, as the request names it: a run's directory or a capture's screenshots directory. */
+export function entryLocation(entry: EvidenceEntry): string {
+  return entry.kind === 'capture' ? entry.screenshots : entry.run;
+}
 
 export interface Absence {
   kind: 'validation-run' | 'capture' | 'kept-picture';
@@ -40,8 +56,9 @@ export interface Absence {
   location: string | null;
 }
 
-/** One item shown in a scene: the evidence it comes from, and what of it to show, by the names its results use. */
-export interface Side {
+/** One item shown in a scene: the validation run it comes from, and what of it to show, by the names its results use. */
+export interface RunSide {
+  kind: 'validation-run';
   from: string;
   scenario: string;
   steps: string[];
@@ -52,6 +69,20 @@ export interface Side {
   recorded: string[];
   note: string | null;
 }
+
+/** One capture shown in a scene: its steps by number, and the step whose PNG the scene shows, if any. */
+export interface CaptureSide {
+  kind: 'capture';
+  from: string;
+  steps: number[];
+  picture: number | null;
+  crop: Rect | null;
+  callout: Rect | null;
+  zoom: number | null;
+  note: string | null;
+}
+
+export type Side = RunSide | CaptureSide;
 
 /** A compare side with no evidence, which the request declares absent with why. */
 export interface AbsentSide {
@@ -85,8 +116,9 @@ export interface ShowcaseRequest {
 
 const ROLES: readonly Role[] = ['base', 'proposed', 'repeat', 'deliberately-broken-copy', 'superseded-attempt'];
 const ABSENCE_KINDS: readonly Absence['kind'][] = ['validation-run', 'capture', 'kept-picture'];
-/** The kinds of evidence the request format names that this version does not read yet. */
-const KINDS_NOT_READ = ['capture', 'kept-picture'];
+/** The kinds of evidence this version reads, and the kinds the request format names that it does not read yet. */
+const KINDS_READ = ['validation-run', 'capture'];
+const KINDS_NOT_READ = ['kept-picture'];
 const SCENE_KINDS = ['change', 'compare', 'evidence', 'results'] as const;
 
 /** True for a compare side the request declares absent, whether it is still the request's side or one request lint resolved. */
@@ -136,13 +168,8 @@ function rect(value: unknown, field: string): Rect | null {
   return value as Rect;
 }
 
-function evidenceEntry(id: string, value: unknown): EvidenceEntry {
-  const field = `evidence.${id}`;
-  const kind = (value as { kind?: unknown } | null)?.kind;
-  if (typeof kind === 'string' && KINDS_NOT_READ.includes(kind)) refuse(`${field}.kind`, `is "${kind}", which this version of sprintshow does not read yet; it reads "validation-run"`);
-  if (kind !== 'validation-run') refuse(`${field}.kind`, 'must be "validation-run", the one kind of evidence this version reads');
-  const o = object(value, field, ['kind', 'tool', 'run', 'revision', 'role', 'note']);
-  if (o.tool !== 'attest') refuse(`${field}.tool`, 'must be "attest": this version reads validation runs Attest made');
+/** The revision, role and note an item of any kind takes, held to each role's rules. */
+function placement(o: Record<string, unknown>, field: string): { revision: Revision | null; role: Role; note: string | null } {
   if (!Object.hasOwn(o, 'revision')) refuse(`${field}.revision`, 'is missing: name "base", "proposed", or null for evidence of no revision of the change');
   if (o.revision !== null && o.revision !== 'base' && o.revision !== 'proposed') refuse(`${field}.revision`, 'must be "base", "proposed" or null');
   const revision = o.revision as Revision | null;
@@ -154,39 +181,90 @@ function evidenceEntry(id: string, value: unknown): EvidenceEntry {
   if (role === 'repeat' && revision === null) refuse(`${field}.revision`, 'must name the revision a repeat ran at');
   if (role === 'deliberately-broken-copy' && revision !== null) refuse(`${field}.revision`, 'must be null: a deliberately broken copy is never a revision of the change');
   if ((role === 'deliberately-broken-copy' || role === 'superseded-attempt') && note === null) refuse(`${field}.note`, `is missing: a ${role.replace(/-/g, ' ')} says what it is`);
-  return { id, kind: 'validation-run', tool: 'attest', run: text(o.run, `${field}.run`), revision, role, note };
+  return { revision, role, note };
 }
 
-function side(value: unknown, field: string, ids: Set<string>, mayBeAbsent: boolean): Side | AbsentSide {
-  if (mayBeAbsent && typeof value === 'object' && value !== null && 'absent' in value) {
-    const o = object(value, field, ['absent']);
-    return { absent: text(o.absent, `${field}.absent`) };
+function evidenceEntry(id: string, value: unknown): EvidenceEntry {
+  const field = `evidence.${id}`;
+  const kind = (value as { kind?: unknown } | null)?.kind;
+  if (typeof kind === 'string' && KINDS_NOT_READ.includes(kind)) refuse(`${field}.kind`, `is "${kind}", which this version of sprintshow does not read yet; it reads ${KINDS_READ.map((k) => `"${k}"`).join(' and ')}`);
+  if (kind === 'capture') {
+    const o = object(value, field, ['kind', 'screenshots', 'revision', 'role', 'note']);
+    return { id, kind: 'capture', screenshots: text(o.screenshots, `${field}.screenshots`), ...placement(o, field) };
   }
-  const o = object(value, field, ['from', 'scenario', 'steps', 'picture', 'crop', 'callout', 'zoom', 'recorded', 'note']);
-  const from = text(o.from, `${field}.from`);
-  if (!ids.has(from)) refuse(`${field}.from`, `names "${from}", which the request's evidence does not name; it names ${[...ids].join(', ')}`);
-  const picture = optionalText(o.picture, `${field}.picture`);
+  if (kind !== 'validation-run') refuse(`${field}.kind`, `must be ${KINDS_READ.map((k) => `"${k}"`).join(' or ')}, the kinds of evidence this version reads`);
+  const o = object(value, field, ['kind', 'tool', 'run', 'revision', 'role', 'note']);
+  if (o.tool !== 'attest') refuse(`${field}.tool`, 'must be "attest": this version reads validation runs Attest made');
+  const placed = placement(o, field);
+  return { id, kind: 'validation-run', tool: 'attest', run: text(o.run, `${field}.run`), ...placed };
+}
+
+/** A capture step's number, as a side names it. */
+function stepNumber(value: unknown, field: string): number {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) refuse(field, "must be a step's number, a whole number from 1");
+  return value;
+}
+
+/** The framing a side of any kind gives its picture, and its note. */
+function framingOf(o: Record<string, unknown>, field: string, hasPicture: boolean): { crop: Rect | null; callout: Rect | null; zoom: number | null; note: string | null } {
   const crop = rect(o.crop, `${field}.crop`);
   const callout = rect(o.callout, `${field}.callout`);
-  if (picture === null && (crop !== null || callout !== null || o.zoom !== undefined)) refuse(field, 'frames or marks a picture it does not name: crop, callout and zoom need picture');
+  if (!hasPicture && (crop !== null || callout !== null || o.zoom !== undefined)) refuse(field, 'frames or marks a picture it does not name: crop, callout and zoom need picture');
   if (o.zoom !== undefined && (typeof o.zoom !== 'number' || !Number.isFinite(o.zoom) || o.zoom <= 0 || o.zoom > 8)) refuse(`${field}.zoom`, 'must be a number above 0 and at most 8');
   if (crop && callout && (callout[0] < crop[0] || callout[1] < crop[1] || callout[0] + callout[2] > crop[0] + crop[2] || callout[1] + callout[3] > crop[1] + crop[3])) {
     refuse(`${field}.callout`, 'must lie inside the crop, which is all of the picture the scene shows');
   }
+  return { crop, callout, zoom: (o.zoom as number | undefined) ?? null, note: optionalText(o.note, `${field}.note`) };
+}
+
+/** A side that shows a capture: one step with its PNG (step), or steps by number with the PNG of the one picture names, if any. */
+function captureSide(o: Record<string, unknown>, field: string, from: string): CaptureSide {
+  for (const key of ['scenario', 'recorded']) if (o[key] !== undefined) refuse(`${field}.${key}`, `is a field of a validation run's side, and "${from}" is a capture, whose side names its steps by number with step or steps`);
+  const c = object(o, field, ['from', 'step', 'steps', 'picture', 'crop', 'callout', 'zoom', 'note']);
+  if (c.step !== undefined && (c.steps !== undefined || c.picture !== undefined)) refuse(`${field}.step`, 'names one step, whose PNG the side shows, so it takes neither steps nor picture');
+  let steps: number[] = [];
+  let picture: number | null = null;
+  if (c.step !== undefined) {
+    steps = [stepNumber(c.step, `${field}.step`)];
+    picture = steps[0];
+  } else if (c.steps !== undefined) {
+    if (!Array.isArray(c.steps)) refuse(`${field}.steps`, "must be a list of steps' numbers");
+    steps = (c.steps as unknown[]).map((v, i) => stepNumber(v, `${field}.steps[${i}]`));
+    const twice = steps.find((n, i) => steps.indexOf(n) !== i);
+    if (twice !== undefined) refuse(`${field}.steps`, `names step ${twice} more than once`);
+  }
+  if (c.step === undefined && c.picture !== undefined) {
+    picture = stepNumber(c.picture, `${field}.picture`);
+    if (steps.length && !steps.includes(picture)) refuse(`${field}.picture`, `names step ${picture}, which the side's steps do not hold; it names ${steps.join(', ')}`);
+  }
+  return { kind: 'capture', from, steps, picture, ...framingOf(c, field, picture !== null) };
+}
+
+function side(value: unknown, field: string, kinds: Map<string, EvidenceEntry['kind']>, mayBeAbsent: boolean): Side | AbsentSide {
+  if (mayBeAbsent && typeof value === 'object' && value !== null && 'absent' in value) {
+    const o = object(value, field, ['absent']);
+    return { absent: text(o.absent, `${field}.absent`) };
+  }
+  const keys = ['from', 'scenario', 'steps', 'picture', 'crop', 'callout', 'zoom', 'recorded', 'note'];
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) object(value, field, keys);
+  const from = text((value as Record<string, unknown>).from, `${field}.from`);
+  if (!kinds.has(from)) refuse(`${field}.from`, `names "${from}", which the request's evidence does not name; it names ${[...kinds.keys()].join(', ')}`);
+  if (kinds.get(from) === 'capture') return captureSide(value as Record<string, unknown>, field, from);
+  if ((value as Record<string, unknown>).step !== undefined) refuse(`${field}.step`, `is a field of a capture's side, and "${from}" is a validation run, whose side names its steps by their text with steps`);
+  const o = object(value, field, keys);
+  const picture = optionalText(o.picture, `${field}.picture`);
   return {
+    kind: 'validation-run',
     from,
     scenario: text(o.scenario, `${field}.scenario`),
     steps: texts(o.steps, `${field}.steps`, false),
     picture,
-    crop,
-    callout,
-    zoom: (o.zoom as number | undefined) ?? null,
     recorded: texts(o.recorded, `${field}.recorded`, false, 'the names of values its steps recorded'),
-    note: optionalText(o.note, `${field}.note`),
+    ...framingOf(o, field, picture !== null),
   };
 }
 
-function ids(value: unknown, field: string, known: Set<string>, atLeastOne: boolean): string[] {
+function ids(value: unknown, field: string, known: Map<string, unknown>, atLeastOne: boolean): string[] {
   const named = texts(value, field, atLeastOne);
   named.forEach((id, i) => {
     if (!known.has(id)) refuse(`${field}[${i}]`, `names "${id}", which the request's evidence does not name`);
@@ -194,7 +272,7 @@ function ids(value: unknown, field: string, known: Set<string>, atLeastOne: bool
   return named;
 }
 
-function scene(value: unknown, field: string, known: Set<string>): Scene {
+function scene(value: unknown, field: string, known: Map<string, EvidenceEntry['kind']>): Scene {
   const o = object(value, field, ['caption', 'narration', 'hold', ...SCENE_KINDS]);
   const kinds = SCENE_KINDS.filter((k) => o[k] !== undefined);
   if (kinds.length !== 1) refuse(field, `must take one of ${SCENE_KINDS.join(', ')}${kinds.length ? `, where it takes ${kinds.join(' and ')}` : ''}`);
@@ -247,7 +325,7 @@ export function parseRequest(json: string): ShowcaseRequest {
   if (change.base.revision === change.proposed.revision) refuse('change.proposed.revision', 'names the same revision as change.base.revision');
   if (typeof o.evidence !== 'object' || o.evidence === null || Array.isArray(o.evidence) || Object.keys(o.evidence).length === 0) refuse('evidence', 'must be an object that names at least one item');
   const evidence = Object.entries(o.evidence as Record<string, unknown>).map(([id, entry]) => evidenceEntry(id, entry));
-  const known = new Set(evidence.map((e) => e.id));
+  const known = new Map(evidence.map((e) => [e.id, e.kind]));
   if (o.absent !== undefined && !Array.isArray(o.absent)) refuse('absent', 'must be a list');
   const absent = ((o.absent as unknown[] | undefined) ?? []).map((a, i) => {
     const entry = object(a, `absent[${i}]`, ['kind', 'note', 'location']);
