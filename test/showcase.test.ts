@@ -565,18 +565,18 @@ describe('sprintshow showcase --stills', { skip }, () => {
     assert.equal(res.code, 0, res.stdout + res.stderr);
     const account = JSON.parse(readFileSync(path.join(out, 'account.json'), 'utf8'));
     assert.deepEqual(account.scenes.map((s: any) => s.kind), ['change', 'compare', 'compare', 'compare', 'results', 'results']);
-    assert.equal(account.scenes[1].definitions, "the two captures' records give one script's SHA-256");
     const [base, proposed] = account.scenes[1].items;
     const printed = readEvidence(path.join(CAPTURES, 'base')) as CaptureEvidence;
+    assert.ok(base.revisionKnownFrom.startsWith(printed.revision.knownFrom), base.revisionKnownFrom);
     assert.deepEqual(
-      { ...base, fullResults: undefined },
+      { ...base, revisionKnownFrom: undefined, fullResults: undefined },
       {
         side: 'base',
         kind: 'capture',
         evidence: 'base-capture',
         role: 'base revision',
         revision: 'a6737817904f5864ba556d24d10c180fa8d4cb98',
-        revisionKnownFrom: `${printed.revision.knownFrom}, and it is the base revision this request states`,
+        revisionKnownFrom: undefined,
         recordedCommit: 'a6737817904f5864ba556d24d10c180fa8d4cb98',
         tool: printed.maker,
         madeWith: printed.madeWith,

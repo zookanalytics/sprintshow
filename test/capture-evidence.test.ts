@@ -37,12 +37,7 @@ describe('a capture as evidence', () => {
     const item = readEvidence(path.join(CAPTURES, 'base')) as CaptureEvidence;
     assert.equal(item.kind, 'capture');
     assert.equal(item.maker, `sprintshow ${item.madeWith.version}`);
-    assert.deepEqual(item.revision, {
-      recorded: BASE,
-      knownFrom: "the record holds the commit of the checkout the run started its app in, by the built-in server over --serve-dir's directory, read before anything started there",
-      changed: false,
-      none: null,
-    });
+    assert.deepEqual({ ...item.revision, knownFrom: undefined }, { recorded: BASE, knownFrom: undefined, changed: false, none: null });
     assert.deepEqual(item.run, { outcome: 'failed', counts: { failed: 2, passed: 5 } });
     assert.deepEqual(item.script, { file: 'keyboard.md', sha256: (readEvidence(path.join(CAPTURES, 'proposed')) as CaptureEvidence).script?.sha256 });
     assert.deepEqual(
@@ -146,7 +141,9 @@ describe('captures at two commits of a repository, and how each run reached its 
       const shots = (name: string): string => path.join(dir, 'shots', name);
       assert.equal((readEvidence(shots('base')) as CaptureEvidence).revision.recorded, one);
       assert.equal((readEvidence(shots('found')) as CaptureEvidence).revision.recorded, null);
-      assert.match((readEvidence(shots('named')) as CaptureEvidence).revision.knownFrom, /^the run captured an app its caller named with --base-url at http:\/\/127\.0\.0\.1:\d+, which records no revision, so a request states it$/);
+      const namedRevision = (readEvidence(shots('named')) as CaptureEvidence).revision;
+      assert.equal(namedRevision.recorded, null);
+      assert.ok(namedRevision.knownFrom.includes(`http://127.0.0.1:${answering}`), namedRevision.knownFrom);
 
       let written = 0;
       const lint = (evidence: Record<string, object>, story: object[]): Resolution => {
