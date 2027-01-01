@@ -255,7 +255,7 @@ What a user runs, and the domains each draws on:
   a device keeps the runner app, appearance and status bar the run gave it. A reader
   stopping a capture by hand must put these back. ss-8luwt carries the teardown on a
   signal.
-- Evidence reads only a completed Attest run. A showcase request names no capture and no
-  kept picture, so a before and after comes only from two validation runs, and the Showcase
-  skill guides only a showcase made from such runs. ss-7tg2w.2.3 carries captures in a
-  showcase, with the skill's step for them, and ss-jsk5q the pictures a repository keeps.
+- Evidence reads no picture a repository keeps, so a showcase request names none. A before
+  and after pairs two validation runs or two captures, never one of each. ss-jsk5q carries
+  the pictures a repository keeps, and ss-7tg2w.2.4 a capture beside a validation run's
+  step.

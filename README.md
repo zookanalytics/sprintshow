@@ -27,16 +27,17 @@ failed check, ready for a reviewer or for the next agent.
 The text above is where sprintshow is going, and part of it is built. Today, from a demo
 script, sprintshow drives an app in a browser page, a shell in a terminal or an iOS app on
 a simulator. It checks the script's assertions, and makes a captioned video, a picture of
-each step, or both. From the completed runs of an Attest acceptance suite, it makes the
-showcase of a change that an agent arranges in a showcase request, before and after
-included. It does not yet capture an app before and after a change itself, set apart what
-turned up unplanned, read the pictures a repository keeps, or read a setup file that tells
-it what to start and where to look. A page script can
+each step, or both. From the completed runs of an Attest acceptance suite, and from
+captures an agent makes of the app in a checkout of each of the change's two revisions, it
+makes the showcase of a change that an agent arranges in a showcase request, before and
+after included. It does not yet bring an app up at a revision itself, set apart what turned
+up unplanned, read the pictures a repository keeps, or read a setup file that tells it what
+to start and where to look. A page script can
 `goto` a screenshot that a repository's tests already take, when the app's server or
 `--serve-dir` serves it, but no action yet reads an image file into a demo.
-For a showcase from Attest runs, the package ships a skill that guides an agent through it
-(see [The skill an agent follows](#the-skill-an-agent-follows)). For a demo script, an agent
-has this README and its examples.
+For a showcase, the package ships a skill that guides an agent through it (see
+[The skill an agent follows](#the-skill-an-agent-follows)). For a demo script, an agent has
+this README and its examples.
 
 Over [`@playwright/mcp`](https://github.com/microsoft/playwright-mcp), which drives a
 browser, `sprintshow` adds the produced-video layer: a demo-script DSL and linter,
@@ -695,14 +696,18 @@ the video opens on the cover.
 `specs/ss-rmvnx/design.md` records why the surface is built this way, and
 `specs/ss-f5wor/stale-proof-frame.md` why a proof's frames are the device's screenshots.
 
-## A showcase from validation runs
+## A showcase of a change
 
 A showcase of a change can be made from evidence recorded before, with nothing run again.
 An agent writes a showcase request, which states the change, names each item of evidence
 once and arranges the scenes, and `sprintshow showcase` makes from it a narrated video, a
 still of each scene, and an account of everything shown. The evidence this version reads is
-a completed run of [Attest](https://www.npmjs.com/package/@sageox/attest), written by one of
-the Attest versions `ATTEST_VERSIONS_READ` names.
+of two kinds: a completed run of [Attest](https://www.npmjs.com/package/@sageox/attest),
+written by one of the Attest versions `ATTEST_VERSIONS_READ` names, and a capture, the
+screenshots a `sprintshow run --screenshots` saved with
+[the record of each step](#the-record-of-each-step) beside them.
+
+### A showcase from validation runs
 
 ```bash
 # what each run in a directory of runs recorded, in the order the runs were made
@@ -722,6 +727,36 @@ returns the same object. A checkout's
 [`test/fixtures/attest`](test/fixtures/attest) holds real Attest runs of the sample app's
 Clear done change, at the change and at its parent, and `showcase.json` beside them is a
 request over them.
+
+### A showcase from captures
+
+A capture is evidence of the revision its run started the app at. The agent checks each of
+the change's two revisions out in a checkout of its own and prepares it as the repository
+prepares one, such as by installing its dependencies. It runs one script in each, with the
+same options, so each run starts its own checkout's app. sprintshow brings neither revision
+up itself.
+
+```bash
+# a checkout of the base revision beside the change's own
+git worktree add ../base <base-commit>
+# the same script at each revision, each run starting its own checkout's app
+sprintshow run demos/keyboard.md --serve-dir ../base/examples/sample-app --screenshots shots/base --no-video
+sprintshow run demos/keyboard.md --serve-dir examples/sample-app --screenshots shots/proposed --no-video
+# what each capture recorded: its steps, their outcomes and PNGs, and its revision facts
+sprintshow evidence shots/base
+```
+
+A run's `--serve` starts nothing when an app already answers on its port, such as the app
+left running after testing the change, and its record says it found that app, which can be
+another checkout's. Such a capture is evidence of no revision. So give each checkout's run
+a port nothing answers on, with `--port` and a start command that binds that port, or run
+the captures one after the other. A running copy of a revision, such as a deployment, is
+named with `--base-url`, and the request states its revision. `resolveRequest` holds what
+lint checks of a capture's revision against the one the request states.
+
+A checkout's [`test/fixtures/captures`](test/fixtures/captures) holds captures of the sample
+app's Clear done change made this way, and `showcase.json` beside them shows the change
+from them and from the Attest runs, each pair in a scene of its own.
 
 ### The skill an agent follows
 
@@ -744,7 +779,7 @@ differ from the ones that copy names.
 ### The request
 
 A request names evidence and arranges it, and never states an outcome: the engine reads
-each outcome, check and recorded value from the run.
+each outcome, check and recorded value from the run or the capture.
 
 ```json
 {
@@ -795,11 +830,12 @@ each outcome, check and recorded value from the run.
   `why`, and its base and proposed revisions, each with an optional `label`. An optional
   top-level `label` is a line the cover shows under the title. A story that opens with its
   change scene has no separate cover: that scene opens the video and shows the label.
-- `evidence` names each item once. A run's path is relative to the request's directory.
-  Its `revision` is `"base"`, `"proposed"` or `null`, and its `role` is the revision's own
-  by default, or `repeat`, `deliberately-broken-copy` or `superseded-attempt`, with a
-  `note` that says what it is. An item no scene shows is set aside, and its `note` says
-  why.
+- `evidence` names each item once: a run as `{ "kind": "validation-run", "tool":
+  "attest", "run": "<dir>" }`, and a capture as `{ "kind": "capture", "screenshots":
+  "<dir>" }`, each path relative to the request's directory. Its `revision` is `"base"`,
+  `"proposed"` or `null`, and its `role` is the revision's own by default, or `repeat`,
+  `deliberately-broken-copy` or `superseded-attempt`, with a `note` that says what it is.
+  An item no scene shows is set aside, and its `note` says why.
 - `absent` lists evidence looked for and not found, each with its `kind`
   (`validation-run`, `capture` or `kept-picture`), a `note` and, when it was looked for in
   one place that holds none of that kind, its `location`, relative to the request's
@@ -808,12 +844,17 @@ each outcome, check and recorded value from the run.
   voice speaks in place of the caption, an optional `hold` in seconds, and one of
   `change: true`, `compare` (a `base` and a `proposed` side, or `{ "absent": "<why>" }`
   for a side with no counterpart), `evidence` (a list of sides) or `results` (the `runs`
-  whose every scenario it lists, with any `repeats` and `excluded` runs).
+  whose every scenario or step it lists, with any `repeats` and `excluded` items). A
+  compare's two sides are of one kind, and so are a results scene's items.
 - A side names its item (`from`), the `scenario` and `steps` by the names `evidence`
   prints, and optionally a `picture` one of those steps recorded, a `crop` and a `callout`
   as `[left, top, width, height]` in the picture's pixels, a `zoom`, `recorded`, a list of
   the names of values those steps recorded for the scene to show, as `evidence` prints them
   in an operation's `recorded` or `calledWith`, and a `note`.
+- A capture's side names its item (`from`) and its steps by number: `"step": 5` shows step
+  5 with its PNG, and `"steps": [4, 5]` shows those steps, with the PNG of the one
+  `"picture": 5` names, if any. A side that names no step shows each step of the capture.
+  It takes `crop`, `callout`, `zoom` and `note` as a run's side does.
 - `limits` is what the evidence cannot show. `hold` takes the closing card's seconds as
   `limits`, and the cover's as `cover` when the story does not open with its change scene,
   as in `"hold": { "limits": 10 }`.
