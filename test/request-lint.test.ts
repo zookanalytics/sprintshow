@@ -427,6 +427,12 @@ describe('lintRequest over captures', () => {
 
   test('a pair whose sides name different steps, a pair of a capture and a run, and a results scene of both kinds are errors', () => {
     assert.deepEqual(errors(lintCaptures((r) => (r.story[1].compare.proposed.step = 6))), ['scene 2: the two sides name different steps, so they do not show the same check']);
+    const pictured = (base: number, proposed: number) => (r: Record<string, any>) => {
+      r.story[1].compare.base = { from: 'base-capture', steps: [4, 5], picture: base };
+      r.story[1].compare.proposed = { from: 'proposed-capture', steps: [4, 5], picture: proposed };
+    };
+    assert.deepEqual(errors(lintCaptures(pictured(4, 5))), ["scene 2: the base side shows step 4's PNG and the proposed side step 5's, so the two pictures are not the same step"]);
+    assert.deepEqual(errors(lintCaptures(pictured(5, 5))), []);
     assert.deepEqual(errors(lintCaptures((r) => (r.story[3].compare.base = { from: 'base-capture', step: 5 }))), [
       "scene 4: the base side is a capture and the proposed side a validation run, and a compare's two sides are the same kind of evidence in this version",
     ]);

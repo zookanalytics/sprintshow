@@ -399,6 +399,10 @@ export function resolveRequest(request: ShowcaseRequest, dir: string): Resolutio
             add('error', n, 'the two sides name different steps, so they do not show the same check');
             return null;
           }
+          if (base.picture && proposed.picture && base.picture.step.step !== proposed.picture.step.step) {
+            add('error', n, `the base side shows step ${base.picture.step.step}'s PNG and the proposed side step ${proposed.picture.step.step}'s, so the two pictures are not the same step`);
+            return null;
+          }
           const scripts = [base, proposed].map((s) => s.item.evidence.script);
           const unnamed = (['base', 'proposed'] as const).filter((_, j) => scripts[j] === null);
           if (unnamed.length) {
