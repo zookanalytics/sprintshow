@@ -355,7 +355,7 @@ const FOUND_WHY: Record<string, string> = {
 };
 
 /** What a capture's reach says of its revision, in the words every reader of the item shows. */
-export function captureRevision(reach: Reach): CaptureEvidence['revision'] {
+function captureRevision(reach: Reach): CaptureEvidence['revision'] {
   switch (reach.how) {
     case 'started':
       if (reach.checkout === null) return { recorded: null, knownFrom: `the run started its app in a directory that gives no commit, since ${NO_CHECKOUT[reach.noCheckout] ?? reach.noCheckout}, so a request states its revision`, changed: false, none: null };
@@ -431,7 +431,8 @@ export function readCaptureEvidence(location: string): CaptureEvidence {
   const base = path.dirname(recordFile);
   const steps = record.steps.map((s: StepEntry): CaptureStep => {
     const file = path.resolve(base, s.file);
-    if (path.relative(dir, file).startsWith('..') || path.isAbsolute(path.relative(dir, file))) throw new Error(`capture: the record beside ${location} names ${JSON.stringify(s.file)} as step ${s.step}'s PNG, a path outside the capture's directory`);
+    const inside = path.relative(dir, file);
+    if (inside === '' || inside === '..' || inside.startsWith(`..${path.sep}`) || path.isAbsolute(inside)) throw new Error(`capture: the record beside ${location} names ${JSON.stringify(s.file)} as step ${s.step}'s PNG, a path outside the capture's directory`);
     if (!existsSync(file)) throw new Error(`capture: step ${s.step}'s PNG, ${s.file}, is missing from ${location}`);
     return {
       step: s.step,
