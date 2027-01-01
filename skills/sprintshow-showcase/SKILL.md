@@ -275,8 +275,8 @@ behavior, so the viewer has seen the change before its check is tested.
 
    Where you cannot play a video, look at its frames in order instead, one for each second,
    so a scene shows in as many frames as the seconds it holds and each cut falls between
-   two frames. This prints the path of the ffmpeg the package uses, and fetches it first
-   when it is missing:
+   two frames. This says where the ffmpeg the package uses is, in a line that ends with
+   its path, and fetches it first when it is missing:
 
    ```bash
    sprintshow provision ffmpeg
