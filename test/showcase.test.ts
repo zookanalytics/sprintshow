@@ -44,7 +44,7 @@
 import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { closingSections, makeShowcase, sceneDocuments } from '../src/showcase.ts';
@@ -726,6 +726,42 @@ describe('sprintshow showcase --stills', { skip }, () => {
     assert.equal(res.code, 1);
     assert.match(res.stderr, /showcase: request lint found 1 error\(s\), so nothing was drawn:\n {2}✖ scene 4: item 1: the step "only the open task is left" of run .* recorded no picture "web\/010-inspect\.png"/);
     assert.equal(existsSync(out), false);
+  });
+  test('a capture among the outputs a showcase replaces is refused before anything is removed or written, by its own path, a link or a second name', async () => {
+    const base = path.join(CAPTURES, 'base');
+    const record = readFileSync(stepRecordPath(base), 'utf8');
+    // The base capture as `sprintshow run --screenshots <out>/scenes` saves it: its record names each PNG under scenes/.
+    const own = path.join(scratch.dir, 'capture-as-outputs');
+    cpSync(base, path.join(own, 'scenes'), { recursive: true });
+    writeFileSync(stepRecordPath(path.join(own, 'scenes')), record.replaceAll('"base/', '"scenes/'));
+    // The base capture saved elsewhere, with an output directory whose stills' directory links to it.
+    const elsewhere = path.join(scratch.dir, 'capture-elsewhere');
+    cpSync(base, path.join(elsewhere, 'base'), { recursive: true });
+    writeFileSync(stepRecordPath(path.join(elsewhere, 'base')), record);
+    const linked = path.join(scratch.dir, 'outputs-linked');
+    mkdirSync(linked);
+    symlinkSync(path.join(elsewhere, 'base'), path.join(linked, 'scenes'));
+    // The same capture, with an output directory whose account is a second name of its record.
+    const named = path.join(scratch.dir, 'outputs-named');
+    mkdirSync(named);
+    linkSync(stepRecordPath(path.join(elsewhere, 'base')), path.join(named, 'account.json'));
+
+    const cases: [string, string, string][] = [[path.join(own, 'scenes'), own, own], [path.join(elsewhere, 'base'), linked, elsewhere], [path.join(elsewhere, 'base'), named, elsewhere]];
+    for (const [capture, out, holds] of cases) {
+      const before = files(holds);
+      const request = path.join(scratch.dir, `${path.basename(out)}.json`);
+      writeFileSync(request, JSON.stringify({
+        showcase: 1,
+        change: { title: 'The board by keyboard', summary: ['The board takes a task by keyboard.'], base: { revision: 'a6737817904f5864ba556d24d10c180fa8d4cb98' }, proposed: { revision: '69e6e4a1dc5ee3a7697ec9e1d5b265c216f4b07e' } },
+        evidence: { captured: { kind: 'capture', screenshots: capture, revision: 'base' } },
+        story: [{ caption: 'The board takes a task.', evidence: [{ from: 'captured', step: 2 }] }],
+      }));
+      assert.equal(lintRequest(request).findings.filter((f) => f.severity === 'error').length, 0, `${out}: the request lints`);
+      const res = await runCli(['showcase', request, '-o', out, '--stills'], { env: quiet });
+      assert.equal(res.code, 1, res.stdout + res.stderr);
+      assert.match(res.stderr, /showcase: evidence "captured" holds .*, an output a showcase in .* replaces, so nothing was drawn/);
+      assert.deepEqual(files(holds), before, `${out}: the capture keeps every file, byte for byte`);
+    }
   });
 });
 

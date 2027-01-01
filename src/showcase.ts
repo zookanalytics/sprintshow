@@ -24,18 +24,18 @@
 // reaches the evidence by the same relative path, since each path it holds starts from its
 // own directory. The voice comes from the speech service.
 
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Page } from 'playwright';
 
 import { encodeVideo, type Frame, type Manifest } from './assemble.ts';
-import { dropTextRecord } from './capture-text.ts';
+import { textRecordPath } from './capture-text.ts';
 import { requireFfmpeg } from './ffmpeg.ts';
 import { launchChromium, VIEWPORT } from './browser.ts';
 import { showCaption, coverInnerHtml, cardDocument, esc, ACCENT, BG, FG, FONT, MUTED } from './overlay.ts';
 import { numberedFileName, untilDrawn } from './screenshot.ts';
-import { dropStepRecord } from './step-record.ts';
+import { stepRecordPath } from './step-record.ts';
 import type { CaptureEvidence, CaptureStep, EvidenceCheck, EvidenceScenario, EvidenceStep, ItemEvidence, ValidationRunEvidence } from './evidence.ts';
 import { entryLocation, isAbsentSide, type AbsentSide, type Rect, type ShowcaseRequest } from './showcase-request.ts';
 import { isCapture, lintRequest, picturesOf, ROLE_WORDS, type ReadCapture, type ReadItem, type ReadRun, type Resolution, type ResolvedCaptureSide, type ResolvedItem, type ResolvedRunSide, type ResolvedScene, type ResolvedSide } from './request-lint.ts';
@@ -947,23 +947,56 @@ function sceneEntry(request: ShowcaseRequest, scene: ResolvedScene, accountDir: 
 }
 
 /**
- * Remove the stills, the account and the video an earlier showcase left in `outDir`, before
- * this showcase writes any of its own, so that the directory never holds an earlier
- * showcase's outputs beside this one's, even when this one fails. A showcase writes no record
- * beside its video, its stills' directory or a still, so it also removes each record an
- * earlier capture left there, which would describe what that output held before: a text
- * record (capture-text.ts), and the record of each step beside a directory of screenshots
- * (step-record.ts). Throws when one cannot be removed.
+ * Each file in `outDir` that a showcase removes before it writes its own, so that the directory
+ * never holds an earlier showcase's outputs beside this one's, even when this one fails: the
+ * stills, the account and the video an earlier showcase left. A showcase writes no record beside
+ * its video, its stills' directory or a still, so it also removes each record an earlier capture
+ * left there, which would describe what that output held before: a text record
+ * (capture-text.ts), and the record of each step beside a directory of screenshots
+ * (step-record.ts). A still it writes takes a name the pattern here matches (numberedFileName),
+ * so no write lands on a file this list leaves out.
  */
-function clearOutputs(outDir: string): void {
+function replacedOutputs(outDir: string): string[] {
   const scenes = path.join(outDir, SCENES_DIR);
   const video = path.join(outDir, VIDEO);
-  dropTextRecord(video);
-  dropTextRecord(scenes);
-  dropStepRecord(scenes);
-  if (existsSync(scenes)) for (const name of readdirSync(scenes)) if (/^\d+-[a-z0-9-]*\.png(\.text\.json)?$/.test(name)) rmSync(path.join(scenes, name));
-  rmSync(path.join(outDir, ACCOUNT), { force: true });
-  rmSync(video, { force: true });
+  const stills = existsSync(scenes) ? readdirSync(scenes).filter((name) => /^\d+-[a-z0-9-]*\.png(\.text\.json)?$/.test(name)).map((name) => path.join(scenes, name)) : [];
+  return [textRecordPath(video), textRecordPath(scenes), stepRecordPath(scenes), ...stills, path.join(outDir, ACCOUNT), video].filter((file) => lstatSync(file, { throwIfNoEntry: false }));
+}
+
+/** Remove each of `outDir`'s replaced outputs, a link there and not what it leads to. Throws when one cannot be removed. */
+function clearOutputs(outDir: string): void {
+  for (const file of replacedOutputs(outDir)) rmSync(file, { force: true });
+}
+
+/** Each file `evidence` holds that a showcase reads or names: its pictures and its full results. */
+function evidenceFiles(evidence: ItemEvidence): string[] {
+  const pictures = evidence.kind === 'capture' ? evidence.steps.map((s) => s.file) : evidence.scenarios.flatMap((s) => picturesOf(s.steps).map((p) => p.ref.file));
+  return [...pictures, ...evidence.fullResults].filter((file): file is string => file !== null);
+}
+
+/**
+ * Throw, before anything in `outDir` is touched, when a file the request's evidence holds is one
+ * of the outputs a showcase there replaces, by whatever path leads to it, such as a capture saved
+ * into the output's stills' directory, a link to it or a second name of the same file.
+ */
+function refuseEvidenceAmongOutputs(resolution: Resolution, outDir: string): void {
+  const identity = (file: string): string | null => {
+    const stat = statSync(file, { bigint: true, throwIfNoEntry: false });
+    return stat ? `${stat.dev}:${stat.ino}` : null;
+  };
+  const outputs = new Map<string, string>();
+  for (const file of replacedOutputs(outDir)) {
+    const id = identity(file);
+    if (id) outputs.set(id, file);
+  }
+  if (!outputs.size) return;
+  for (const item of resolution.items.values()) {
+    if (!item.evidence) continue;
+    for (const file of evidenceFiles(item.evidence)) {
+      const output = outputs.get(identity(file) ?? '');
+      if (output) throw new Error(`showcase: evidence "${item.entry.id}" holds ${file}, which is ${output}, an output a showcase in ${outDir} replaces, so nothing was drawn; give -o a directory apart from the evidence`);
+    }
+  }
 }
 
 /** Runs in the page: whether everything it holds lies inside the still, in a scene's area above the caption bar or on a card. It measures main alone, so no box inside main but a picture's crop hides what overflows it. */
@@ -984,9 +1017,9 @@ async function still(page: Page, html: string, file: string, what: string, capti
 /**
  * Make the showcase `opts.requestPath` asks for into `opts.outDir`: the stills of each scene,
  * account.json and, unless `opts.stills`, showcase.mp4. Throws before drawing anything when
- * the request does not parse or request lint finds an error, and when a scene, the cover or
- * the closing card holds more than its still shows or an output cannot be saved. It saves
- * whatever outcomes the evidence holds.
+ * the request does not parse, when request lint finds an error or when the evidence holds an
+ * output the showcase replaces, and when a scene, the cover or the closing card holds more than
+ * its still shows or an output cannot be saved. It saves whatever outcomes the evidence holds.
  */
 export async function makeShowcase(opts: ShowcaseOptions): Promise<ShowcaseResult> {
   const log = opts.log ?? ((m: string) => console.log(m));
@@ -999,6 +1032,7 @@ export async function makeShowcase(opts: ShowcaseOptions): Promise<ShowcaseResul
   const { request } = resolution;
   const scenes = resolution.scenes as ResolvedScene[];
   const outDir = path.resolve(opts.outDir);
+  refuseEvidenceAmongOutputs(resolution, outDir);
   mkdirSync(path.join(outDir, SCENES_DIR), { recursive: true });
   clearOutputs(outDir);
 
