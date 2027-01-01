@@ -500,6 +500,31 @@ test('a fenced code block can open a nested list item or a quote, and the step a
   assert.equal(d.unclosedFence, undefined);
 });
 
+test('a quoted fence inside a block outside any quote is the block\'s text, and closes only the quote it sits in', () => {
+  const d = parseDemoScript(
+    [
+      '# Demo: X',
+      '**Start:** /',
+      '## Steps',
+      '1. **First**',
+      '   ```md',
+      '   > ```',
+      '   > `click #delete`',
+      '   ```',
+      '   `click #safe`',
+      '   > ```',
+      '   > > ```',
+      '   > `goto /admin`',
+      '   > ```',
+      '2. **Second**',
+      '   `goto /done`',
+    ].join('\n'),
+  );
+  assert.deepEqual(d.steps.map((s) => s.actions.map((a) => a.raw)), [['click #safe'], ['goto /done']]);
+  assert.deepEqual(d.steps[0].codeBlocks?.map((b) => [b.line, b.lines.map((l) => l.line)]), [[5, [6, 7]], [10, [11, 12]]]);
+  assert.equal(d.unclosedFence, undefined);
+});
+
 test('a line of backticks with a backtick after them opens no code block, and a shorter or other fence closes none', () => {
   const [step] = parseDemoScript('# Demo: X\n**Start:** /\n## Steps\n1. **s**\n   ```a`b\n   `click #b`\n   ````\n   ```\n   ~~~\n   `click #c`\n   ````\n   `click #d`\n').steps;
   assert.deepEqual(step.actions.map((a) => a.raw), ['click #b', 'click #d']);

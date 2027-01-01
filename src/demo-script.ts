@@ -31,7 +31,9 @@
 //
 // A fenced code block, between two lines of ``` or ~~~ as CommonMark reads them, is an
 // example: nothing in it is read, as a directive, an assertion, a heading, a step or
-// prose. Its opening fence can follow the marker of a list item or a quote. A step keeps its blocks, with their lines, for the linter. A block no fence
+// prose. Its opening fence can follow the marker of a list item or a quote, and its closing
+// fence sits inside the same quotes, so a quoted fence in an unquoted block is the block's
+// text. A step keeps its blocks, with their lines, for the linter. A block no fence
 // closes runs to the script's end, as it does in CommonMark. An indented code block is
 // not set apart: a step's lines are list-item content, whose indent varies.
 //
@@ -588,17 +590,25 @@ const FAIL_IF = /^_Fail if:_\s*(.*)$/i;
 const FENCE_OPEN = /^(`{3,}|~{3,})(.*)$/;
 /** The markers of the list items and block quotes a line opens or continues, which a fence can follow. */
 const CONTAINER_MARKERS = /^(?:(?:[-*+]|\d{1,9}[.)])\s+|>\s*)*/;
-const QUOTE_MARKERS = /^(?:>\s*)*/;
+const QUOTE_MARKER = /^\s*>\s?/;
 
-/** The fence `line` opens a code block with, or null when it opens none. The block can open a list item or a quote. */
-function openingFence(line: string): string | null {
-  const m = line.replace(CONTAINER_MARKERS, '').match(FENCE_OPEN);
-  return m && !(m[1][0] === '`' && m[2].includes('`')) ? m[1] : null;
+/** The code block `line` opens: the fence it opens with and the number of quotes it sits in, or null when it opens none. The block can open a list item or a quote. */
+function openingFence(line: string): { mark: string; quotes: number } | null {
+  const prefix = line.match(CONTAINER_MARKERS)?.[0] ?? '';
+  const m = line.slice(prefix.length).match(FENCE_OPEN);
+  return m && !(m[1][0] === '`' && m[2].includes('`')) ? { mark: m[1], quotes: prefix.split('>').length - 1 } : null;
 }
 
-/** Whether `line` closes the code block `fence` opened: a run of its character at least as long, and nothing else, inside any quote the block is in. */
-function closesFence(line: string, fence: string): boolean {
-  const rest = line.replace(QUOTE_MARKERS, '').trim();
+/** `line` without the markers of the first `quotes` quotes it opens with: the line as a block inside that many quotes holds it. */
+function withinQuotes(line: string, quotes: number): string {
+  let rest = line;
+  for (let n = 0; n < quotes && QUOTE_MARKER.test(rest); n++) rest = rest.replace(QUOTE_MARKER, '');
+  return rest;
+}
+
+/** Whether `line` closes the code block `fence` opened inside `quotes` quotes: a run of its character at least as long, and nothing else, inside those quotes. A `>` past them is the block's own text. */
+function closesFence(line: string, fence: string, quotes: number): boolean {
+  const rest = withinQuotes(line, quotes).trim();
   return rest.length >= fence.length && [...rest].every((c) => c === fence[0]);
 }
 
@@ -641,7 +651,7 @@ export function parseDemoScript(md: string): Demo {
   let section: Section = 'head';
   let cur: DemoStep | null = null;
   /** The fence the code block the loop is in opened with, the line it is on, and the step it belongs to, if any. */
-  let fence: { mark: string; line: number; block: CodeBlock | null } | null = null;
+  let fence: { mark: string; quotes: number; line: number; block: CodeBlock | null } | null = null;
   const pushDesc = (s: string): void => {
     if (!cur) return;
     cur.description = cur.description ? `${cur.description} ${s}` : s;
@@ -652,15 +662,15 @@ export function parseDemoScript(md: string): Demo {
     const lineNo = i + 1;
 
     if (fence) {
-      if (closesFence(line, fence.mark)) fence = null;
+      if (closesFence(line, fence.mark, fence.quotes)) fence = null;
       else fence.block?.lines.push({ line: lineNo, text: rawLine });
       continue;
     }
-    const mark = openingFence(line);
-    if (mark) {
+    const opened = openingFence(line);
+    if (opened) {
       const block: CodeBlock | null = section === 'steps' && cur ? { line: lineNo, lines: [] } : null;
       if (block) cur?.codeBlocks?.push(block);
-      fence = { mark, line: lineNo, block };
+      fence = { ...opened, line: lineNo, block };
       continue;
     }
 
