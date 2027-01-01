@@ -18,7 +18,7 @@ import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { readEvidence, type CaptureEvidence } from '../src/evidence.ts';
@@ -60,6 +60,14 @@ describe('a capture as evidence', () => {
     assert.equal(res.code, 0, res.stderr);
     const item = JSON.parse(res.stdout);
     assert.deepEqual([item.kind, item.location, item.run.outcome, item.steps[0].file], ['capture', 'test/fixtures/captures/proposed', 'passed', 'test/fixtures/captures/proposed/01-tab-moves-focus-into-the-new-task-field.png']);
+    // The record's paths start from the directory above the capture's, however the caller spells the capture's.
+    for (const [cwd, location, above] of [[path.join(CAPTURES, 'base'), '.', '..'], [REPO, 'test/fixtures/captures/base/.', 'test/fixtures/captures']]) {
+      const spelled = await runCli(['evidence', location], { cwd });
+      assert.equal(spelled.code, 0, spelled.stderr);
+      const read = JSON.parse(spelled.stdout);
+      assert.deepEqual([read.steps[0].file, read.fullResults], [path.join(above, 'base', '01-tab-moves-focus-into-the-new-task-field.png'), [path.join(above, 'base.steps.json')]]);
+      for (const file of [read.steps[0].file, ...read.fullResults]) assert.ok(existsSync(path.resolve(cwd, file)), file);
+    }
     const none = await runCli(['evidence', 'test/fixtures/captures']);
     assert.equal(none.code, 1);
     assert.equal(none.stdout, '');

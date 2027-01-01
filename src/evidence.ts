@@ -426,7 +426,10 @@ function readStepRecord(dir: string, location: string): StepRecord {
 export function readCaptureEvidence(location: string): CaptureEvidence {
   const dir = path.resolve(location);
   const recordFile = stepRecordPath(dir);
-  if (!existsSync(recordFile)) throw new Error(`capture: ${location} has no record of each step beside it, at ${location.replace(/[/\\]+$/, '')}.steps.json, which sprintshow run --screenshots writes`);
+  // The record's paths start from the directory that holds the capture's, which a caller can
+  // spell as "." or with a trailing "/.", where path.dirname would name the capture's own.
+  const beside = (name: string): string => path.join(location, '..', name);
+  if (!existsSync(recordFile)) throw new Error(`capture: ${location} has no record of each step beside it, at ${beside(path.basename(recordFile))}, which sprintshow run --screenshots writes`);
   const record = readStepRecord(dir, location);
   const base = path.dirname(recordFile);
   const steps = record.steps.map((s: StepEntry): CaptureStep => {
@@ -437,7 +440,7 @@ export function readCaptureEvidence(location: string): CaptureEvidence {
     return {
       step: s.step,
       caption: s.caption,
-      file: path.join(path.dirname(location), s.file),
+      file: beside(s.file),
       recordedFile: s.file,
       size: pictureSize(file),
       outcome: s.outcome,
@@ -447,7 +450,6 @@ export function readCaptureEvidence(location: string): CaptureEvidence {
   });
   const counts: Record<string, number> = {};
   for (const s of steps) counts[s.outcome] = (counts[s.outcome] ?? 0) + 1;
-  const beside = (name: string): string => path.join(path.dirname(location), name);
   return {
     kind: 'capture',
     location,
