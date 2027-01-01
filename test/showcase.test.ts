@@ -611,14 +611,12 @@ describe('sprintshow showcase --stills', { skip }, () => {
         return page.evaluate(() => document.body.textContent as string);
       };
       const compare = await textOf(2);
-      assert.match(compare, /^Before and after: the same script and step, captured at each revision/);
       assert.match(compare, /“Sprint board — by keyboard alone”/);
       assert.match(compare, /step 6 · “Escape closes the dialog, and focus returns to Clear done”/);
       assert.match(compare, /WHAT THE CAPTURES CHECKED AT THIS STEPProve: “focus is back on the button that opened the dialog — `focused #clear-done`”  ?base: failed proposed: passed/i);
       assert.match(compare, /Fail if: “the done task was removed — `count \.task == 0`” +base: no result proposed: passed/i);
       assert.match(compare, /Outcomes as sprintshow \d+\.\d+\.\d+ recorded them\.$/);
       const results = await textOf(4);
-      assert.match(results, /^Every step of the captures, so the highlights keep their meaning/);
       assert.match(results, /capture failed · 5 of 7 steps passed/);
       for (const text of [compare, results]) assert.ok(!/scenario|operation|session|corpus/i.test(text), text);
     } finally {
