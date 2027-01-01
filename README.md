@@ -34,7 +34,9 @@ turned up unplanned, read the pictures a repository keeps, or read a setup file 
 it what to start and where to look. A page script can
 `goto` a screenshot that a repository's tests already take, when the app's server or
 `--serve-dir` serves it, but no action yet reads an image file into a demo.
-Beyond this README and its examples, the package ships no know-how for an agent.
+For a showcase from Attest runs, the package ships a skill that guides an agent through it
+(see [The skill an agent follows](#the-skill-an-agent-follows)). For a demo script, an agent
+has this README and its examples.
 
 Over [`@playwright/mcp`](https://github.com/microsoft/playwright-mcp), which drives a
 browser, `sprintshow` adds the produced-video layer: a demo-script DSL and linter,
@@ -721,6 +723,24 @@ returns the same object. A checkout's
 Clear done change, at the change and at its parent, and `showcase.json` beside them is a
 request over them.
 
+### The skill an agent follows
+
+The package ships a skill, in the open
+[Agent Skills format](https://agentskills.io/specification), that guides an agent through
+making a showcase with these commands and delivering it to the person it is for.
+`sprintshow skill` prints its directory, in a
+project's install and in a copy npx installs alike:
+
+```bash
+# where this copy of the package keeps its skill
+sprintshow skill
+```
+
+Point your agent at it once: link or copy the directory into the one your agent loads skills
+from, or name its `SKILL.md` in your agent's instructions. A link follows the package when it
+is upgraded. A copy keeps the version it was copied from, and a later version's commands can
+differ from the ones that copy names.
+
 ### The request
 
 A request names evidence and arranges it, and never states an outcome: the engine reads
@@ -758,8 +778,7 @@ each outcome, check and recorded value from the run.
           "from": "proposed-run",
           "scenario": "The board offers Clear done",
           "steps": ["Sam is offered Clear done"],
-          "picture": "web/002-inspect.png",
-          "callout": [246, 410, 112, 50]
+          "picture": "web/002-inspect.png"
         }
       }
     },
@@ -774,14 +793,17 @@ each outcome, check and recorded value from the run.
 
 - `change` is the agent's statement of the change: its title, a summary, an optional
   `why`, and its base and proposed revisions, each with an optional `label`. An optional
-  top-level `label` is a line the cover shows under the title.
+  top-level `label` is a line the cover shows under the title. A story that opens with its
+  change scene has no separate cover: that scene opens the video and shows the label.
 - `evidence` names each item once. A run's path is relative to the request's directory.
   Its `revision` is `"base"`, `"proposed"` or `null`, and its `role` is the revision's own
   by default, or `repeat`, `deliberately-broken-copy` or `superseded-attempt`, with a
   `note` that says what it is. An item no scene shows is set aside, and its `note` says
   why.
-- `absent` lists evidence looked for and not found, each with its `kind`, a `note` and,
-  when it was looked for in one place, its `location`.
+- `absent` lists evidence looked for and not found, each with its `kind`
+  (`validation-run`, `capture` or `kept-picture`), a `note` and, when it was looked for in
+  one place that holds none of that kind, its `location`, relative to the request's
+  directory as a run's path is.
 - `story` is the scenes in order. Each has a `caption`, an optional `narration` that the
   voice speaks in place of the caption, an optional `hold` in seconds, and one of
   `change: true`, `compare` (a `base` and a `proposed` side, or `{ "absent": "<why>" }`
@@ -789,10 +811,12 @@ each outcome, check and recorded value from the run.
   whose every scenario it lists, with any `repeats` and `excluded` runs).
 - A side names its item (`from`), the `scenario` and `steps` by the names `evidence`
   prints, and optionally a `picture` one of those steps recorded, a `crop` and a `callout`
-  as `[left, top, width, height]` in the picture's pixels, a `zoom`, the `recorded` values
-  to show, and a `note`.
-- `limits` is what the evidence cannot show. `hold` takes the cover's and the closing
-  card's seconds.
+  as `[left, top, width, height]` in the picture's pixels, a `zoom`, `recorded`, a list of
+  the names of values those steps recorded for the scene to show, as `evidence` prints them
+  in an operation's `recorded` or `calledWith`, and a `note`.
+- `limits` is what the evidence cannot show. `hold` takes the closing card's seconds as
+  `limits`, and the cover's as `cover` when the story does not open with its change scene,
+  as in `"hold": { "limits": 10 }`.
 
 An Attest run records no revision of the app it tested. The commit its
 `run-admission.json` holds is the checkout `attest exec` ran in, which need not be where
@@ -959,10 +983,11 @@ built-in captures do. For a terminal script, a driver takes a `cwd` in place of 
 each of its servers as its `port`, as `--port` names them.
 
 A showcase is made the same way from the library. `readEvidence(location)` returns what
-`sprintshow evidence` prints, and `readAttestRun(dir)` a run as the reader reads it.
-`lintRequest(path)` resolves a showcase request against its evidence and returns the
-findings with what it resolved, and `makeShowcase({ requestPath, outDir, stills })` makes
-the showcase as `sprintshow showcase` does.
+`sprintshow evidence` prints, and `readRunEvidence(location)` the one completed run a
+location holds, as request lint and the showcase read it. `lintRequest(path)` resolves a
+showcase request against its evidence and returns the findings with what it resolved, and
+`makeShowcase({ requestPath, outDir, stills })` makes the showcase as `sprintshow showcase`
+does.
 
 For terminal scripts, the built-in drivers save a
 [text record](#the-text-a-terminal-capture-shows) beside each output.

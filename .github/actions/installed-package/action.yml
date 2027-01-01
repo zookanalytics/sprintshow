@@ -4,11 +4,12 @@ description: >-
   its own, installed by npm 12, which blocks the install script of every dependency the
   project has not allowed. In a directory of that project with no checkout, it runs the
   README's commands as written: it copies the samples out of the installed copy, lints
-  them, and takes a browser and a terminal screenshot and the README's first video. The
-  browser and ffmpeg come from the commands a capture prints when it finds them missing.
-  A copy npx installs from the tarball on its own, outside the project, then records a
-  video with the ffmpeg the project's copy fetched. A job runs it after installing npm 12
-  and this checkout's dependencies.
+  them, finds the skill where the copy says it is, and takes a browser and a terminal
+  screenshot and the README's first video. The browser and ffmpeg come from the commands a
+  capture prints when it finds them missing. A copy npx installs from the tarball on its
+  own, outside the project, then records a video with the ffmpeg the project's copy
+  fetched, and says where its own skill is. A job runs it after installing npm 12 and this
+  checkout's dependencies.
 
 runs:
   using: composite
@@ -53,6 +54,16 @@ runs:
         for demo in demos/*.md; do
           npx sprintshow lint "$demo"
         done
+
+    # An agent reads the skill at the path this command prints, and reaches the README two
+    # directories above it, as the skill says.
+    - name: Find the skill, and the README above it, at the path the installed copy prints
+      shell: bash
+      run: |
+        cd "$RUNNER_TEMP/project/quickstart"
+        skill=$(npx sprintshow skill)
+        test -s "$skill/SKILL.md"
+        test -s "$skill/../../README.md"
 
     # With no browser, a capture stops and prints the command that fetches the build it
     # needs. This step checks that it does, and runs that command, adding --with-deps for
@@ -102,8 +113,9 @@ runs:
 
     # npx installs a copy of the package for each way it is given one. The copy it
     # installs here from the tarball, outside the project, finds the ffmpeg the project's
-    # copy fetched into the user's cache.
-    - name: Record a video from a copy npx installs on its own
+    # copy fetched into the user's cache, and prints where its own skill is, a path nobody
+    # could guess.
+    - name: Record a video from a copy npx installs on its own, and find its skill
       shell: bash
       run: |
         mkdir "$RUNNER_TEMP/alone"
@@ -112,3 +124,5 @@ runs:
         npx --yes --package="$package" sprintshow samples
         npx --yes --package="$package" sprintshow run demos/sample.md --serve-dir examples/sample-app --mode proof --no-narrate -o sample.mp4
         test -s sample.mp4
+        skill=$(npx --yes --package="$package" sprintshow skill)
+        test -s "$skill/SKILL.md"

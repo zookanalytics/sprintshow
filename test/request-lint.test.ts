@@ -6,8 +6,9 @@
 // a scenario, step, picture or value the results do not hold or that more than one named
 // step holds, a picture that never landed
 // or that the run's pull did not refresh, a compare side of the wrong role or of a simulated
-// run, and a pair whose sides name
-// different checks or ran different definitions. It warns of a pair whose corpus hashes do
+// run, a pair whose sides name
+// different checks or ran different definitions, and a cover hold where the story's change
+// scene opens the video in the cover's place. It warns of a pair whose corpus hashes do
 // not show the same definitions, of a caption past one line, and of each outcome the
 // evidence holds that no scene shows, naming the instance of a scenario whose run holds its
 // name more than once.
@@ -78,6 +79,8 @@ describe('parseRequest', () => {
     refuse((r) => (r.showcase = 2), /request: showcase must be 1, the request format version this sprintshow reads/);
     refuse((r) => (r.lables = []), /request: lables is not a field this version reads; the request takes showcase, label, change/);
     refuse((r) => (scene(r, 1).compare.base.croped = [0, 0, 1, 1]), /request: story\[1\]\.compare\.base\.croped is not a field this version reads/);
+    refuse((r) => (scene(r, 3).evidence[0].recorded = true), /request: story\[3\]\.evidence\[0\]\.recorded must be a list of the names of values its steps recorded$/);
+    refuse((r) => (r.hold = 10), /^Error: request: hold must be an object, which takes cover, limits$/);
   });
 
   test('refuses a capture or a kept picture as evidence this version does not read', () => {
@@ -187,7 +190,7 @@ describe('lintRequest', () => {
     const r = lint((req) => {
       scene(req, 3).evidence[0].from = 'proposed-again';
     });
-    assert.match(errors(r)[0], /scene 4: item 1: evidence "proposed-again" did not run scenario "Clearing removes only the done tasks" \(not-selected\), so it holds no result for it/);
+    assert.match(errors(r)[0], /scene 4: item 1: evidence "proposed-again" did not run scenario "Clearing removes only the done tasks" \(not selected by this run\), so it holds no result for it/);
   });
 
   test('a picture that never landed, or that is not a PNG, is an error naming why', () => {
@@ -257,6 +260,12 @@ describe('lintRequest', () => {
     assert.match(errors(lint((req) => (scene(req, 4).results = { runs: ['proposed-run'], repeats: ['base-run', 'proposed-again'] })))[0], /scene 5: results\.repeats names "base-run", which is the base revision, not a repeat/);
     const absent = lint((req) => req.absent.push({ kind: 'validation-run', note: 'No run of the base revision exists.', location: path.join(FIXTURES, 'runs') }));
     assert.match(errors(absent)[0], /^request: absent\[1\] declares no validation run, where .*runs holds the runs run_my6ty5j0-a8a37aab79f27d08, /);
+  });
+
+  test("a cover hold is an error where the story opens with its change scene, which takes the cover's place, and stands where it does not", () => {
+    assert.deepEqual(errors(lint((req) => (req.hold = { cover: 3 }))), ["request: hold.cover times no card: the story opens with its change scene, which opens the video in the cover's place, so give that scene its own hold"]);
+    assert.deepEqual(errors(lint((req) => (req.hold = { cover: 3 }) && req.story.push(req.story.shift()))), []);
+    assert.deepEqual(errors(lint((req) => (req.hold = { limits: 9 }))), []);
   });
 
   test('a declared absence whose location is a run this version does not read is an error naming why, and one that holds no run agrees', () => {

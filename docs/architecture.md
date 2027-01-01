@@ -107,7 +107,7 @@ package once the version reaches main.
 | Capture ([walkthrough.ts](../src/walkthrough.ts), [capture.ts](../src/capture.ts), [screenshot.ts](../src/screenshot.ts), [showcase.ts](../src/showcase.ts), [overlay.ts](../src/overlay.ts), [capture-text.ts](../src/capture-text.ts), [step-record.ts](../src/step-record.ts)) | Turn a script's steps into a recorded take, a frame per step, a PNG of each step, or one PNG, lay a showcase request's scenes out from its evidence, and draw a video's captions, cards and pointer. | A run's working directory: its frames or its recording, and when each step shows. A run's screenshot directory, which holds that run's PNGs and nothing else. A run's [record of each step's result](../README.md#the-record-of-each-step) beside it. The [text record](../README.md#the-text-a-terminal-capture-shows) of each output of a terminal script. A showcase's account of each item a scene shows and where it came from. | Judge a step: each step's result comes from Step proof. Draw anything of its own into a PNG of the state a step leaves, or show one being taken in a video. Leave out of a terminal capture's text a line the capture shows. Put a command line, an absolute path, or more of a web app's address than its origin, into the record of each step's result. |
 | Video ([assemble.ts](../src/assemble.ts), [ffmpeg.ts](../src/ffmpeg.ts)) | Encode frames or a recording into an MP4, and lay narration and a music bed under it. | The frames manifest, the narration track, the audio mix, and the ffmpeg it provisions. | Need the app or a browser: it works from files on disk. |
 | Samples ([demos/](../demos/), [sample-app](../examples/sample-app/), [sample-cli](../examples/sample-cli/), [sample-ios](../examples/sample-ios/), [samples.ts](../src/samples.ts)) | Give a capture something to drive with no app of one's own, and copy it out of the package for a user with no checkout. | The sample scripts, and the sample web app, terminal program and iOS app they drive, with the iOS app's start command. | Need anything the package does not ship. |
-| Showcase skill | Guide an outside agent through making a showcase of a change: what to gather, what each choice turns on, and the command for each mechanical step. | The steps, the criteria for each choice, the checklist a showcase is inspected against, and the commands it names. | Make or restate a check an engine command makes, or state an outcome: it names the command. |
+| Showcase skill ([skills/sprintshow-showcase](../skills/sprintshow-showcase/SKILL.md), [skill.ts](../src/skill.ts)) | Guide an outside agent through making a showcase of a change and handing it to the person it is for: what to gather, what each choice turns on, and the command for each mechanical step. | The steps, the criteria for each choice, the checklist a showcase is inspected against, and the commands it names. | Make or restate a check an engine command makes, or state an outcome: it names the command. |
 
 How the domains meet in a capture, from a script or a showcase request:
 
@@ -172,9 +172,11 @@ What a user runs, and the domains each draws on:
   and `screenshot` says whether the output was saved and whether every proof held
   ([exit codes](../README.md#exit-codes)).
 - **An outcome comes from the recorded results.** Each outcome, check sentence and recorded
-  value that a showcase shows from another tool's evidence is that tool's own, shown beside
-  its maker, its revision and the tool's run that recorded it. A showcase request names
-  evidence and states no outcome.
+  value that a showcase shows from another tool's evidence is that tool's own. Its scene
+  shows it beside its revision and names its maker, and the showcase's account names the
+  tool's run that recorded it. A showcase request names evidence and states no outcome.
+- **Only Evidence reads a maker's records.** Every other part takes an item as Evidence
+  gives it: where its pictures are, and what its maker's records mean, in Evidence's words.
 - **A before and after is the change's two revisions.** Its sides are the base and
   proposed revisions the caller names, and sprintshow works neither out. Two attempts at
   one revision, and a deliberately broken copy, are never its sides.
@@ -253,8 +255,7 @@ What a user runs, and the domains each draws on:
   a device keeps the runner app, appearance and status bar the run gave it. A reader
   stopping a capture by hand must put these back. ss-8luwt carries the teardown on a
   signal.
-- The Showcase skill and `sprintshow skill` are not built, and Evidence reads only a
-  completed Attest run. A showcase request names no capture and no kept picture, so a
-  before and after comes only from two validation runs, and beyond the README and its
-  examples the package ships no guidance for an agent. ss-1pd7m carries the skill,
-  ss-7tg2w.2.3 captures in a showcase, and ss-jsk5q the pictures a repository keeps.
+- Evidence reads only a completed Attest run. A showcase request names no capture and no
+  kept picture, so a before and after comes only from two validation runs, and the Showcase
+  skill guides only a showcase made from such runs. ss-7tg2w.2.3 carries captures in a
+  showcase, with the skill's step for them, and ss-jsk5q the pictures a repository keeps.

@@ -11,12 +11,13 @@
 // The silent video is the contract; narration and music are add-ons layered over it,
 // and any failure in either keeps the silent cut.
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, openSync, readSync, closeSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { requireFfmpeg, run, buildNarration, mixMusicBed, muxOrCopy, type NarrationTrack } from './ffmpeg.ts';
 import { dropTextRecord } from './capture-text.ts';
+import { pngSize } from './png.ts';
 
 export interface Frame {
   /** The frame's PNG, relative to the captures directory. */
@@ -74,18 +75,6 @@ function writeConcat(listPath: string, frames: { abs: string; duration: number }
   const last = frames[frames.length - 1];
   if (last) lines.push(`file '${last.abs.replace(/'/g, "'\\''")}'`);
   writeFileSync(listPath, lines.join('\n') + '\n');
-}
-
-/** Width and height from a PNG's header, or null for a file that is not a PNG. */
-export function pngSize(file: string): { width: number; height: number } | null {
-  const head = Buffer.alloc(24);
-  const fd = openSync(file, 'r');
-  try {
-    readSync(fd, head, 0, head.length, 0);
-  } finally {
-    closeSync(fd);
-  }
-  return head.toString('latin1', 1, 4) === 'PNG' && head.toString('latin1', 12, 16) === 'IHDR' ? { width: head.readUInt32BE(16), height: head.readUInt32BE(20) } : null;
 }
 
 /**

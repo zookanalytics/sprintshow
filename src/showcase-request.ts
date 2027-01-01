@@ -101,7 +101,7 @@ function refuse(field: string, problem: string): never {
 }
 
 function object(value: unknown, field: string, keys: readonly string[]): Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) refuse(field, 'must be an object');
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) refuse(field, `must be an object, which takes ${keys.join(', ')}`);
   const o = value as Record<string, unknown>;
   for (const key of Object.keys(o)) if (!keys.includes(key)) refuse(`${field === '' ? '' : `${field}.`}${key}`, `is not a field this version reads; ${field || 'the request'} takes ${keys.join(', ')}`);
   return o;
@@ -116,9 +116,9 @@ function optionalText(value: unknown, field: string): string | null {
   return value === undefined ? null : text(value, field);
 }
 
-function texts(value: unknown, field: string, atLeastOne: boolean): string[] {
+function texts(value: unknown, field: string, atLeastOne: boolean, what = 'texts'): string[] {
   if (value === undefined && !atLeastOne) return [];
-  if (!Array.isArray(value) || (atLeastOne && value.length === 0)) refuse(field, `must be a list of texts${atLeastOne ? ' that holds at least one' : ''}`);
+  if (!Array.isArray(value) || (atLeastOne && value.length === 0)) refuse(field, `must be a list of ${what}${atLeastOne ? ' that holds at least one' : ''}`);
   return value.map((v, i) => text(v, `${field}[${i}]`));
 }
 
@@ -181,7 +181,7 @@ function side(value: unknown, field: string, ids: Set<string>, mayBeAbsent: bool
     crop,
     callout,
     zoom: (o.zoom as number | undefined) ?? null,
-    recorded: texts(o.recorded, `${field}.recorded`, false),
+    recorded: texts(o.recorded, `${field}.recorded`, false, 'the names of values its steps recorded'),
     note: optionalText(o.note, `${field}.note`),
   };
 }

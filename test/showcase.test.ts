@@ -20,7 +20,17 @@
 // is refused rather than saved cut off. A run that holds one scenario name more than once shows each
 // instance in its results cell and in the account, by its instance id. A compare matches each
 // check by its place in the named steps, so a sentence recorded twice keeps both outcomes, and
-// it shows the values each side names in that side's panel. A
+// it shows the values each side names in that side's panel. Every scene puts the base
+// revision's item on the left and the proposed revision's on the right, an evidence scene and
+// a results table whatever order the request names them in, and its header names what it
+// compares. A scene's paired pictures share one canvas at one scale, so text above or below
+// one of them, a side with no picture and a side with no counterpart move none of them. A
+// side with no picture says the run recorded none only where its steps recorded none, so a
+// picture that never landed still counts as recorded. A
+// scene's panels name each item's role, scenario and outcome, and a line under the scene names
+// whose outcomes they are, while the runs and pictures they came from are the account's. The
+// change scene holds the change alone, and the closing card lists the limits, the absences
+// and the items no scene shows. A
 // run whose browser Attest simulated is tagged so wherever its result shows, a results table's
 // repeats and set-aside runs included, and is never summed up with a real run.
 //
@@ -34,8 +44,9 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { makeShowcase, sceneDocuments } from '../src/showcase.ts';
-import { lintRequest, type ResolvedScene } from '../src/request-lint.ts';
+import { closingSections, makeShowcase, sceneDocuments } from '../src/showcase.ts';
+import { lintRequest, type Resolution, type ResolvedScene } from '../src/request-lint.ts';
+import { readEvidence, type ValidationRunEvidence } from '../src/evidence.ts';
 import { VIEWPORT } from '../src/browser.ts';
 import { ffmpegBin } from '../src/ffmpeg.ts';
 import { textRecordPath } from '../src/capture-text.ts';
@@ -53,7 +64,6 @@ after(() => scratch.cleanup());
 const quiet = { ...process.env, OPENAI_API_KEY: '' };
 
 const STILLS = [
-  '00-cover.png',
   '01-with-this-change-the-board-can-clear-its-done.png',
   '02-before-the-board-offers-no-clear-done-after-it.png',
   '03-clear-done-asks-before-it-removes-anything.png',
@@ -156,7 +166,7 @@ describe('sprintshow showcase --stills', { skip }, () => {
     assert.equal(res.code, 0, res.stderr);
     const account = JSON.parse(readFileSync(path.join(out, 'account.json'), 'utf8'));
     assert.match(account.madeBy, /^sprintshow \d+\.\d+\.\d+/);
-    assert.deepEqual(account.scenes.map((s: any) => [s.scene, s.kind, s.stills]), STILLS.slice(1, 6).map((s, i) => [i + 1, ['change', 'compare', 'compare', 'evidence', 'results'][i], [`scenes/${s}`]]));
+    assert.deepEqual(account.scenes.map((s: any) => [s.scene, s.kind, s.stills]), STILLS.slice(0, 5).map((s, i) => [i + 1, ['change', 'compare', 'compare', 'evidence', 'results'][i], [`scenes/${s}`]]));
 
     const [base, proposed] = account.scenes[1].items;
     assert.equal(account.scenes[1].definitions, "the two runs' corpus hashes are not equal or not both recorded; they recorded the same step texts and definition files for the scenario, and the definitions' contents were not compared");
@@ -167,7 +177,7 @@ describe('sprintshow showcase --stills', { skip }, () => {
         evidence: 'base-run',
         role: 'base revision',
         revision: 'a6737817904f5864ba556d24d10c180fa8d4cb98',
-        revisionKnownFrom: 'Attest records no revision of the app a run tested; the request states it, the base revision',
+        revisionKnownFrom: 'Attest records no revision of the app a run tested, so a request states it, and this request states the base revision',
         tool: 'Attest 0.5.2',
         run: 'run_my6ty5j0-a8a37aab79f27d08',
         runOutcome: 'failed',
@@ -186,7 +196,10 @@ describe('sprintshow showcase --stills', { skip }, () => {
       },
     );
     assert.deepEqual(base.fullResults.map((ref: string) => follow(out, ref)), [path.join(fixtureRun('base'), 'run-report.json')]);
-    assert.match(base.ranIn.note, /the checkout attest exec ran in.*dirty flag counts untracked files too, and its commit is not compared with the revision/);
+    // The account words a run's facts as `sprintshow evidence` prints them.
+    const printed = readEvidence(fixtureRun('base')) as ValidationRunEvidence;
+    assert.equal(base.ranIn.note, printed.ranIn?.note);
+    assert.ok(base.revisionKnownFrom.startsWith(printed.revision.knownFrom));
     assert.equal(proposed.runOutcome, 'passed');
     assert.deepEqual(account.scenes[3].items[0].recorded, [
       { key: 'count', value: 1, from: 'result', step: 'only the open task is left' },
@@ -385,9 +398,189 @@ describe('sprintshow showcase --stills', { skip }, () => {
     assert.deepEqual(account.scenes[0].items.map((i: any) => i.recorded.map((v: any) => `${v.key} = ${v.value}`)), [['offered = false'], ['offered = true']]);
   });
 
+  test('each role keeps its place from scene to scene, and the header names what the scene compares', async () => {
+    const request = requestFile('roles', (r) => {
+      r.evidence = {
+        'base-run': r.evidence['base-run'],
+        'proposed-run': r.evidence['proposed-run'],
+        'broken-copy': { kind: 'validation-run', tool: 'attest', run: path.join(FIXTURES, 'runs', 'proposed-one-scenario'), revision: null, role: 'deliberately-broken-copy', note: 'A copy whose Clear done was broken on purpose.' },
+      };
+      const side = (from: string) => ({ from, scenario: 'The board offers Clear done', steps: ['Sam is offered Clear done'], picture: 'web/002-inspect.png', crop: [0, 220, 390, 270] });
+      r.story = [
+        { caption: 'The proposed run named first, the broken copy second.', evidence: [side('proposed-run'), side('broken-copy')] },
+        { caption: 'Three items, the proposed run named first.', evidence: [side('proposed-run'), side('base-run'), side('broken-copy')] },
+        { caption: 'The proposed run named first.', results: { runs: ['proposed-run', 'base-run'] } },
+      ];
+    });
+    const resolution = lintRequest(request);
+    assert.deepEqual(resolution.findings.filter((f) => f.severity === 'error'), []);
+    const page = await (browser as NonNullable<typeof browser>).newPage({ viewport: VIEWPORT });
+    const drawn = async (i: number) => {
+      const [html] = await sceneDocuments(page, resolution, resolution.scenes[i] as ResolvedScene);
+      await page.setContent(html);
+      return page.evaluate(() => ({
+        label: document.querySelector('header > span')?.textContent,
+        compares: document.querySelector('header .revs')?.textContent,
+        panels: [...document.querySelectorAll('.panel')].map((p) => {
+          const box = p.getBoundingClientRect();
+          return { role: p.querySelector('.tag')?.textContent, left: box.left, top: box.top };
+        }),
+        columns: [...document.querySelectorAll('thead th')].slice(1).map((th) => th.querySelector('.tag')?.textContent),
+      }));
+    };
+    try {
+      const pair = await drawn(0);
+      assert.equal(pair.label, 'Diagnostic: a copy of the app broken on purpose');
+      assert.equal(pair.compares, 'deliberately broken copy · proposed 69e6e4a');
+      assert.deepEqual(pair.panels.map((p) => p.role), ['deliberately broken copy', 'after · proposed 69e6e4a']);
+      assert.ok(pair.panels[1].left > pair.panels[0].left, 'the proposed run sits right of its counterpart');
+
+      const three = await drawn(1);
+      assert.equal(three.compares, 'base a673781 · deliberately broken copy · proposed 69e6e4a');
+      assert.deepEqual(three.panels.map((p) => p.role), ['before · base a673781', 'deliberately broken copy', 'after · proposed 69e6e4a']);
+      assert.equal(three.panels[2].left, three.panels[1].left, 'the proposed run takes the right column of its row');
+      assert.ok(three.panels[2].top > three.panels[1].top);
+
+      const results = await drawn(2);
+      assert.equal(results.label, 'The whole run, so the highlights keep their meaning');
+      assert.equal(results.compares, 'base a673781 · proposed 69e6e4a');
+      assert.deepEqual(results.columns, ['before · base a673781', 'after · proposed 69e6e4a']);
+    } finally {
+      await page.close();
+    }
+    const res = await makeShowcase({ requestPath: request, outDir: path.join(scratch.dir, 'roles'), stills: true, log: () => {} });
+    const account = JSON.parse(readFileSync(res.account, 'utf8'));
+    assert.deepEqual(account.scenes[0].items.map((i: any) => i.evidence), ['broken-copy', 'proposed-run']);
+    assert.deepEqual(account.scenes[2].runs.map((r: any) => r.evidence), ['base-run', 'proposed-run']);
+  });
+
+  test('paired pictures share one canvas, which text above or below them, a side with no picture and a side with no counterpart move none of, and a side with no picture says whether its steps recorded one', async () => {
+    const note = 'A copy whose Clear done was broken on purpose, so the check that reads it should fail. This line wraps in its panel.';
+    const request = requestFile('canvas', (r) => {
+      r.evidence = {
+        'base-run': r.evidence['base-run'],
+        'proposed-run': r.evidence['proposed-run'],
+        'broken-copy': { kind: 'validation-run', tool: 'attest', run: path.join(FIXTURES, 'runs', 'proposed-one-scenario'), revision: null, role: 'deliberately-broken-copy', note },
+        'dry-run': r.evidence['dry-run'],
+      };
+      const offered = (from: string, more: Record<string, unknown> = {}) => ({ from, scenario: 'The board offers Clear done', steps: ['Sam is offered Clear done'], picture: 'web/002-inspect.png', crop: [0, 220, 390, 270], ...more });
+      const clears = { scenario: 'Clearing removes only the done tasks', steps: ['Sam clears the done tasks'] };
+      r.story = [
+        { caption: 'The broken copy, its note above its picture.', evidence: [offered('proposed-run', { recorded: ['offered'], note: 'A note below the picture.' }), offered('broken-copy')] },
+        { caption: 'A base side whose step recorded no picture.', compare: { base: { from: 'base-run', ...clears }, proposed: { from: 'proposed-run', ...clears, picture: 'web/007-click.png', crop: [10, 340, 370, 160] } } },
+        { caption: 'A base side with no counterpart.', compare: { base: { absent: 'The base revision had no such screen.' }, proposed: offered('proposed-run') } },
+        { caption: 'Two crops of one width, one of them the whole screen.', evidence: [offered('proposed-run', { crop: [0, 0, 390, 844] }), offered('broken-copy')] },
+        // The dry run's step recorded web/001-goto.png, and Attest never pulled it into the run's directory.
+        { caption: 'A side whose step recorded a picture that never landed.', evidence: [{ from: 'dry-run', scenario: 'The board offers Clear done', steps: ['Sam opens the board'] }, offered('proposed-run', { steps: ['Sam opens the board'], picture: 'web/001-goto.png' })] },
+      ];
+    });
+    const resolution = lintRequest(request);
+    assert.deepEqual(resolution.findings.filter((f) => f.severity === 'error'), []);
+    const page = await (browser as NonNullable<typeof browser>).newPage({ viewport: VIEWPORT });
+    const drawn = async (i: number) => {
+      const [html] = await sceneDocuments(page, resolution, resolution.scenes[i] as ResolvedScene);
+      await page.setContent(html);
+      return page.evaluate(() => {
+        const box = (e: Element | null) => {
+          const b = (e as Element).getBoundingClientRect();
+          return { top: b.top, width: b.width, height: b.height };
+        };
+        return [...document.querySelectorAll('.panel')].map((p) => ({
+          canvas: box(p.querySelector('.canvas')),
+          shot: p.querySelector('.shot') ? box(p.querySelector('.shot')) : null,
+          what: p.querySelector('.what') ? box(p.querySelector('.what')).height : 0,
+          instead: p.querySelector('.nopicture')?.textContent ?? null,
+        }));
+      });
+    };
+    try {
+      const [broken, proposed] = await drawn(0);
+      assert.ok(broken.what > 20, `the broken copy's note above its picture is ${broken.what}px tall`);
+      assert.deepEqual(broken.canvas, proposed.canvas);
+      assert.deepEqual(broken.shot, proposed.shot);
+
+      const [base, after] = await drawn(1);
+      assert.equal(base.shot, null);
+      assert.equal(base.instead, 'The run recorded no picture at this step.');
+      assert.deepEqual(base.canvas, after.canvas);
+      assert.ok((after.shot as { height: number }).height > 100);
+
+      const [absent, present] = await drawn(2);
+      assert.equal(absent.instead, 'no counterpartThe base revision had no such screen.');
+      assert.deepEqual(absent.canvas, present.canvas);
+
+      // One scale for the scene: the part of the screen each crop holds shows at one size.
+      const [part, whole] = await drawn(3);
+      assert.equal((part.shot as { width: number }).width, (whole.shot as { width: number }).width);
+      assert.equal(part.shot?.top, whole.shot?.top);
+      assert.ok((whole.shot as { height: number }).height > (part.shot as { height: number }).height * 2);
+
+      const [unlanded, landed] = await drawn(4);
+      assert.equal(unlanded.shot, null);
+      assert.equal(unlanded.instead, 'No picture of this step is shown.');
+      assert.deepEqual(unlanded.canvas, landed.canvas);
+    } finally {
+      await page.close();
+    }
+  });
+
+  test('a scene gives the picture its room and leaves runs and picture paths to the account; the change scene holds the change, and the closing card what the scenes leave out', async () => {
+    const resolution = lintRequest(SAMPLE);
+    const page = await (browser as NonNullable<typeof browser>).newPage({ viewport: VIEWPORT });
+    const runIds = [...resolution.items.values()].map((item) => item.evidence?.run.id as string);
+    try {
+      for (const i of [1, 2, 3]) {
+        const [html] = await sceneDocuments(page, resolution, resolution.scenes[i] as ResolvedScene);
+        await page.setContent(html);
+        const text = await page.evaluate(() => document.body.textContent as string);
+        for (const id of runIds) assert.ok(!text.includes(id), `scene ${i + 1} names run ${id}`);
+        assert.ok(!/web\/\d{3}-/.test(text), `scene ${i + 1} names a picture's path`);
+        assert.ok(!/as the run recorded it|scenarios? passed/.test(text), `scene ${i + 1} repeats a run's counts or the words of each step's status`);
+        assert.match((await page.locator('footer.source').textContent()) as string, /^Outcomes as Attest 0\.5\.2 recorded them\./);
+      }
+      const [change] = await sceneDocuments(page, resolution, resolution.scenes[0] as ResolvedScene);
+      await page.setContent(change);
+      const text = await page.evaluate(() => document.body.textContent as string);
+      assert.ok(!/shown from|set aside|looked for|reference picture|dry run/i.test(text), text);
+      assert.match(text, /the sample app with Clear done and its confirmation/);
+    } finally {
+      await page.close();
+    }
+    assert.deepEqual(closingSections(resolution), [
+      { title: 'limits — what the evidence cannot show', items: JSON.parse(readFileSync(SAMPLE, 'utf8')).limits },
+      { title: 'looked for and not found', items: ['The repository keeps no reference picture of the board, so nothing here is a visual-test result.'] },
+      { title: 'set aside', items: ["The superseded attempt at the proposed revision, run failed · 0 of 2 scenarios passed (simulated browser): A dry run, whose web outcomes Attest's stub decided, so it shows nothing of the app."] },
+    ]);
+  });
+
+  test("a story that opens with its change scene opens the video with it, in the cover's place, and a story that opens otherwise keeps the cover", async () => {
+    const label = JSON.parse(readFileSync(SAMPLE, 'utf8')).label as string;
+    const opening = await makeShowcase({ requestPath: requestFile('opens-with-change'), outDir: path.join(scratch.dir, 'opens-with-change'), stills: true, log: () => {} });
+    assert.deepEqual(opening.stills.map((s) => path.basename(s)), STILLS);
+    const later = requestFile('change-later', (r) => r.story.push(r.story.shift()));
+    const closing = await makeShowcase({ requestPath: later, outDir: path.join(scratch.dir, 'change-later'), stills: true, log: () => {} });
+    assert.equal(path.basename(closing.stills[0]), '00-cover.png');
+    assert.equal(closing.stills.length, STILLS.length + 1);
+
+    const page = await (browser as NonNullable<typeof browser>).newPage({ viewport: VIEWPORT });
+    try {
+      const text = async (resolution: Resolution, scene: number): Promise<{ header: string; label: string | null }> => {
+        const [html] = await sceneDocuments(page, resolution, resolution.scenes[scene] as ResolvedScene);
+        await page.setContent(html);
+        const labels = page.locator('p.label');
+        return { header: (await page.locator('header > span').first().textContent()) as string, label: (await labels.count()) === 0 ? null : await labels.textContent() };
+      };
+      assert.deepEqual(await text(lintRequest(SAMPLE), 0), { header: 'sprintshow · showcase · what changed', label });
+      const moved = lintRequest(later);
+      assert.deepEqual(await text(moved, moved.scenes.length - 1), { header: 'What changed', label: null });
+    } finally {
+      await page.close();
+    }
+  });
+
   test("the README's example request draws: its compare's whole phone-sized pictures take the room the panels' text leaves", async () => {
     const res = await makeShowcase({ requestPath: readmeRequest(scratch.dir), outDir: path.join(scratch.dir, 'readme'), stills: true, log: () => {} });
-    assert.equal(res.stills.length, 5);
+    assert.equal(res.stills.length, 4);
   });
 
   test('a side that names no steps shows each step of its scenario, and the account lists those steps', async () => {
@@ -406,7 +599,7 @@ describe('sprintshow showcase --stills', { skip }, () => {
     const res = await makeShowcase({ requestPath: request, outDir: path.join(scratch.dir, 'every-step'), stills: true, log: () => {} });
     const steps = JSON.parse(readFileSync(res.account, 'utf8')).scenes[0].items[0].steps;
     assert.deepEqual(steps.map((s: any) => [s.text, s.status]), [['Sam opens the board', 'passed'], ['Sam is offered Clear done', 'passed']]);
-    for (const s of steps) assert.ok(html.includes(`“${s.text}” — step`), `the scene shows no step “${s.text}”`);
+    for (const s of steps) assert.ok(html.includes(` · “${s.text}” <span class="tag ${s.status}">`), `the scene shows no step “${s.text}”`);
   });
 
   test('a scene or card that holds more than its still shows is refused, naming it', async () => {
@@ -481,7 +674,7 @@ describe('sprintshow showcase', { skip }, () => {
     const stills = await runCli(['showcase', shorter, '-o', out, '--stills'], { env });
     assert.equal(stills.code, 0, stills.stdout + stills.stderr);
     assert.equal(existsSync(path.join(out, 'showcase.mp4')), false, 'a video of the earlier request is removed');
-    assert.deepEqual(readdirSync(path.join(out, 'scenes')).sort(), ['00-cover.png', '01-with-this-change-the-board-can-clear-its-done.png', '02-before-the-board-offers-no-clear-done-after-it.png', '03-limits.png']);
+    assert.deepEqual(readdirSync(path.join(out, 'scenes')).sort(), ['01-with-this-change-the-board-can-clear-its-done.png', '02-before-the-board-offers-no-clear-done-after-it.png', '03-limits.png']);
   });
 
   test('a showcase that fails after it starts drawing leaves no video, account or still of an earlier one', async () => {
@@ -497,7 +690,7 @@ describe('sprintshow showcase', { skip }, () => {
     assert.match(rerun.stderr, /showcase: scene 1 holds more than its still shows/);
     assert.equal(existsSync(path.join(out, 'showcase.mp4')), false, "the earlier request's video is removed");
     assert.equal(existsSync(path.join(out, 'account.json')), false, "the earlier request's account is removed");
-    assert.deepEqual(readdirSync(path.join(out, 'scenes')), ['00-cover.png']);
+    assert.deepEqual(readdirSync(path.join(out, 'scenes')), []);
   });
 
   test("removes each record a terminal capture left beside its video, its stills' directory or a still", async () => {
@@ -533,7 +726,7 @@ describe('sprintshow showcase', { skip }, () => {
     assert.equal(existsSync(path.join(out, 'showcase.mp4')), false, 'no video');
   });
 
-  test('voices each frame\'s narration: the title, each scene\'s narration or caption, and the closing card', { skip: needsFfmpeg }, async () => {
+  test('voices each frame\'s narration: the cover\'s title, each scene\'s narration or caption, and the closing card', { skip: needsFfmpeg }, async () => {
     const tone = path.join(scratch.dir, 'tone.mp3');
     execFileSync(ffmpegBin() as string, ['-y', '-f', 'lavfi', '-i', 'sine=frequency=880:sample_rate=24000:duration=0.4', '-c:a', 'libmp3lame', tone], { stdio: ['ignore', 'pipe', 'pipe'] });
     const audio = new Uint8Array(readFileSync(tone));
@@ -549,8 +742,8 @@ describe('sprintshow showcase', { skip }, () => {
     process.env.OPENAI_API_KEY = 'stub';
     try {
       const request = requestFile('narrated', (r) => {
-        r.story = r.story.slice(0, 2);
-        r.story[1].narration = 'Look at the bottom right of each board.';
+        r.story = [r.story[1], r.story[0]];
+        r.story[0].narration = 'Look at the bottom right of each board.';
         r.evidence['proposed-again'].note = 'One scenario again, at the proposed revision.';
       });
       const res = await makeShowcase({ requestPath: request, outDir: path.join(scratch.dir, 'narrated'), log: () => {} });
@@ -562,8 +755,8 @@ describe('sprintshow showcase', { skip }, () => {
     }
     assert.deepEqual(voiced, [
       "Clear the board's done tasks, once a confirmation is answered",
-      'With this change, the board can clear its done tasks.',
       'Look at the bottom right of each board.',
+      'With this change, the board can clear its done tasks.',
       'What the evidence cannot show',
     ]);
   });

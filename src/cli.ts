@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// The `sprintshow` command: run / screenshot / assemble / evidence / showcase / lint /
-// surface / provision / samples. Thin — it parses flags and calls the library, which is
-// where the behaviour lives.
+// The `sprintshow` command: run / screenshot / assemble / skill / evidence / showcase /
+// lint / surface / provision / samples. Thin — it parses flags and calls the library,
+// which is where the behaviour lives.
 
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -19,6 +19,7 @@ import { loadDemo } from './script-file.ts';
 import { provisionAppium } from './appium.ts';
 import { provisionFfmpeg } from './ffmpeg.ts';
 import { copySamples } from './samples.ts';
+import { skillDir } from './skill.ts';
 import { provisionRunnerApp } from './webdriveragent.ts';
 import type { ServeOptions } from './server.ts';
 
@@ -31,6 +32,9 @@ Usage:
                                                Drive a demo script and save the state its
                                                last step leaves as one PNG
   sprintshow assemble <captures-dir> [options]  Frames + manifest.json → narrated mp4
+  sprintshow skill                             Print the directory of the skill that
+                                               guides an agent through making a showcase:
+                                               read its SKILL.md before writing a request
   sprintshow evidence <location>               Print what a completed Attest run, or a
                                                directory of runs, recorded, as JSON
   sprintshow showcase <request.json> -o <dir> [--stills] [--no-narrate]
@@ -144,12 +148,21 @@ assemble options:
   --music <file>              Mix a background-music bed under the narration.
   --no-narrate                Force a silent video.
 
+skill output:
+  One line, the only thing on stdout: the directory of the skill in this copy of the
+  package, which holds its SKILL.md and the files SKILL.md links. An agent reads it
+  there, or a user links or copies it into the directory their agent loads skills from.
+  It exits 1 when this copy holds no skill.
+
 evidence output:
   One JSON object, the only thing on stdout. For a completed Attest run's directory, the
   one that holds its run-report.json: its kind, its maker, its revision facts, the
-  checkout Attest ran in, the run's result, and each scenario, step, check and picture in
-  the order the run recorded them, each outcome as recorded, with the scenarios of its
-  corpus it did not run and the files of its full results. For a directory of runs, such
+  checkout Attest ran in, whether a stand-in decided its outcomes, the run's result, and
+  each scenario, step, check and picture in the order the run recorded them, each outcome
+  as recorded. Each picture carries the file its bytes are in, under the location as
+  given, and its size in pixels, or why it has none. Each operation carries the values it
+  returned and the body it was called with. The object names the scenarios of the run's
+  corpus it did not run, and why, and the files of its full results. For a directory of runs, such
   as an Attest project's .attest/runs: each run's location, id, time, result, maker,
   browser mode, corpus hash and checkout, in the order the runs were created. It exits 1,
   with nothing on stdout, when the location holds neither, or a run written by an Attest
@@ -364,6 +377,19 @@ async function assembleCommand(rest: string[]): Promise<number> {
 }
 
 /**
+ * Print the directory of the skill this copy of the package ships (skillDir). An agent
+ * reads the skill by this path, so stdout carries it alone.
+ */
+function skillCommand(rest: string[]): number {
+  if (rest.length) {
+    console.error(`skill: takes no argument or option (got "${rest.join(' ')}")`);
+    return 1;
+  }
+  console.log(skillDir());
+  return 0;
+}
+
+/**
  * Print what the location holds as the evidence domain reads it (readEvidence). Callers
  * parse stdout, so it carries that object alone, and a refusal leaves it empty and exits 1.
  */
@@ -468,6 +494,8 @@ async function main(): Promise<number> {
       return screenshotCommand(rest);
     case 'assemble':
       return assembleCommand(rest);
+    case 'skill':
+      return skillCommand(rest);
     case 'evidence':
       return evidenceCommand(rest);
     case 'showcase':

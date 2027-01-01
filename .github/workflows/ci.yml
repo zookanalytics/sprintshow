@@ -42,6 +42,15 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  # The skill's frontmatter, checked by the Agent Skills format's reference validator,
+  # since a client that loads skills skips one whose frontmatter it cannot read.
+  skill:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pipx run --spec skills-ref==0.1.1 agentskills validate skills/sprintshow-showcase
+
   # The package as npm users install it, checked by .github/actions/installed-package,
   # which publish.yml also runs before it publishes a release.
   installed-package:

@@ -51,6 +51,7 @@
     "dist",
     "demos/*.md",
     "examples",
+    "skills",
     "README.md",
     "LICENSE"
   ],
