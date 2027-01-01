@@ -21,7 +21,7 @@
 // fields on it and a step number on a run's side. Lint's capture cases start from the
 // capture sample request, test/fixtures/captures/showcase.json, over the committed captures
 // beside it: a step the capture does not hold, a crop past its PNG, a pair of different
-// steps, a pair or a results scene of both kinds, a stated revision the recorded commit
+// steps, a pair or a results scene that mixes kinds, a stated revision the recorded commit
 // contradicts or shortens, a record that is missing, in another format or names a missing
 // PNG, and a declared absence its location contradicts. It warns once for each capture of
 // the failed and unchecked steps no scene shows. The cases that rest on how a capture's run
@@ -425,7 +425,7 @@ describe('lintRequest over captures', () => {
     assert.deepEqual(errors(lintCaptures((r) => (r.story[1].compare.base.crop = [800, 0, 600, 100]))), ["scene 2: the base side: crop [800, 0, 600, 100] reaches past step 5's PNG, which is 1280×900"]);
   });
 
-  test('a pair whose sides name different steps, a pair of a capture and a run, and a results scene of both kinds are errors', () => {
+  test('a pair whose sides name different steps, a pair of a capture and a run, and a results scene that mixes kinds are errors', () => {
     assert.deepEqual(errors(lintCaptures((r) => (r.story[1].compare.proposed.step = 6))), ['scene 2: the two sides name different steps, so they do not show the same check']);
     const pictured = (base: number, proposed: number) => (r: Record<string, any>) => {
       r.story[1].compare.base = { from: 'base-capture', steps: [4, 5], picture: base };

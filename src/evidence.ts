@@ -6,13 +6,13 @@
 // revision facts, the result of the run that made it, and its entries in the order its
 // results give, each outcome as recorded. Each picture an entry recorded carries the file its
 // bytes are in and its size, or why it has none, so no reader of an item needs to know where
-// its maker keeps its files. This version reads two kinds. A completed Attest run's entries
-// are its scenarios. A capture, the screenshots directory `sprintshow run --screenshots`
-// saved with the record of each step beside it (step-record.ts), has its steps as entries,
-// and the location, the script and the maker are its identity. A directory that holds runs,
-// such as an Attest project's .attest/runs, gets a listing of them instead, in the order they
-// were created, and nothing is chosen from it. A directory of captures gets none: the caller
-// named each capture's directory when it made it.
+// its maker keeps its files. A completed Attest run's entries are its scenarios. A capture,
+// the screenshots directory `sprintshow run --screenshots` saved with the record of each step
+// beside it (step-record.ts), has its steps as entries, and the location, the script and the
+// maker are its identity. A directory that holds runs, such as an Attest project's
+// .attest/runs, gets a listing of them instead, in the order they were created, and nothing
+// is chosen from it. A directory of captures gets none: the caller named each capture's
+// directory when it made it.
 //
 // attest.ts parses a run as Attest wrote it, and step-record.ts types the record a capture
 // wrote. This module alone turns either into an item. What their records mean, such as a

@@ -701,11 +701,11 @@ the video opens on the cover.
 A showcase of a change can be made from evidence recorded before, with nothing run again.
 An agent writes a showcase request, which states the change, names each item of evidence
 once and arranges the scenes, and `sprintshow showcase` makes from it a narrated video, a
-still of each scene, and an account of everything shown. The evidence this version reads is
-of two kinds: a completed run of [Attest](https://www.npmjs.com/package/@sageox/attest),
-written by one of the Attest versions `ATTEST_VERSIONS_READ` names, and a capture, the
-screenshots a `sprintshow run --screenshots` saved with
-[the record of each step](#the-record-of-each-step) beside them.
+still of each scene, and an account of everything shown. An item of evidence this version
+reads is a completed run of [Attest](https://www.npmjs.com/package/@sageox/attest), written
+by one of the Attest versions `ATTEST_VERSIONS_READ` names, or a capture, the screenshots a
+`sprintshow run --screenshots` saved with [the record of each step](#the-record-of-each-step)
+beside them.
 
 ### A showcase from validation runs
 

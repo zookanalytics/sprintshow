@@ -168,7 +168,7 @@ function rect(value: unknown, field: string): Rect | null {
   return value as Rect;
 }
 
-/** The revision, role and note an item of either kind takes, held to each role's rules. */
+/** The revision, role and note an item of any kind takes, held to each role's rules. */
 function placement(o: Record<string, unknown>, field: string): { revision: Revision | null; role: Role; note: string | null } {
   if (!Object.hasOwn(o, 'revision')) refuse(`${field}.revision`, 'is missing: name "base", "proposed", or null for evidence of no revision of the change');
   if (o.revision !== null && o.revision !== 'base' && o.revision !== 'proposed') refuse(`${field}.revision`, 'must be "base", "proposed" or null');
@@ -205,7 +205,7 @@ function stepNumber(value: unknown, field: string): number {
   return value;
 }
 
-/** The framing a side of either kind gives its picture, and its note. */
+/** The framing a side of any kind gives its picture, and its note. */
 function framingOf(o: Record<string, unknown>, field: string, hasPicture: boolean): { crop: Rect | null; callout: Rect | null; zoom: number | null; note: string | null } {
   const crop = rect(o.crop, `${field}.crop`);
   const callout = rect(o.callout, `${field}.callout`);

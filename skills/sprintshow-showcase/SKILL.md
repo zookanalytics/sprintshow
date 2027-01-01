@@ -19,7 +19,7 @@ contradictions included, and whether to accept the change stays a person's call.
 
 ## What this version reads
 
-This version reads two kinds of evidence:
+This version reads these kinds of evidence:
 
 - the completed runs of an Attest acceptance suite, a run's directory or a directory of
   runs;
@@ -28,8 +28,8 @@ This version reads two kinds of evidence:
   each of its two revisions, as [step 3](#the-steps) says, where the app shows in a browser
   page or a terminal. This skill does not guide capturing an iOS app at two revisions.
 
-`sprintshow evidence <location>` reads either, and when it refuses a location it names the
-kinds it reads. It reads no other evidence, such as a picture a repository keeps or another
+`sprintshow evidence <location>` reads each of them, and when it refuses a location it names
+the kinds it reads. It reads no other evidence, such as a picture a repository keeps or another
 tool's results. A before and after pairs two items of one kind, so show Attest runs and
 captures in scenes of their own. Writing a demo script is covered by the README's section
 "Demo-script format", which this skill does not guide.
