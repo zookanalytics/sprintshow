@@ -21,6 +21,10 @@
 // Each run must save its MP4 and a PNG of each step, at the device's own size. The first
 // two must leave the device as it was given: the app installed and running in the same
 // process, no runner app, and its appearance and status bar as before.
+//
+// The after hook deletes the file's device and removes its scratch dir. The device comes
+// from watched-device.ts, whose header says what becomes of both when the file's process
+// ends before after has run.
 
 import { describe, test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -37,6 +41,7 @@ import { ffmpegBin, probeDuration } from '../src/ffmpeg.ts';
 import { simulatorUiRuns, simulatorUrl, statusBarOverrides, toolEnv, userApps } from '../src/simulator.ts';
 import { runnerApp, RUNNER_BUNDLE_NAME } from '../src/webdriveragent.ts';
 import { launchBrowser, scratchDir, runCli, pngSize, pngPixels, REPO } from './browser-fixture.ts';
+import { createWatchedDevice, type WatchedDevice } from './watched-device.ts';
 
 const BUNDLE_ID = 'com.zookanalytics.sprintshow.SprintBoard';
 const DEMO = path.join(REPO, 'demos', 'ios.md');
@@ -162,10 +167,17 @@ function withoutSimulatorUi(dir: string): Record<string, string> {
 describe('an iOS app on a simulator, through Appium', { skip }, () => {
   const { dir, cleanup } = scratchDir();
   const app = path.join(dir, 'derived', 'Build', 'Products', 'Debug-iphonesimulator', 'SprintBoard.app');
+  let device: WatchedDevice | null = null;
   let udid = '';
   let pid: number | null = null;
 
   before(async () => {
+    // The device is created first, so that its watcher runs during the build too.
+    const runtime = newestRuntime() as Runtime;
+    const type = runtime.supportedDeviceTypes.find((t) => t.productFamily === 'iPhone');
+    assert.ok(type, `iOS ${runtime.version} runs no iPhone`);
+    device = await createWatchedDevice(dir, [`sprintshow-live-${process.pid}`, type.identifier, runtime.identifier]);
+    udid = device.udid;
     tool('xcodebuild', [
       'build',
       '-project', path.join(REPO, 'examples', 'sample-ios', 'SprintBoard.xcodeproj'),
@@ -176,10 +188,6 @@ describe('an iOS app on a simulator, through Appium', { skip }, () => {
       '-quiet',
       'CODE_SIGNING_ALLOWED=NO',
     ]);
-    const runtime = newestRuntime() as Runtime;
-    const type = runtime.supportedDeviceTypes.find((t) => t.productFamily === 'iPhone');
-    assert.ok(type, `iOS ${runtime.version} runs no iPhone`);
-    udid = simctl('create', `sprintshow-live-${process.pid}`, type.identifier, runtime.identifier).trim();
     simctl('bootstatus', udid, '-b');
     simctl('install', udid, app);
     simctl('launch', udid, BUNDLE_ID);
@@ -191,6 +199,7 @@ describe('an iOS app on a simulator, through Appium', { skip }, () => {
   after(() => {
     if (udid) simctl('delete', udid);
     cleanup();
+    device?.done();
   });
 
   test('--base-url: an app already running is filmed with a PNG of each step, and the device is left as it was given, on a host whose Simulator UI does not run', async () => {

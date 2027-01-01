@@ -34,7 +34,7 @@ import { dropTextRecord } from './capture-text.ts';
 import { requireFfmpeg } from './ffmpeg.ts';
 import { launchChromium, VIEWPORT } from './browser.ts';
 import { showCaption, coverInnerHtml, cardDocument, esc, ACCENT, BG, FG, FONT, MUTED } from './overlay.ts';
-import { numberedFileName } from './screenshot.ts';
+import { numberedFileName, untilDrawn } from './screenshot.ts';
 import { dropStepRecord } from './step-record.ts';
 import type { CaptureEvidence, CaptureStep, EvidenceCheck, EvidenceScenario, EvidenceStep, ItemEvidence, ValidationRunEvidence } from './evidence.ts';
 import { entryLocation, isAbsentSide, type AbsentSide, type Rect, type ShowcaseRequest } from './showcase-request.ts';
@@ -976,6 +976,7 @@ async function still(page: Page, html: string, file: string, what: string, capti
   await page.setContent(html, { waitUntil: 'load' });
   if (!(await page.evaluate(inside))) throw new Error(`showcase: ${what} holds more than its still shows, so part of it would be cut off; make it hold less`);
   if (caption) await showCaption(page, caption.idx, caption.total, caption.text, false);
+  await untilDrawn(page);
   await page.screenshot({ path: file });
 }
 
