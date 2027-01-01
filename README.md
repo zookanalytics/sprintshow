@@ -778,8 +778,7 @@ each outcome, check and recorded value from the run.
           "from": "proposed-run",
           "scenario": "The board offers Clear done",
           "steps": ["Sam is offered Clear done"],
-          "picture": "web/002-inspect.png",
-          "callout": [246, 410, 112, 50]
+          "picture": "web/002-inspect.png"
         }
       }
     },

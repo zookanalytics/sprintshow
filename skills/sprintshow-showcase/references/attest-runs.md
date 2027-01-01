@@ -44,6 +44,9 @@ sample, is evidence of neither revision, and no role fits it. Leave it out of th
 - A step's recorded values are what its operation returned, or else the body it was called
   with (`calledWith`), and its checks read them. Show them with `recorded` where they are
   the evidence that a check read the right thing.
+- An `inspect` step whose driver named `highlight` draws an outline around the elements it
+  names, in that step's screenshot. The outline is Attest's, not the app's. A suite whose
+  pictures are to show the page as its user sees it leaves `highlight` out.
 - A screenshot the run lists as not landed is not in its directory, and `notLanded` says
   why. A scene that needs that step shows another of its screenshots, or the step with
   none. A screenshot with `notRefreshed` holds bytes an earlier session of the scenario

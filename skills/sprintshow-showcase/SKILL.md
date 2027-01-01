@@ -245,12 +245,28 @@ behavior, so the viewer has seen the change before its check is tested.
   `revision`, whether an item recorded the revision of the app it tested, and how its
   revision is known when it did not. When it did not, the request states the revision. Establish it from your
   record of the item, and say in the limits that the revisions rest on that record.
-- **Framing a picture.** A `crop` frames the part of a picture that matters, and a `callout`
-  marks the thing to look at, each as `[left, top, width, height]` in the picture's own
-  pixels. Nothing measures them for you. Open the picture's `file`, look at it, and estimate
-  the region with a margin around it, within its `size`. Then render the stills, and check
-  that each callout sits on the thing it marks. At a compare, give both sides the same crop
-  when their screens line up, so the viewer compares like with like.
+- **Framing a picture.** A `crop` frames the part of a picture that matters, as
+  `[left, top, width, height]` in the picture's own pixels. Nothing measures it for you.
+  Open the picture's `file`, look at it, and estimate the region with a margin around it,
+  within its `size`. At a compare, give both sides the same crop when their screens line
+  up, so the viewer compares like with like.
+- **Marking a picture.** The page as it was recorded is what the viewer judges, so let them
+  see it whole. The pair of pictures at matched crops shows the difference, and the caption
+  says where in them to look. A `callout`, given in the same pixels as a crop, is drawn over
+  the picture, so it covers the edges of what it marks and some of the page around them. Use
+  one only where a viewer could not find the thing the caption names without it, such as a
+  small change on a busy page. Place it around that thing with a margin, so that it crosses
+  neither the thing nor the result the scene shows. A thing that one revision has and the
+  other lacks needs no callout, since the pair already shows it. Render the stills with the
+  callout and without it, and keep it only where the scene reads better with it.
+- **A mark the evidence carries.** A picture can hold a mark its recording tool drew, such
+  as an outline around the element a step read. The mark is the tool's, not the app's, and
+  sprintshow shows each picture as it was recorded, marks included. Where another picture
+  shows the same state without a mark, such as another step's, show that one. Where only a
+  marked picture shows it, say on screen that the mark is the tool's, in the caption or the
+  side's `note`, and say in your hand-off that evidence recorded without the mark would show
+  the page as its user sees it. [references/attest-runs.md](references/attest-runs.md)
+  names the option that draws Attest's.
 - **A picture's size in its still.** The engine draws each picture as large as its scene
   leaves room for. A scene of two or more items puts them two to a row, each in a box half
   the still's width, and draws all their pictures at one scale. A crop wider or taller than
@@ -275,7 +291,10 @@ Each item is a judgment, made from the stills, the account and the video.
 - The changed behavior comes first: the change scene says what the viewer needs to read the
   pictures, and a picture of the behavior follows as soon as that is read.
 - Each scene makes one point. Its caption says only what the scene shows, and the thing to
-  look at is on screen, marked and readable at the still's own size.
+  look at is on screen and readable at the still's own size.
+- Each picture shows the page itself. No callout, and no mark the recording tool drew,
+  covers the thing a scene is about or its result, and each callout marks a thing the
+  viewer could not find without it.
 - Each before and after pairs the base and proposed revisions at the same scenario and step,
   and the difference on screen is the one the change says it makes.
 - Each caption names a side by its role, and a deliberately broken copy is introduced as a
