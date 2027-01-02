@@ -540,6 +540,11 @@ export function parseMatcher(rhs: string): Matcher {
 export const SETTINGS = ['start', 'terminal', 'device', 'platform', 'auth'] as const;
 export type SettingKey = (typeof SETTINGS)[number];
 
+/** Whether `name` is one of `SETTINGS`, as front matter and a bold line's label both name it. */
+function isSetting(name: string): name is SettingKey {
+  return (SETTINGS as readonly string[]).includes(name);
+}
+
 /** Where a script gives a setting in a bold line of its head, the form read before front matter. */
 export interface SettingLine {
   key: SettingKey;
@@ -690,8 +695,6 @@ function parseContract(tokens: readonly Token[], surface: SurfaceKind): Contract
   return { prose: proseOf(tokens), assertion, codes, raw: textOf(tokens, 'keep', true).trim() };
 }
 
-/** A bold setting line's label: a setting's name and a colon, in any letter case. */
-const SETTING_LABEL = /^(start|terminal|device|platform|auth):$/i;
 /** What kind of list a list item is in. */
 type ListKind = 'ordered' | 'bullet';
 const STEPS_TITLE = /^Steps\b/i;
@@ -716,7 +719,7 @@ function readFrontMatter(yaml: string): { values: [SettingKey, string][]; unknow
   const values: [SettingKey, string][] = [];
   const unknown: string[] = [];
   for (const [key, value] of Object.entries(data)) {
-    if (!(SETTINGS as readonly string[]).includes(key)) {
+    if (!isSetting(key)) {
       unknown.push(key);
       continue;
     }
@@ -725,7 +728,7 @@ function readFrontMatter(yaml: string): { values: [SettingKey, string][]; unknow
       const got = Array.isArray(value) ? 'a list' : typeof value === 'object' ? 'a map' : String(value);
       throw new Error(`demo script: \`${key}:\` in the front matter takes text, and got ${got}; quote the value to give it as text`);
     }
-    values.push([key as SettingKey, value ?? '']);
+    values.push([key, value ?? '']);
   }
   return { values, unknown };
 }
@@ -803,7 +806,9 @@ export function parseDemoScript(source: string): Demo {
 
   const readHeadLine = (line: Line): void => {
     const lead = leadLabel(line.tokens, 'strong');
-    const key = lead ? (SETTING_LABEL.exec(lead.label)?.[1].toLowerCase() as SettingKey | undefined) : undefined;
+    // A bold setting line's label is a setting's name and a colon, in any letter case.
+    const label = lead?.label.endsWith(':') ? lead.label.slice(0, -1).toLowerCase() : undefined;
+    const key = label !== undefined && isSetting(label) ? label : undefined;
     if (lead && key) {
       const value = textOf(lead.rest, 'keep', true).trim();
       // A start line with no value has always been read as prose.
