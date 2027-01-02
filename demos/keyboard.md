@@ -1,6 +1,7 @@
+---
+start: /
+---
 # Demo: Sprint board — by keyboard alone
-
-**Start:** `/`
 
 The bundled sample app, driven with keys only: Tab and Shift+Tab move focus, Enter presses
 the control that has it, and Escape closes a dialog. The page's own focus ring shows where

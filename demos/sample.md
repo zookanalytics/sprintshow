@@ -1,6 +1,7 @@
+---
+start: /
+---
 # Demo: Sprint board — add and complete tasks
-
-**Start:** `/`
 
 The board starts empty, takes tasks, and tracks how many are done — driven end to end
 against the bundled sample app, with every step checked against the live DOM.

@@ -19,7 +19,7 @@ test('demo: authenticated dashboard', async ({ page }) => {
   await page.waitForURL('**/dashboard');
 
   // 2. Hand the ready page to the driver. The demo script's steps run from here; its
-  //    `**Start:**` path is joined onto BASE_URL.
+  //    `start:` path is joined onto BASE_URL.
   const result = await captureProof({
     page,
     baseUrl: BASE_URL,

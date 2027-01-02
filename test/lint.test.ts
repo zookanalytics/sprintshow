@@ -59,7 +59,10 @@ test('an adapted script produces no errors and no warnings', () => {
     findings.filter((f) => f.severity !== 'info'),
     [],
   );
-  assert.equal(findings.filter((f) => f.severity === 'info').length, 1);
+  assert.deepEqual(
+    findings.filter((f) => f.severity === 'info').map((f) => f.message),
+    ["line 3 gives **Start:** in the script's body — give it in front matter at the top of the file, as `start:`.", 'no OPENAI_API_KEY — the capture will produce a SILENT MP4 (narration is best-effort).'],
+  );
 });
 
 test('a raw draft is flagged: no interaction, thin step count, prose-only proofs', () => {
@@ -455,4 +458,22 @@ test("a press in an iOS app script is warned of each key the app has none of, wh
     [['warn', 2, '`press "a" Escape Shift+Tab` presses Escape, Shift+Tab, which an iOS app has no key for — the capture SKIPS the whole press. An iOS app takes Enter, Tab, Backspace, Space or a "quoted string".']],
   );
   assert.deepEqual(messagesFor(steps('**Start:** `/`')).filter((f) => /presses/.test(f.message)), []);
+});
+
+test('a front-matter script lints clean, names a key that is not a setting, and says nothing of a directive in a fenced example', () => {
+  const front = ADAPTED_SCRIPT.replace('# Demo: Adapted\n\n**Start:** `/?seed=board`\n', '---\nstart: /?seed=board\n---\n# Demo: Adapted\n');
+  assert.deepEqual(messagesFor(front).filter((f) => f.severity !== 'info'), []);
+  assert.deepEqual(messagesFor(front).filter((f) => f.severity === 'info').length, 1);
+  const fenced = front.replace('   _Prove:_ the board shows', '\n   ```\n   `clik #board`\n   ```\n\n   _Prove:_ the board shows');
+  assert.deepEqual(messagesFor(fenced).filter((f) => f.severity !== 'info'), []);
+  assert.deepEqual(messagesFor(front.replace('start: /?seed=board\n', 'start: /?seed=board\nsorce: web\n')).filter((f) => f.severity !== 'info'), [
+    { severity: 'warn', step: null, message: "the front matter's `sorce:` is not a setting, and nothing reads it. Settings are `start:`, `terminal:`, `device:`, `platform:`, `auth:`." },
+  ]);
+});
+
+test('a setting a front-matter script gives is named by its key', () => {
+  const terminal = `---\nterminal: 80x24\ndevice: iPhone 15\nstart: /\n---\n# Demo: T\n## Steps\n1. **s**\n   \`run ls\`\n`;
+  const messages = messagesFor(terminal).map((f) => f.message);
+  assert.ok(messages.includes("`device:` is ignored — a terminal script is filmed in the engine's own frame, and its size is its `terminal:` columns and rows."), messages.join('\n'));
+  assert.ok(messages.some((m) => m.startsWith('`start:` `/` is ignored')), messages.join('\n'));
 });

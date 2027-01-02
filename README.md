@@ -91,9 +91,9 @@ One script drives each capture:
   proof mode, and the state the last step leaves is saved as one PNG. It draws no caption
   and needs neither ffmpeg nor a narration key.
 
-A script drives an app in a browser page, or, when it declares `**Terminal:**`, a shell in
-a terminal the engine serves itself: commands typed, their output, and full-screen programs.
-When it declares `**Platform:** iOS`, it drives an iOS app on a simulator through Appium.
+A script drives an app in a browser page, or, when it sets `terminal:`, a shell in a
+terminal the engine serves itself: commands typed, their output, and full-screen programs.
+When it sets `platform: iOS`, it drives an iOS app on a simulator through Appium.
 Every capture takes each kind (see [Terminal demos](#terminal-demos) and
 [iOS app demos](#ios-app-demos)).
 
@@ -398,10 +398,10 @@ sprintshow surface demos/terminal.md    # prints {"surface":"terminal"}
 ```
 
 `"surface"` is `"page"` for a script that drives an app in a browser page, `"terminal"`
-for one that declares `**Terminal:**`, and `"ios"` for one that declares
-`**Platform:** iOS`. Every surface the engine drives is a value of this one field. The
-command exits 0 when the script parses, and 1 when the file is missing or does not parse,
-with the reason on stderr and nothing on stdout.
+for one that sets `terminal:`, and `"ios"` for one that sets `platform: iOS`. Every
+surface the engine drives is a value of this one field. The command exits 0 when the
+script parses, and 1 when the file is missing or does not parse, with the reason on stderr
+and nothing on stdout.
 
 ## Capture a screenshot
 
@@ -446,7 +446,7 @@ browser that rasterizes on the GPU, such as a headed Chrome whose page is given 
 
 ## Terminal demos
 
-A script that declares `**Terminal:**` drives a bash session instead of a page. The engine
+A script that sets `terminal:` drives a bash session instead of a page. The engine
 serves the terminal itself: xterm.js, in a page of its own, attached to the shell in a
 pseudo-terminal. xterm draws everything the shell's programs print, colours, cursor
 addressing and the alternate screen included, so a full-screen program such as an editor
@@ -454,9 +454,10 @@ or a curses dashboard is captured as it looks. The steps go through the same gra
 step runner as a page script's, and every capture takes the script.
 
 ```markdown
+---
+terminal: 100x30                ← columns x rows; optional, 100x30 by default
+---
 # Demo: Sprint board in a terminal
-
-**Terminal:** 100x30                ← columns x rows; optional, 100x30 by default
 
 ## Steps
 
@@ -475,7 +476,7 @@ sprintshow run demos/terminal.md --cwd examples/sample-cli
 sprintshow screenshot demos/terminal.md --cwd examples/sample-cli --scale 2 -o terminal.png
 ```
 
-A terminal script needs no `**Start:**` and takes no server: `--base-url`, `--serve`,
+A terminal script needs no `start:` and takes no server: `--base-url`, `--serve`,
 `--serve-dir` and `--port` are refused for one. Its shell starts in `--cwd` (default: the
 working directory) as `bash --noprofile --norc`, with a `$ ` prompt, no history file, no
 `inputrc` and `TERM=xterm-256color`. It inherits the engine's environment, less
@@ -584,15 +585,16 @@ entry means the capture's text has not been checked.
 
 ## iOS app demos
 
-A script that declares `**Platform:** iOS` drives an iOS app on an iOS Simulator device,
+A script that sets `platform: iOS` drives an iOS app on an iOS Simulator device,
 through Appium's XCUITest driver. Its steps go through the same grammar and step runner as a
 page script's, and every capture takes it: the walkthrough, the proof video, a PNG of each
 step, and `sprintshow screenshot`.
 
 ```markdown
+---
+platform: iOS
+---
 # Demo: Sprint board on iOS
-
-**Platform:** iOS
 
 ## Steps
 
@@ -846,12 +848,13 @@ records.
 ## Demo-script format
 
 ```markdown
+---
+start: /path?query                ← joined onto the server origin (a page script)
+device: iPhone 15                 ← optional: a device, or a size such as 375x812
+terminal: 100x30                  ← or this, for a terminal script
+platform: iOS                     ← or this, for an iOS app script
+---
 # Demo: <title>
-
-**Start:** `/path?query`          ← joined onto the server origin (a page script)
-**Device:** iPhone 15             ← optional: a device, or a size such as 375x812
-**Terminal:** 100x30              ← or this, for a terminal script
-**Platform:** iOS                 ← or this, for an iOS app script
 
 <free prose → the cover subtitle>
 
@@ -866,6 +869,23 @@ records.
 ## Scrutiny                        ← optional; rendered as a closing card
 - <what a viewer should check critically>
 ```
+
+A script is read as [CommonMark](https://spec.commonmark.org/), so a heading, a list item,
+emphasis and a code span are what any CommonMark renderer shows. Text CommonMark makes
+literal, a fenced or indented code block or an HTML comment, is never a step, an action,
+a check or a setting, so a script can show a directive as an example, or comment a step
+out.
+
+The settings are YAML front matter, between two `---` lines at the top of the file. Each
+value is text. YAML reads ` #` as the start of a comment and will not start a plain value
+with a backtick or an `@`, so such a value goes in quotes: `start: "/board #done"`. A value
+YAML reads as something other than text, such as `device: 0x10`, is refused. The linter
+reports a key that is not a setting.
+
+A script with no front matter may give its settings in bold lines under its title instead,
+such as ``**Start:** `/` `` or `**Terminal:** 100x30`, each read as its front-matter key is.
+The linter names each such line and the key to give in front matter. A script that has
+front matter and also gives a setting in a bold line is refused.
 
 **Actions:** `goto <path>` · `wait <ms>` · `waitFor <selector>` ·
 `waitForText <selector> ~ <substring>` · `click <selector>` · `type <selector> ~ <text>` ·
@@ -902,14 +922,14 @@ whose `eval` has a syntax error, is tried again for up to 10 s, since a check ca
 throw while its page navigates. One that still throws fails its step, and the step's
 reason names the error.
 
-A draft in the generic `demo:capture` dialect — an `**Auth:**` line, a `## Scrutiny`
-section, and prose-only `_Prove:_`/`_Fail if:_` — parses and runs unedited (its steps record
-*manual* proofs). Adapting it is additive: add actions and assertions, never restructure the
-file. `demos/sample.md` is a worked example.
+A draft in the generic `demo:capture` dialect — an `auth:` setting or `**Auth:**` line, a
+`## Scrutiny` section, and prose-only `_Prove:_`/`_Fail if:_` — parses and runs unedited
+(its steps record *manual* proofs). Adapting it is additive: add actions and assertions,
+never restructure the file. `demos/sample.md` is a worked example.
 
 ### Devices
 
-A page script is driven at 1280x900 unless its `**Device:**` line names another size, so a
+A page script is driven at 1280x900 unless its `device:` names another size, so a
 layout that shows only on a phone or a tablet can be captured.
 
 - A device named as Playwright's device registry names it, such as `iPhone 15`, `Pixel 7`
@@ -917,16 +937,17 @@ layout that shows only on a phone or a tablet can be captured.
   user agent, and touch on a device that has it. The page renders the layout it shows that
   device. Letter case and the spaces between words do not matter.
 - A size, `<width>x<height>` in CSS pixels with each side from 200 to 3840, is that
-  viewport at scale 1, with no touch. `**Device:** 375x812` renders a page's phone layout.
+  viewport at scale 1, with no touch. `device: 375x812` renders a page's phone layout.
 - A `resize <width>x<height>` step changes the viewport's size from that step on, which is
   how a page that changes as its window widens is shown. The device's scale factor, user
   agent and touch stay as they were.
 
 ```markdown
+---
+start: /
+device: 375x812
+---
 # Demo: Navigation at phone and desktop widths
-
-**Start:** `/`
-**Device:** 375x812
 
 ## Steps
 
@@ -944,8 +965,8 @@ smaller viewport sits at the video's top-left corner, on gray, as a recording dr
 proof mode lays out its frames the same way. A screenshot is taken at the size the last step
 leaves the viewport, at the device's scale factor unless `--scale` names another. The linter
 refuses a device the registry does not describe and a size that is not one, and names the
-nearest devices it does describe. A terminal script's size is its `**Terminal:**` columns
-and rows, so its captures ignore `**Device:**`, and the linter says so.
+nearest devices it does describe. A terminal script's size is its `terminal:` columns
+and rows, so its captures ignore `device:`, and the linter says so.
 
 ## As a library
 

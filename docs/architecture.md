@@ -221,20 +221,21 @@ What a user runs, and the domains each draws on:
 
 - A demo script is markdown that reads as a walkthrough and carries its directives in
   backticks, so one file documents a demo and drives it.
+- Text that Markdown keeps literal in a script, such as a fenced example, is never a
+  directive.
 - The parser keeps what it does not recognize as prose, and the linter reports it. A
   draft in the generic `demo:capture` dialect runs unedited, and adapting one only adds
   lines.
-- A script drives one surface, set by its header: an app's page (`**Start:**`), a
-  terminal (`**Terminal:**`) or an iOS app (`**Platform:** iOS`). It reads only that
-  surface's actions and assertions.
+- A script drives one surface, set by its header: an app's page, a terminal or an iOS
+  app. It reads only that surface's actions and assertions.
 - Every kind of app is named through the same options: `--base-url` for one already
   running, and `--serve` for the command that brings one up. `--port` names the loopback
   port of each server a run starts, whatever the kind of app.
 - A run takes an iOS app as it stands and never relaunches it, so the arguments it was
   launched with hold.
 - Signing in to an app and seeding its data are the caller's, who hands a capture a
-  prepared page, and a script's `**Auth:**` line is read and ignored. Vercel's Deployment
-  Protection is the exception: the engine passes it itself.
+  prepared page. Vercel's Deployment Protection is the exception: the engine passes it
+  itself.
 - The proof video and an agent that drives its own browser share one hand-off: frames and
   a `manifest.json`, which `assemble` encodes.
 - The engine keeps `.captures/` out of the git repository it is made in, unless that
