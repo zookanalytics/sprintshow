@@ -171,10 +171,12 @@ writes, beside each output, the text it shows and the command its shell ran unde
 (ss-fou6i.1.1, on main). That record's `shell` field holds the program and arguments the
 shell was started with, without its environment, as main's README says, so under a
 `shellWrapper` it holds the wrapper's `sh -c` line and bash's own command (A terminal
-demo's shell, below). The record of how a run reached its app says `found` for a server
-a source reused and `started` for one its command started, as it does for `--serve`, so a
-showcase that compares two checkouts can tell a side whose run used a server it did not
-start (specs/ss-tyfkj/design.md).
+demo's shell, below). The record of how a run reached its app (Reach in main's src/server.ts)
+takes a source's app as it takes the options': a `url` alone as a `--base-url`, a server
+`reuseExistingServer` found as one `--serve` found answering, and an app a `command`
+started as one `--serve` started, with the same check of who listens. So a showcase that
+compares two checkouts can tell a side whose run used a server it did not start
+(specs/ss-tyfkj/design.md).
 
 ### When something is missing or fails
 
@@ -607,7 +609,8 @@ too. Each adds to the README what it builds, from the section above.
    log naming the source and each option that replaces it or one of its keys. A page
    source's `command` runs after the check of `url`, refused when something answers there
    unless `reuseExistingServer` is set, and is up by `--serve`'s rule, a 2xx, within its
-   `timeout`, 30 seconds unless set. A reused server's reach is recorded as `found`. `url` alone and `serveDir`
+   `timeout`, 30 seconds unless set. A source's reach is recorded as "What comes back" says, through the Reach that
+   `--serve` and `--base-url` record. `url` alone and `serveDir`
    start nothing of the repository's. An iOS source's `command` and `url` go as an iOS
    app's `--serve` and `--base-url` do, with `env`, `timeout` and `gracefulShutdown`. A
    source's command ends as "Starting and ending a source's command" says, through one stop
