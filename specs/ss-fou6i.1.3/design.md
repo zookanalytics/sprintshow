@@ -305,7 +305,7 @@ sprintshow's own:
 | `cwd` | Where `command` runs and a terminal's shell starts. By default, the file's directory. |
 | `env` | Variables to add to the environment `command` gets. |
 | `timeout` | How long, in milliseconds, the app has to come up: 60 seconds for a page, ten minutes for an iOS app, unless set. |
-| `gracefulShutdown` | `{ signal: 'SIGTERM' \| 'SIGINT', timeout }`: the signal the command gets when the run ends, and how long, in milliseconds, it has to exit before it is killed. |
+| `gracefulShutdown` | `{ signal: 'SIGTERM' \| 'SIGINT', timeout }`: the signal the command gets when the run ends, and how long, in milliseconds, it has to exit before it is killed. A `timeout` of 0 never kills it. |
 | `serveDir` | A page's: a directory of static files that sprintshow serves itself, on a free port, in place of `command` and `url`. |
 | `shellWrapper` | A terminal's: the command its shell starts under, which sprintshow appends its shell to. |
 
@@ -334,7 +334,8 @@ that breaks any of this, or that holds a key or a value it does not know, and sa
 
 When the run ends, or once a command fails, sprintshow kills the command's process group
 with SIGKILL and waits for the command to exit. A source that names `gracefulShutdown`
-first gets its signal, and SIGKILL once its time has passed. An iOS source's command gets
+first gets its signal, and SIGKILL once its time has passed. With a `timeout` of 0 it gets
+no SIGKILL, and the run waits for it however long it takes. An iOS source's command gets
 SIGTERM and a minute unless it names another. A terminal's shell is hung up, as today.
 sprintshow stops nothing it did not start, such as an app at a `url` with no `command`, or
 one `reuseExistingServer` found.
