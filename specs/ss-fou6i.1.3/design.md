@@ -64,8 +64,10 @@ build sprintshow's command line from those options.
 
 The caller is an agent that makes a demo of a piece of work, often one that has never seen
 the repository, or a person new to it. It needs a source's name and surface, and never a
-command, an address or a port. Today it keeps each repository's start command and passes
-it on every run:
+command or an address. It names a port only where the repository's file takes one from
+the environment and the caller runs two captures side by side (The file, as the README
+documents it, below). Today it keeps each repository's start command and passes it on
+every run:
 
 ```console
 $ sprintshow run demos/board.md --serve "npm run dev" --port 5173
