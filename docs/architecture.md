@@ -166,8 +166,9 @@ What a user runs, and the domains each draws on:
   and its appearance and status bar put back.
 - **Captures share a host.** A run's static-server port, its Appium server's ports, its
   working directory under `.captures/` and its temporary files are its own, so captures
-  run side by side. The URL a source's command answers at is the repository's, so a
-  second run of one source at once is refused unless the file gives it another.
+  run side by side. The URL a source names is the repository's: a run does not start a
+  source's command while something already answers there, and uses what answers only
+  where the source says to reuse it.
 - **Binaries are provisioned.** A binary the engine needs, such as Chromium, ffmpeg or
   WebDriverAgent's runner app, comes from a named command (the npm script
   `provision:browser`, and `sprintshow provision ffmpeg` and `sprintshow provision
@@ -194,9 +195,8 @@ What a user runs, and the domains each draws on:
   surface's actions and assertions.
 - Every kind of app is named the same ways: `--base-url` for one already running and
   `--serve` for the command that brings one up, or a source of the repository's file.
-  Options given on a run win over the file. A source that brings its app up refuses a
-  URL that already answers unless it says to reuse it. `--port` names the loopback port of each server a run starts,
-  whatever the kind of app.
+  Options given on a run win over the file. `--port` names the loopback port of each
+  server a run starts, whatever the kind of app.
 - sprintshow reads one configuration module of the repository's, runs what it names, and
   the file limits nothing.
 - A script names the source it shows. A run brings up one source.
