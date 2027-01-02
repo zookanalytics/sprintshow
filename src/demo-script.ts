@@ -740,7 +740,10 @@ function readFrontMatter(yaml: string): { values: [SettingKey, string][]; unknow
  * sets both a terminal and a platform, its front matter does not read as settings, or it
  * has front matter and also gives a setting in a bold line.
  */
-export function parseDemoScript(md: string): Demo {
+export function parseDemoScript(source: string): Demo {
+  // A byte-order mark, which some editors save a file with, is not the file's text, and
+  // front matter and a heading are found only at its first character.
+  const md = source.replace(/^\uFEFF/, '');
   const tokens = markdown.parse(md, {});
   const fm = tokens[0]?.type === 'front_matter' ? tokens[0] : undefined;
   let title = '';

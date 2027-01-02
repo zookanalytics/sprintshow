@@ -484,6 +484,17 @@ test('front matter: terminal with no value is the default size, platform reads i
   assert.equal(parseDemoScript('---\nstart: "/board #done"\n---\n# Demo: X\n## Steps\n1. **s**\n').start, '/board #done');
 });
 
+test('a byte-order mark at the top of a file hides neither its front matter nor its bold settings and title', () => {
+  const steps = '## Steps\n1. **s**\n   `click #a`\n';
+  const fm = parseDemoScript(`\uFEFF---\nstart: /x\n---\n# Demo: X\n${steps}`);
+  assert.equal(fm.title, 'X');
+  assert.equal(fm.start, '/x');
+  const bold = parseDemoScript(`\uFEFF# Demo: X\n\n**Start:** \`/x\`\n\n${steps}`);
+  assert.equal(bold.title, 'X');
+  assert.equal(bold.start, '/x');
+  assert.deepEqual(bold.settingLines, [{ key: 'start', line: 3 }]);
+});
+
 test('front matter: a value that is not text, YAML that does not parse, a list, and a block never closed are refused', () => {
   const at = (yaml: string): string => `---\n${yaml}\n---\n# Demo: X\n## Steps\n1. **s**\n`;
   assert.throws(() => parseDemoScript(at('start: /\ndevice: 0x10')), /`device:` in the front matter takes text, and got 16; quote the value to give it as text/);
