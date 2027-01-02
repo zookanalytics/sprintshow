@@ -196,7 +196,7 @@ What a user runs, and the domains each draws on:
 - Every kind of app is named the same ways: `--base-url` for one already running and
   `--serve` for the command that brings one up, or a source of the repository's file.
   Options given on a run win over the file. `--port` names the loopback port of each
-  server a run starts, whatever the kind of app.
+  server a run starts, but for a page source's app, whose URL says where it answers.
 - sprintshow reads one configuration module of the repository's, runs what it names, and
   the file limits nothing.
 - A script names the source it shows. A run brings up one source.

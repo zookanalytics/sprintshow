@@ -188,6 +188,7 @@ the file where they apply.
 | The script's surface is not its source's | Before anything starts, naming both. |
 | The script's `**Source:**` line names more than one source, or anything but a name | Before anything starts, since the script does not parse. |
 | Something already answers with a 2xx at the `url` of a page source that names `command`, and the source does not set `reuseExistingServer` | Before its command runs. It names the source and the URL, and says that `reuseExistingServer: true` uses what answers there. |
+| `--port` is given with a script whose page source names `command` or `url`, and no option names its app | Before anything starts. It names the source and its `url`, which says where the app answers, and says that the file sets the port. |
 | A page script names no source, and no option names its app | As today's `no server` (ensureServer in src/server.ts), and the message also says how to name a source. |
 | An iOS app script names no source, and no option names its app | As today's `no app` (ensureIosApp in src/server.ts), and the message also says how to name a source. |
 | A source's `command` exits before its app is up, or the app is not up within its `timeout` | Once it fails, and once sprintshow has ended the command as at a run's end. It names the command, what sprintshow waited for, the last status `url` answered with, if any, and the command's last lines of output. |
@@ -535,7 +536,7 @@ shows neither the caller's directory nor the keys in the caller's environment.
 | `--base-url` | The app already running there. | The same, and the file is not read. |
 | `--serve` | The command that brings the app up, waited on at port 5173 unless `--port` names another, for a 2xx within 30 seconds. A server already answering there is used as it is. | The same, and the file is not read. |
 | `--serve-dir` | A directory sprintshow serves. | The same, and the file is not read. |
-| `--port` | The port `--serve`'s command binds, the port `--serve-dir`'s server listens on, or one for each of an iOS app run's servers. | The port of a `serveDir` source's server, or of an iOS source's run's servers, as today. Refused beside a page source with `command` or `url`, whose `url` says where the app answers, and for a terminal source, as for a terminal script today. |
+| `--port` | The port `--serve`'s command binds, the port `--serve-dir`'s server listens on, or one for each of an iOS app run's servers. | The port of a `serveDir` source's server, or of an iOS source's run's servers, as today. Refused beside a page source with `command` or `url`, whose `url` says where the app answers (When something is missing or fails, above), and for a terminal source, as for a terminal script today. |
 | `--cwd` | Where `--serve` runs and a terminal's shell starts. | For a page or an iOS app, where the source's command runs, in place of its `cwd`. For a terminal, where its shell starts as today, and the file is not read. |
 
 The options win so that a caller that passes them gets the capture it gets today, whatever
