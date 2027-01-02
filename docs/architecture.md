@@ -17,7 +17,7 @@ command-line interface and library, the samples and examples in `demos/` and
 `examples/`, the workflow in `.github/` that publishes each release, and how they meet
 the systems around them. It leaves these topics to the living docs that hold them:
 
-- Writing a demo script, writing a repository's `sprintshow.toml`, and running each
+- Writing a demo script, writing a repository's `sprintshow.config.ts`, and running each
   command: [README.md](../README.md).
 - The frames manifest that an agent's own capture hands to `assemble`:
   [examples/agent-mcp/README.md](../examples/agent-mcp/README.md).
@@ -63,10 +63,10 @@ package once the version reaches main.
 | Who or what | Its role |
 |---|---|
 | An agent or a developer | Writes the script, asks which sources a repository offers, runs a command or calls the library, and reads the log and the exit code. |
-| The repository under demo | Keeps `sprintshow.toml`, which names each source it offers for demos and how sprintshow reaches it, and the commands that file names: one that brings an app up, one that prints where an app runs, and one a terminal's shell starts under. |
+| The repository under demo | Keeps `sprintshow.config.ts`, a module that names each source it offers for demos and how sprintshow reaches it, and the commands that file names: one that brings an app up, and one a terminal's shell starts under. sprintshow runs the module's code when it reads the file. |
 | A person watching, such as a pull request's reviewer | Watches the MP4 or looks at the PNGs wherever the caller puts them. |
 | The operator | Approves the pull request that sets each new version. That approval is the release, and the publish workflow carries it out. |
-| The app under demo | Answers over HTTP at an origin: a server already running, at an address the caller gives or a command of the repository's prints, a dev-server command sprintshow starts and stops, or a static directory sprintshow serves. An iOS app runs on a booted iOS Simulator device instead, named by its simulator URL: an app already running, or one the repo's start command brings up, which sprintshow starts and stops. |
+| The app under demo | Answers over HTTP at an origin: a server already running, at an address the caller or the repository's file gives, a dev-server command sprintshow starts and stops, or a static directory sprintshow serves. An iOS app runs on a booted iOS Simulator device instead, named by its simulator URL: an app already running, or one the repo's start command brings up, which sprintshow starts and stops. |
 | bash, and the programs a terminal script runs | Run in a pseudo-terminal, in the directory the caller or the script's source names, on the host or under the command the source names for its shell. |
 | Chromium, through Playwright | Shows every page, the engine's terminal and device pages included, records the walkthrough, and takes every screenshot but an iOS app's. |
 | Appium, its XCUITest driver, and WebDriverAgent | Drive an iOS app for a run: a server sprintshow starts, which installs WebDriverAgent's runner app on the device, acts on the app, reads its elements, streams its screen and takes its screenshots. |
@@ -83,7 +83,7 @@ package once the version reaches main.
 | Domain | Responsibility | Data it owns | Must not |
 |---|---|---|---|
 | Demo script ([demo-script.ts](../src/demo-script.ts), [script-file.ts](../src/script-file.ts)) | Read a markdown demo script, or the file a path names, into a parsed demo. | The grammar, and a script's parsed header, steps, actions, proofs and scrutiny items. | Run anything: other parts run what it parses. |
-| Sources | Read the repository's `sprintshow.toml` into the sources it offers, and give a run the source its script names. | Each source's name, its surface, and how it is reached: the commands, address, directory and port the file names. | Search the repository for anything the file does not name, or start anything: App origin and Terminal session start what a source names. |
+| Sources | Load the repository's `sprintshow.config.ts` into the sources it offers, and give a run the source its script names. | Each source's name, its surface, and how it is reached: the commands, address and directories the file names. | Search the repository for anything the file does not name, or start anything: App origin and Terminal session start what a source names. |
 | [Lint findings](../src/lint.ts) | Report what a capture would ignore or get wrong in a script, before one runs. | The lint rules, and their findings on one script. | Start a browser, a server or a shell. |
 | [App origin](../src/server.ts) | Give a page script an origin, from the run's options or the source its script names: a server already running, at an address given or printed by a command, a dev server it starts and stops, or a static directory it serves. Give an iOS app script its app's simulator URL the same ways: an app already running, or one a start command it starts and stops brings up. | The origin or the simulator URL, and any server process or start command a run started. | Start anything for a terminal script, which runs with no server. |
 | Page ([browser.ts](../src/browser.ts), [vercel.ts](../src/vercel.ts)) | Open a page script's app in Chromium as the script's device, past Vercel's sign-in when the app is behind it. | The browser context: its device, its viewport, and the cookie that passes Vercel's sign-in. | Send the bypass key beyond the app's origin. |
@@ -92,7 +92,7 @@ package once the version reaches main.
 | Step proof ([browser.ts](../src/browser.ts), [keyboard.ts](../src/keyboard.ts)) | Run one step's actions on the page, the terminal or the iOS app, then check its proof. | Each step's result: its proof held, failed with a reason, or was manual. | End the capture: an action that does not settle is logged, and the proof decides the step. |
 | Capture ([walkthrough.ts](../src/walkthrough.ts), [capture.ts](../src/capture.ts), [screenshot.ts](../src/screenshot.ts), [overlay.ts](../src/overlay.ts)) | Turn a script's steps into a recorded take, a frame per step, a PNG of each step, or one PNG, and draw a video's captions, cards and pointer. | A run's working directory: its frames or its recording, and when each step shows. A run's screenshot directory, which holds that run's PNGs and nothing else. | Judge a step: each step's result comes from Step proof. Draw anything of its own into a PNG, or show a PNG being taken in a video. |
 | Video ([assemble.ts](../src/assemble.ts), [ffmpeg.ts](../src/ffmpeg.ts)) | Encode frames or a recording into an MP4, and lay narration and a music bed under it. | The frames manifest, the narration track and the audio mix. | Need the app or a browser: it works from files on disk. |
-| Samples ([demos/](../demos/), [sample-app](../examples/sample-app/), [sample-cli](../examples/sample-cli/), [sample-ios](../examples/sample-ios/)) | Give a capture something to drive with no app of one's own. | The sample scripts, the sample web app, terminal program and iOS app they drive, and the repository's `sprintshow.toml`, which names each as a source with its commands. | Need anything the package does not ship. |
+| Samples ([demos/](../demos/), [sample-app](../examples/sample-app/), [sample-cli](../examples/sample-cli/), [sample-ios](../examples/sample-ios/)) | Give a capture something to drive with no app of one's own. | The sample scripts, the sample web app, terminal program and iOS app they drive, and the repository's configuration file, which names each as a source with its commands. | Need anything the package does not ship. |
 
 How the domains meet in a capture:
 
@@ -128,7 +128,7 @@ What a user runs, and the domains each draws on:
 | `sprintshow assemble` | An MP4 from the frames and manifest of an agent's own capture. | Video |
 | `sprintshow lint` | A script's findings, before a capture. | Demo script, Sources, Lint findings |
 | `sprintshow surface` | The surface a script drives and the source it names, as JSON, for a caller that decides what to start and pass before a capture. | Demo script |
-| `sprintshow sources` | The sources a repository's `sprintshow.toml` offers, each with its name and surface, as JSON, for a caller that picks what to demo. | Sources |
+| `sprintshow sources` | The sources a repository's configuration file offers, each with its name and surface, as JSON, for a caller that picks what to demo. | Sources |
 | The library | Each command's driver and the parts under it, for a caller that prepares its own page or drives its own steps. | Every domain but Samples |
 
 ## Cross-cutting rules
@@ -139,8 +139,8 @@ What a user runs, and the domains each draws on:
   demo, so a string names the script's file wherever a script is passed. A caller of the
   command-line interface learns what a script drives from `sprintshow surface`, not from
   the script's lines.
-- **One reading of the repository's file.** Every part that reads `sprintshow.toml` reads
-  it through Sources, which refuses what it does not know, so `sprintshow sources`, the
+- **One reading of the repository's file.** Every part that reads `sprintshow.config.ts`
+  reads it through Sources, which refuses what it does not know, so `sprintshow sources`, the
   linter and each capture see the same sources, and a run goes as the file says or not
   at all.
 - **One step runner.** Every capture, a library caller's own driver included, runs its
@@ -157,18 +157,17 @@ What a user runs, and the domains each draws on:
   narration, URL, file or error. A key only the engine uses, such as the Vercel bypass
   key, stays out of a terminal script's shell. No key the engine holds reaches a tool it
   starts for an iOS app: Appium and all it starts, `xcrun`, `xcodebuild`, or the app's
-  start command, nor a command that prints an app's address.
+  start command.
 - **A capture ends what it started.** It stops each command it spawned, such as a dev
-  server, an iOS app's start command or a command that prints an app's address, closes
-  the browser it launched, ends the shell, and the command it runs under, with every job
-  they run, and stops the Appium server it started. It waits until each command and the
-  shell have exited. A process it cannot end is named, the outputs are kept, and the exit
-  code says so ([exit codes](../README.md#exit-codes)). It ends nothing it did not start,
-  such as an app already running. It leaves an iOS app's device as it was given: the
-  runner app removed, and its appearance and status bar put back.
-- **Captures share a host.** A run's static-server port, the port a source's command
-  gets when the source names none, its Appium server's ports, its working directory under
-  `.captures/` and its temporary files are its own, so captures run side by side.
+  server or an iOS app's start command, with its process group, closes the browser it
+  launched, ends the shell, and the command it runs under, with every job they run, and
+  stops the Appium server it started. It ends nothing it did not start, such as an app
+  already running. It leaves an iOS app's device as it was given: the runner app removed,
+  and its appearance and status bar put back.
+- **Captures share a host.** A run's static-server port, its Appium server's ports, its
+  working directory under `.captures/` and its temporary files are its own, so captures
+  run side by side. The URL a source's command answers at is the repository's, so a
+  second run of one source at once is refused unless the file gives it another.
 - **Binaries are provisioned.** A binary the engine needs, such as Chromium, ffmpeg or
   WebDriverAgent's runner app, comes from a named command (the npm script
   `provision:browser`, and `sprintshow provision ffmpeg` and `sprintshow provision
@@ -195,11 +194,11 @@ What a user runs, and the domains each draws on:
   surface's actions and assertions.
 - Every kind of app is named the same ways: `--base-url` for one already running and
   `--serve` for the command that brings one up, or a source of the repository's file.
-  Options given on a run win over the file. A source that brings its app up uses no
-  server it did not start. `--port` names the loopback port of each server a run starts,
+  Options given on a run win over the file. A source that brings its app up refuses a
+  URL that already answers unless it says to reuse it. `--port` names the loopback port of each server a run starts,
   whatever the kind of app.
-- sprintshow reads one configuration file of the repository's and runs what it names, and
-  the file limits nothing.
+- sprintshow reads one configuration module of the repository's, in the form and with the
+  names Playwright gives its own, and runs what it names, and the file limits nothing.
 - A script names the source it shows. A run brings up one source.
 - Playwright drives Chromium for every capture, and a device a script names is one from
   Playwright's registry.
@@ -226,11 +225,6 @@ What a user runs, and the domains each draws on:
   a device keeps the runner app, appearance and status bar the run gave it. A reader
   stopping a capture by hand must put these back. ss-8luwt carries the teardown on a
   signal.
-- A capture does not confirm that everything it started has exited, against **A capture
-  ends what it started**: it signals a dev server and goes on, does not check that an iOS
-  app's start command ended once killed, and only logs a shell it could not end, so a
-  process can outlive a run whose exit code says nothing of it. ss-fou6i.1.4 builds the
-  wait and the report.
-- Nothing reads `sprintshow.toml` yet. Sources, `sprintshow sources`, a script's
+- Nothing reads `sprintshow.config.ts` yet. Sources, `sprintshow sources`, a script's
   `**Source:**` line and a terminal source's shell command are designed and not built, so
   a run names its app with options alone. ss-fou6i.1.4 builds them.
