@@ -293,8 +293,8 @@ the file with `--config`, and sprintshow looks in no parent directory:
 cd src && sprintshow run ../demos/board.md --config ../sprintshow.config.ts
 ```
 
-A source's keys are Playwright's `webServer` keys, with the same meanings, beside
-sprintshow's own:
+The names of the keys that start and reach an app come from the `webServer` option of
+Playwright's configuration. The table says what each key does in sprintshow:
 
 | Key | What it says |
 |---|---|
