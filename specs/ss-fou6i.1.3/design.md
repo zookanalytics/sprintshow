@@ -667,9 +667,11 @@ say what both sides say.
   the other ends, and each records its own page.
 - **A file that works its address out.** A file whose source's `url` comes from a command
   it runs as it loads captures the app at that address.
-- **Ending a source's command.** Once a run is over, a signal 0 to its command's process
-  group finds no process: after a capture, after a capture that fails, and after a command
-  that does not come up. A command that handles SIGTERM, under `gracefulShutdown` with a
+- **Ending a source's command.** Once a run is over, its command has exited, and a
+  process the command started in its group, which ignores SIGTERM, was sent SIGKILL: the
+  test waits for that process's pid to be gone, since the run waits only for the command.
+  It holds after a capture, after a capture that fails, and after a command that does not
+  come up. A command that handles SIGTERM, under `gracefulShutdown` with a
   short time, gets SIGTERM first, and one that ignores it is killed once the time has
   passed. An app the run did not start, at a `url` alone or found by
   `reuseExistingServer`, still answers after the run.
