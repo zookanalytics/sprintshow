@@ -1,4 +1,4 @@
-// The iOS app surface. A demo script that declares `**Platform:** iOS` drives an app on an
+// The iOS app surface. A demo script that sets `platform: iOS` drives an app on an
 // iOS Simulator device, the one its simulator URL names (simulator.ts), through Appium's
 // XCUITest driver (appium.ts), where a page script drives a page in Chromium.
 //

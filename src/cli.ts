@@ -116,16 +116,16 @@ screenshot options:
   neither ffmpeg nor OPENAI_API_KEY is needed.
 
 terminal scripts:
-  A script that declares **Terminal:** drives a bash session in the engine's own
-  terminal instead of a page, and takes no --base-url, --serve, --serve-dir or --port.
-  Its shell starts in --cwd. Its steps run commands and press keys, and its proofs read
+  A script that sets terminal: in its front matter drives a bash session in the
+  engine's own terminal instead of a page, and takes no --base-url, --serve,
+  --serve-dir or --port. Its shell starts in --cwd. Its steps run commands and press keys, and its proofs read
   the screen, a row, the cursor or the last command's exit status. screenshot saves
   the terminal window, its rounded corners transparent. Beside each output, the PNG,
   the mp4 or the --screenshots directory, a capture writes <output>.text.json: the
   text each PNG or video shows, and the command its shell ran under.
 
 iOS app scripts:
-  A script that declares **Platform:** iOS drives an iOS app on a simulator through
+  A script that sets platform: iOS drives an iOS app on a simulator through
   Appium, named by --base-url or brought up by --serve, and takes no --serve-dir. Its
   steps tap, type, scroll and press keys, naming an element by its accessibility
   identifier, or by its label when it has none, and its proofs read the app's elements.
@@ -184,8 +184,8 @@ showcase options:
 
 surface output:
   One JSON object, the only thing on stdout: {"surface":"page"} for a script that
-  drives an app in a browser page, {"surface":"terminal"} for one that declares
-  **Terminal:**, or {"surface":"ios"} for one that declares **Platform:** iOS. Every
+  drives an app in a browser page, {"surface":"terminal"} for one that sets
+  terminal:, or {"surface":"ios"} for one that sets platform: iOS. Every
   surface the engine drives is a value of this one field. It exits 0 when the script
   parses, and 1 when the file is missing or does not parse, with the reason on stderr
   and nothing on stdout.

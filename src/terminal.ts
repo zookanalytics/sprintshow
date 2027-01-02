@@ -1,4 +1,4 @@
-// The terminal surface. A demo script that declares `**Terminal:**` drives a bash session
+// The terminal surface. A demo script that sets `terminal:` drives a bash session
 // in a terminal the engine serves itself, where a page script drives an app.
 //
 // The terminal is xterm.js, in a page this module writes into the capture's browser
