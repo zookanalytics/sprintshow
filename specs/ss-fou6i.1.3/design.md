@@ -19,9 +19,9 @@ accepts its details.
 | The word for what the file lists | **source**, as in `sprintshow sources` and `**Source:** web`. A newcomer can read it as source code. | **capture path**. In sprintshow a path is where a file is, so it reads as where a capture is saved, beside `-o`, `--screenshots` and `.captures/`. |
 | The file's format (*ruled*) | A module, `sprintshow.config.ts`, whose default export is the configuration, as Playwright's is. Node loads it with no added dependency, and the file can work an address out as it loads. Reading the file runs the repository's code, on every command that reads it, `sprintshow sources` and `lint` included. | A JSON file, which runs nothing when it is read and needs no dependency. It takes no comments, and an address only a command knows needs a key of its own that names that command. |
 | Its keys (*ruled*) | A source takes Playwright's `webServer` names with their meanings: `command`, `url`, `reuseExistingServer`, `cwd`, `env`, `timeout` and `gracefulShutdown`. A key with no counterpart there, `surface`, `serveDir` and `shellWrapper`, is sprintshow's own. A reader who knows sprintshow's options meets other names than `--serve` and `--base-url`. | The run's option names, `serve`, `base-url` and the rest, so that a source reads as a run's options written down, and a reader who knows Playwright meets other names for the same things. |
-| A URL that already answers (*ruled*) | A source's command does not start when something already answers at its `url`, and the run stops, naming the source and the URL, unless the source sets `reuseExistingServer`. The second of two overlapping runs of one repository is refused, and a repository that wants runs side by side chooses its port in the file. | Use what already answers, as `--serve` does. A developer's running dev server is used as it is, and the second of two runs in two checkouts records the first's app with nothing failing. |
+| A URL that already answers (*ruled*) | A source's command does not start when something already answers at its `url` with a 2xx, and the run stops, naming the source and the URL, unless the source sets `reuseExistingServer`. The second of two overlapping runs of one repository is refused, and a repository that wants runs side by side chooses its port in the file. | Use what already answers, as `--serve` does. A developer's running dev server is used as it is, and the second of two runs in two checkouts records the first's app with nothing failing. |
 | How a run ends a command it started (*ruled*) | As Playwright does: SIGKILL to the command's process group, or first the signal `gracefulShutdown` names, with the time it names. An iOS source's command gets SIGTERM and a minute unless it names another, as an iOS app's `--serve` does today. A process that leaves its group is neither ended nor reported. | Confirm that every process has exited, report one that has not, and give that report an exit code of its own. Every adopter's command then carries waits and a failure case that no tool around sprintshow has. |
-| When a source's app is up | Playwright's rule for `url`: a GET that answers with a status from 200 to 403, after any redirect, within `timeout`, 60 seconds unless the source names another. An app whose `/` answers 401 for a sign-in is up. `--serve` keeps today's rule, a 2xx within 30 seconds. | sprintshow's rule of today for a source too. A key with Playwright's name would then mean something else than it does there, and a repository that copies a `webServer` entry gets a shorter time. |
+| When an app a run started is up | One rule, the one `--serve` has today, for a source's command too: a GET of `url`, following redirects, answers with a 2xx within `timeout`, 30 seconds unless the source names another. An iOS source keeps its ten minutes. An app whose front page answers a status other than 2xx, such as a 401 for a sign-in, cannot be started from the file, as it cannot with `--serve` today, and the run says so when it times out, with the status `url` gave. | Playwright's rule for a source: a status from 200 to 403 within 60 seconds. An app behind a sign-in comes up, and sprintshow has two rules for one thing, one for a source and one for `--serve`. |
 | An app reached more than one way | Each way is a source, such as `web` from the checkout and `web-staging` as deployed. A script shows one, so showing its steps at staging means changing its `**Source:**` line. | One source with named ways, and a run option that picks one, so one script runs at any of them, at the cost of a name a caller can pass. It can be added later without changing a file or a run. |
 | A terminal demo's shell | `shellWrapper` names a command that sprintshow appends its shell to, as Cargo appends a program to a target's `runner`, and as `env` and `docker run` take a command. The repository's command must run what it is given. | A `command` that is the whole shell, as asciinema and terminalizer take one. sprintshow could set its prompt only by typing into it, and could not know that it is bash. |
 | What the file does not say | A key, a value or a surface sprintshow does not know is refused, and the message names it, so no run goes other than the file says. A Playwright `webServer` entry that uses a key sprintshow leaves out, such as `port` or `stdout`, is refused until the key is removed, and a file that uses a newer sprintshow's key fails on an older one. | Ignored with a warning, so a misspelled key leaves a run doing what the file does not say. |
@@ -187,10 +187,10 @@ the file where they apply.
 | The script names a source the file does not list | Before anything starts, and it lists the sources the file has. |
 | The script's surface is not its source's | Before anything starts, naming both. |
 | The script's `**Source:**` line names more than one source, or anything but a name | Before anything starts, since the script does not parse. |
-| Something already answers at the `url` of a page source that names `command`, and the source does not set `reuseExistingServer` | Before its command runs. It names the source and the URL, and says that `reuseExistingServer: true` uses what answers there. |
+| Something already answers with a 2xx at the `url` of a page source that names `command`, and the source does not set `reuseExistingServer` | Before its command runs. It names the source and the URL, and says that `reuseExistingServer: true` uses what answers there. |
 | A page script names no source, and no option names its app | As today's `no server` (ensureServer in src/server.ts), and the message also says how to name a source. |
 | An iOS app script names no source, and no option names its app | As today's `no app` (ensureIosApp in src/server.ts), and the message also says how to name a source. |
-| A source's `command` exits before its app is up, or the app is not up within its `timeout` | Once it fails, and once sprintshow has ended the command as at a run's end. It names the command, what sprintshow waited for, and the command's last lines of output. |
+| A source's `command` exits before its app is up, or the app is not up within its `timeout` | Once it fails, and once sprintshow has ended the command as at a run's end. It names the command, what sprintshow waited for, the last status `url` answered with, if any, and the command's last lines of output. |
 | A `shellWrapper` command ends, or its shell shows no prompt within ten minutes | Once it fails, and once sprintshow has ended the shell's session, with what the terminal showed. |
 
 A step whose proof fails still saves the outputs and exits 3, as today. For a script that
@@ -304,7 +304,7 @@ Playwright's configuration. The table says what each key does in sprintshow:
 | `reuseExistingServer` | Whether to use what already answers at `url` instead of running `command`. `false` unless set. |
 | `cwd` | Where `command` runs and a terminal's shell starts. By default, the file's directory. |
 | `env` | Variables to add to the environment `command` gets. |
-| `timeout` | How long, in milliseconds, the app has to come up: 60 seconds for a page, ten minutes for an iOS app, unless set. |
+| `timeout` | How long, in milliseconds, the app has to come up: 30 seconds for a page, ten minutes for an iOS app, unless set. |
 | `gracefulShutdown` | `{ signal: 'SIGTERM' \| 'SIGINT', timeout }`: the signal the command gets when the run ends, and how long, in milliseconds, it has to exit before it is killed. A `timeout` of 0 never kills it. |
 | `serveDir` | A page's: a directory of static files that sprintshow serves itself, on a free port, in place of `command` and `url`. |
 | `shellWrapper` | A terminal's: the command its shell starts under, which sprintshow appends its shell to. |
@@ -319,8 +319,10 @@ that breaks any of this, or that holds a key or a value it does not know, and sa
   unless the source sets `reuseExistingServer`, which uses what answers. So the second of
   two runs at once on one port is refused. To run side by side in two checkouts, choose
   the port in the file, as above, and give each run its own: `PORT=5174 sprintshow run
-  demos/board.md`. The app is up once a GET of `url` answers with a status from 200 to
-  403, after any redirect.
+  demos/board.md`. The app is up once a GET of `url`, following redirects, answers with a
+  2xx, the rule a run's `--serve` has. An app whose front page answers anything else,
+  such as a sign-in's 401, never counts as up, and the run stops at its `timeout`, naming
+  the status.
 - An iOS app's `command` brings the app up, prints its simulator URL on a line of its
   standard output, and keeps running. It is up once it prints the URL. The simulator runs
   the app apart from the command, so once the command gets SIGTERM, it ends the app and
@@ -414,11 +416,10 @@ sources: {
 },
 ```
 
-Each key means what it means in Playwright: the check of `url` before the command runs and
-the refusal when something answers, `reuseExistingServer` false unless set, a status from
-200 to 403 as up, `timeout` 60 seconds, `cwd` the file's directory, `env` added to the
-process's environment, and SIGKILL to the process group unless `gracefulShutdown` names a
-signal and a time.
+Each key does what it does in Playwright, but for when the app is up: the check of `url`
+before the command runs and the refusal when something answers, `reuseExistingServer`
+false unless set, `cwd` the file's directory, `env` added to the process's environment,
+and SIGKILL to the process group unless `gracefulShutdown` names a signal and a time.
 
 The departures, each for a need no tool surveyed meets:
 
@@ -441,6 +442,11 @@ The departures, each for a need no tool surveyed meets:
 - **The process group after the command exits.** sprintshow signals the command's group
   even when the command itself has exited, since the app it started can run on in the
   group. Playwright signals it only while the command runs.
+- **When an app is up.** sprintshow has one rule for every app a run starts, the one
+  `--serve` has today: a 2xx, within 30 seconds unless `timeout` says otherwise.
+  Playwright counts a status from 200 to 403 and waits 60 seconds. A repository that
+  copies a `webServer` entry for an app behind a sign-in gets a run that times out, naming
+  the status, where Playwright's run goes on.
 - **A key sprintshow does not know is refused**, the call in the opening table.
   Playwright's `port`, `wait`, `stdout`, `stderr`, `name` and `ignoreHTTPSErrors` are
   among them, and each is added when a repository needs it. `url` says what `port` says.
@@ -454,9 +460,9 @@ app's command gets sprintshow's less the keys sprintshow holds, as `--serve`'s d
 with `env` added.
 
 A page's command is started only after a check of `url`. When something answers there by
-the rule for up, the run stops before the command runs, unless the source sets
+the rule for up, a 2xx, the run stops before the command runs, unless the source sets
 `reuseExistingServer`. One rule decides both whether something already answers and whether
-the app is up, as in Playwright. A command that exits before its app is up fails the run,
+the app is up. A command that exits before its app is up fails the run,
 whatever its exit code, as in Playwright.
 
 When the run ends, after the capture has saved its outputs or failed, or once the command
@@ -597,14 +603,14 @@ too. Each adds to the README what it builds, from the section above.
    when no option names its app, with the options winning as the table above says, and the
    log naming the source and each option that replaces it or one of its keys. A page
    source's `command` runs after the check of `url`, refused when something answers there
-   unless `reuseExistingServer` is set, and is up by Playwright's rule within its
-   `timeout`. A reused server's reach is recorded as `found`. `url` alone and `serveDir`
+   unless `reuseExistingServer` is set, and is up by `--serve`'s rule, a 2xx, within its
+   `timeout`, 30 seconds unless set. A reused server's reach is recorded as `found`. `url` alone and `serveDir`
    start nothing of the repository's. An iOS source's `command` and `url` go as an iOS
    app's `--serve` and `--base-url` do, with `env`, `timeout` and `gracefulShutdown`. A
    source's command ends as "Starting and ending a source's command" says, through one stop
    that takes a signal and a time, which an iOS app's `--serve` uses too with SIGTERM and
-   its minute. `--serve` for a page keeps its port, its rule for up, its 30 seconds, its
-   reuse of a server answering with a 2xx, and its stop. A terminal source's `shellWrapper`
+   its minute. `--serve` for a page keeps its port, its reuse of a server answering with a 2xx, and
+   its stop. A terminal source's `shellWrapper`
    starts the shell as "A terminal demo's shell" says. Each case in "When something is
    missing or fails" gets the message it lists.
 3. **The samples and the closure checks.** sprintshow's own repository keeps a
@@ -653,6 +659,9 @@ say what both sides say.
   message names the source and the URL. With `reuseExistingServer: true`, the run captures that server, starts nothing
   and records its reach as `found`. A source with `url` alone captures the server
   answering there, as a run with `--base-url` does.
+- **When an app is up.** A source whose app answers 200 is captured. A source whose
+  app's `/` answers 401 fails at its `timeout`, and the message names the 401 and the
+  command's last lines of output. A source that names no `timeout` fails at 30 seconds.
 - **Runs side by side.** In two copies of a repository whose file takes its port from
   `PORT`, each serving a page of its own, a run given its own `PORT` starts in each before
   the other ends, and each records its own page.
