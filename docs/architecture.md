@@ -159,9 +159,9 @@ What a user runs, and the domains each draws on:
   starts for an iOS app: Appium and all it starts, `xcrun`, `xcodebuild`, or the app's
   start command.
 - **A capture ends what it started.** It stops each command it spawned, such as a dev
-  server or an iOS app's start command, with its process group, closes the browser it
-  launched, ends the shell, and the command it runs under, with every job they run, and
-  stops the Appium server it started. It ends nothing it did not start, such as an app
+  server or an iOS app's start command, closes the browser it launched, ends the shell,
+  and the command it runs under, with every job they run, and stops the Appium server it
+  started. It ends nothing it did not start, such as an app
   already running. It leaves an iOS app's device as it was given: the runner app removed,
   and its appearance and status bar put back.
 - **Captures share a host.** A run's static-server port, its Appium server's ports, its
@@ -197,8 +197,8 @@ What a user runs, and the domains each draws on:
   Options given on a run win over the file. A source that brings its app up refuses a
   URL that already answers unless it says to reuse it. `--port` names the loopback port of each server a run starts,
   whatever the kind of app.
-- sprintshow reads one configuration module of the repository's, in the form and with the
-  names Playwright gives its own, and runs what it names, and the file limits nothing.
+- sprintshow reads one configuration module of the repository's, runs what it names, and
+  the file limits nothing.
 - A script names the source it shows. A run brings up one source.
 - Playwright drives Chromium for every capture, and a device a script names is one from
   Playwright's registry.
