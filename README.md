@@ -398,9 +398,10 @@ sprintshow surface demos/terminal.md    # prints {"surface":"terminal"}
 ```
 
 `"surface"` is `"page"` for a script that drives an app in a browser page, `"terminal"`
-for one that sets `terminal:`, and `"ios"` for one that sets `platform: iOS`. Every surface the engine drives is a value of this one field. The
-command exits 0 when the script parses, and 1 when the file is missing or does not parse,
-with the reason on stderr and nothing on stdout.
+for one that sets `terminal:`, and `"ios"` for one that sets `platform: iOS`. Every
+surface the engine drives is a value of this one field. The command exits 0 when the
+script parses, and 1 when the file is missing or does not parse, with the reason on stderr
+and nothing on stdout.
 
 ## Capture a screenshot
 
@@ -923,8 +924,8 @@ reason names the error.
 
 A draft in the generic `demo:capture` dialect — an `auth:` setting or `**Auth:**` line, a
 `## Scrutiny` section, and prose-only `_Prove:_`/`_Fail if:_` — parses and runs unedited
-(its steps record *manual* proofs). Adapting it is additive: add actions and assertions, never restructure the
-file. `demos/sample.md` is a worked example.
+(its steps record *manual* proofs). Adapting it is additive: add actions and assertions,
+never restructure the file. `demos/sample.md` is a worked example.
 
 ### Devices
 

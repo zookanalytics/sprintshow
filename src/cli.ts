@@ -118,11 +118,12 @@ screenshot options:
 terminal scripts:
   A script that sets terminal: in its front matter drives a bash session in the
   engine's own terminal instead of a page, and takes no --base-url, --serve,
-  --serve-dir or --port. Its shell starts in --cwd. Its steps run commands and press keys, and its proofs read
-  the screen, a row, the cursor or the last command's exit status. screenshot saves
-  the terminal window, its rounded corners transparent. Beside each output, the PNG,
-  the mp4 or the --screenshots directory, a capture writes <output>.text.json: the
-  text each PNG or video shows, and the command its shell ran under.
+  --serve-dir or --port. Its shell starts in --cwd. Its steps run commands and press
+  keys, and its proofs read the screen, a row, the cursor or the last command's exit
+  status. screenshot saves the terminal window, its rounded corners transparent.
+  Beside each output, the PNG, the mp4 or the --screenshots directory, a capture
+  writes <output>.text.json: the text each PNG or video shows, and the command its
+  shell ran under.
 
 iOS app scripts:
   A script that sets platform: iOS drives an iOS app on a simulator through
