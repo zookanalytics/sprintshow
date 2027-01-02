@@ -1,6 +1,7 @@
+---
+terminal: 100x30
+---
 # Demo: Sprint board in a terminal — a command and a full-screen board
-
-**Terminal:** 100x30
 
 The sample's sprint board, driven from a shell: the backlog is a plain file, a command
 counts it in colour, and a full-screen board edits it from the keyboard. Every step is

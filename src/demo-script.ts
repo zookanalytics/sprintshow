@@ -11,14 +11,21 @@
 // so the grammar is pinned by unit tests (demo-script.test.ts) and the driver is the
 // thin layer that executes the parsed structure.
 //
+// The file is read as CommonMark (markdown-it's strict preset), so a heading, a list item,
+// emphasis and a code span are what CommonMark says they are. Only paragraphs and headings
+// are read: text CommonMark makes literal, a fenced or indented code block or an HTML
+// comment, is never a step, an action, a check or a setting.
+//
 // ── Grammar (see demos/sample.md and demos/terminal.md for worked examples) ──
 //
+//   ---                        (YAML front matter: the script's settings)
+//   start: /<url path + query>             (a page script)
+//   device: <device name> or <width>x<height>   (a page script; optional, 1280x900 by default)
+//   terminal: <cols>x<rows>                (a terminal script; the size is optional)
+//   platform: iOS                          (an iOS app script)
+//   auth: yes|no               (optional; accepted and ignored — see below)
+//   ---
 //   # Demo: <title>            (or "# <title>")
-//   **Start:** `<url path + query>`        (a page script)
-//   **Device:** <device name> or <width>x<height>   (a page script; optional, 1280x900 by default)
-//   **Terminal:** <cols>x<rows>            (a terminal script; the size is optional)
-//   **Platform:** iOS                      (an iOS app script)
-//   **Auth:** yes|no           (optional; accepted and ignored — see below)
 //   <free prose>               (becomes the cover subtitle / description)
 //   ## Steps
 //   1. **<narration>**         (numbered item; bold = the on-screen caption)
@@ -29,13 +36,20 @@
 //   ## Scrutiny                (optional)
 //   - <thing a viewer should check critically>
 //
+// ── Settings in bold lines ──
+//
+// A script with no front matter may give each setting in a bold line of its head, under
+// the title: `**Start:** `/``, `**Device:** iPhone 15`, `**Terminal:** 100x30`,
+// `**Platform:** iOS`, `**Auth:** yes`. Each takes the same value its front-matter key does,
+// and the Demo records where each was given (settingLines) so the linter can name it. A
+// script with front matter and a bold setting line is refused: the two could disagree.
+//
 // ── Three surfaces ──
 //
-// A page script drives an app in a browser page, and its `**Start:**` path is joined
-// onto the app's origin. A script that declares `**Terminal:**` drives a bash session in
-// the engine's own terminal instead, and needs no `**Start:**`. A script that declares
-// `**Platform:** iOS` drives an iOS app on a simulator, the app its caller names, so it
-// needs no `**Start:**` either. Each surface has its own actions and assertions, and the
+// A page script drives an app in a browser page, and its start path is joined onto the
+// app's origin. A script that sets `terminal:` drives a bash session in the engine's own
+// terminal instead, and needs no start. A script that sets `platform: iOS` drives an iOS
+// app on a simulator, the app its caller names, so it needs no start either. Each surface has its own actions and assertions, and the
 // parser reads only the declared surface's. `wait` and `press` are actions of all three,
 // and `press` reads its keys the same way on each. An iOS app script reads a page
 // script's actions and assertions with a page script's grammar, less those that have no
@@ -54,12 +68,13 @@
 //
 // ── The generic demo:capture dialect is a subset ──
 //
-// A draft in the generic `demo:capture` format — an `**Auth:**` line, a `## Scrutiny`
+// A draft in the generic `demo:capture` format — an `auth:` setting, a `## Scrutiny`
 // section, and `_Prove:_`/`_Fail if:_` as prose with no machine assertion — parses and
 // runs as-is (its steps record manual proofs). Adapting it is additive: add actions and
 // assertions, never restructure the file. Two generic constructs are handled explicitly:
 //
-//   • `**Auth:**` is accepted and dropped, so it never lands in the cover subtitle.
+//   • `auth:`, or an `**Auth:**` line, is accepted and dropped, so it never lands in the
+//     cover subtitle.
 //     Authentication, when a demo needs it, is arranged by the caller before the driver
 //     runs (the seed-page bootstrap), not by a field in the script.
 //   • `## Scrutiny` bullets are parsed into `Demo.scrutiny` and rendered as a closing
@@ -72,6 +87,10 @@
 // iOS app actions:      wait <ms> · waitFor <selector> · waitForText <selector> ~ <substr> · click <selector> · type <selector> ~ <text> · scroll <selector> · press <key or "text"> …
 // iOS app assertions:   visible <sel> · hidden <sel> · count <sel> <op> <n> · text <sel> ~ <matcher>
 //   <op> ∈ >= > == <= <   ·   <matcher> = /regex/ or "substring" or bare substring
+
+import MarkdownIt, { type Token } from 'markdown-it';
+import frontMatter from 'markdown-it-front-matter';
+import { parse as parseYaml } from 'yaml';
 
 /** What a script drives: an app in a browser page, a shell in the engine's terminal, or an iOS app on a simulator. */
 export type SurfaceKind = 'page' | 'terminal' | 'ios';
@@ -185,9 +204,9 @@ export interface TerminalSpec {
   rows: number;
 }
 
-/** The terminal a `**Terminal:**` line with no size gets. */
+/** The terminal a terminal setting with no size gets. */
 export const DEFAULT_TERMINAL: TerminalSpec = { cols: 100, rows: 30 };
-/** The columns and rows a `**Terminal:**` size may name. Every size in range is drawn whole in a capture. */
+/** The columns and rows a terminal setting's size may name. Every size in range is drawn whole in a capture. */
 export const TERMINAL_COLS = { min: 20, max: 300 };
 export const TERMINAL_ROWS = { min: 5, max: 100 };
 
@@ -203,7 +222,7 @@ export interface ViewportSize {
  */
 export const VIEWPORT_SIDE = { min: 200, max: 3840 };
 
-/** What a `**Device:**` line names: a device as Playwright's registry names it, or a viewport size. */
+/** What a device setting names: a device as Playwright's registry names it, or a viewport size. */
 export type DeviceSpec = { name: string } | { viewport: ViewportSize };
 
 /** A `_Prove:_` / `_Fail if:_` contract line: human prose plus an optional machine assertion. */
@@ -248,17 +267,21 @@ export interface Demo {
   steps: DemoStep[];
   /** `## Scrutiny` bullets — what a viewer should check critically. Rendered as a closing card. */
   scrutiny: string[];
-  /** Set when the script declares `**Terminal:**`: its steps drive a shell in a terminal of this size, not a page. */
+  /** Set when the script sets a terminal: its steps drive a shell in a terminal of this size, not a page. */
   terminal?: TerminalSpec;
-  /** Set when the script declares `**Device:**`: the device a page script's captures emulate. A terminal or iOS app script's captures ignore it. */
+  /** Set when the script sets a device: the device a page script's captures emulate. A terminal or iOS app script's captures ignore it. */
   device?: DeviceSpec;
-  /** Set when the script declares `**Platform:** iOS`: its steps drive an iOS app on a simulator, not a page. */
+  /** Set when the script sets the platform iOS: its steps drive an iOS app on a simulator, not a page. */
   platform?: Platform;
+  /** Set when the script gives settings in bold lines in its head, the form read before front matter. */
+  settingLines?: SettingLine[];
+  /** Set when the script's front matter names keys that are not settings: each key, in the order it names them. */
+  unknownSettings?: string[];
   /** Set when the demo was read from its script's file (loadDemo in script-file.ts): the file's path and the SHA-256 of the bytes it was parsed from. */
   scriptFile?: { path: string; sha256: string };
 }
 
-/** A platform a `**Platform:**` line may name. */
+/** A platform the platform setting may name. */
 export type Platform = 'iOS';
 export const PLATFORMS: readonly Platform[] = ['iOS'];
 
@@ -273,25 +296,6 @@ export const SURFACE_VOCABULARY: Record<SurfaceKind, { verbs: readonly ActionVer
   terminal: { verbs: TERMINAL_VERBS, assertions: TERMINAL_ASSERTION_KINDS },
   ios: { verbs: IOS_VERBS, assertions: IOS_ASSERTION_KINDS },
 };
-
-/** Pull every inline-code span `` `...` `` out of a line, in order. */
-export function inlineCodes(line: string): string[] {
-  const out: string[] = [];
-  const re = /`([^`]+)`/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(line)) !== null) out.push(m[1].trim());
-  return out;
-}
-
-/** Strip every inline-code span and surrounding markdown emphasis from a line → plain prose. */
-function proseOf(line: string): string {
-  return line
-    .replace(/`[^`]+`/g, '')
-    .replace(/\*\*/g, '')
-    .replace(/^[-*]\s+/, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
 
 /**
  * Parse one action directive of `surface`: on a page, `goto /x`, `waitFor #y`,
@@ -429,18 +433,19 @@ function parseTerminalAssertion(kind: string, rest: string, raw: string): Assert
 }
 
 /**
- * Read a `**Terminal:**` line's value: empty for the default size, else `<cols>x<rows>`.
- * Throws on anything else, and on a size outside the range a terminal is drawn at.
+ * Read the terminal setting's value: empty for the default size, else `<cols>x<rows>`.
+ * Throws on anything else, and on a size outside the range a terminal is drawn at, naming
+ * the setting as `setting`.
  */
-export function parseTerminalSpec(value: string): TerminalSpec {
+export function parseTerminalSpec(value: string, setting = '`terminal:`'): TerminalSpec {
   const v = value.replace(/`/g, '').trim();
   if (!v) return { ...DEFAULT_TERMINAL };
   const m = v.match(/^(\d+)\s*[x×]\s*(\d+)$/i);
-  if (!m) throw new Error(`demo script: **Terminal:** takes an optional size, <cols>x<rows> (got "${v}")`);
+  if (!m) throw new Error(`demo script: ${setting} takes an optional size, <cols>x<rows> (got "${v}")`);
   const [cols, rows] = [Number(m[1]), Number(m[2])];
   if (cols < TERMINAL_COLS.min || cols > TERMINAL_COLS.max || rows < TERMINAL_ROWS.min || rows > TERMINAL_ROWS.max) {
     throw new Error(
-      `demo script: **Terminal:** ${cols}x${rows} is out of range; a terminal is ${TERMINAL_COLS.min} to ${TERMINAL_COLS.max} columns by ${TERMINAL_ROWS.min} to ${TERMINAL_ROWS.max} rows`,
+      `demo script: ${setting} ${cols}x${rows} is out of range; a terminal is ${TERMINAL_COLS.min} to ${TERMINAL_COLS.max} columns by ${TERMINAL_ROWS.min} to ${TERMINAL_ROWS.max} rows`,
     );
   }
   return { cols, rows };
@@ -459,22 +464,22 @@ export function parseViewportSize(value: string): ViewportSize | null {
 }
 
 /**
- * Read a `**Platform:**` line's value: a platform PLATFORMS holds, in any letter case.
- * Throws on anything else.
+ * Read the platform setting's value: a platform PLATFORMS holds, in any letter case.
+ * Throws on anything else, naming the setting as `setting`.
  */
-export function parsePlatform(value: string): Platform {
+export function parsePlatform(value: string, setting = '`platform:`'): Platform {
   const v = value.replace(/`/g, '').trim();
   const platform = PLATFORMS.find((p) => p.toLowerCase() === v.toLowerCase());
-  if (!platform) throw new Error(`demo script: **Platform:** takes ${PLATFORMS.join(' or ')}, for an app on its simulator (got "${v}")`);
+  if (!platform) throw new Error(`demo script: ${setting} takes ${PLATFORMS.join(' or ')}, for an app on its simulator (got "${v}")`);
   return platform;
 }
 
 /**
- * Read a `**Device:**` line's value: a viewport size when it starts with a digit, else a
+ * Read the device setting's value: a viewport size when it starts with a digit, else a
  * device's name, kept as written. Throws on an empty value, and on a size that
- * parseViewportSize refuses.
+ * parseViewportSize refuses, naming the setting as `setting`.
  */
-export function parseDeviceSpec(value: string): DeviceSpec {
+export function parseDeviceSpec(value: string, setting = '`device:`'): DeviceSpec {
   const v = value.replace(/`/g, '').trim();
   if (/^\d/.test(v)) {
     const viewport = parseViewportSize(v);
@@ -482,7 +487,7 @@ export function parseDeviceSpec(value: string): DeviceSpec {
   } else if (v) {
     return { name: v };
   }
-  throw new Error(`demo script: **Device:** takes a device Playwright names, such as "iPhone 15", or a size, ${VIEWPORT_SIZE_FORM} (got "${v}")`);
+  throw new Error(`demo script: ${setting} takes a device Playwright names, such as "iPhone 15", or a size, ${VIEWPORT_SIZE_FORM} (got "${v}")`);
 }
 
 /**
@@ -505,14 +510,14 @@ function editDistance(a: string, b: string): number {
   return row[b.length];
 }
 
-/** Why a `**Device:**` name that `names` does not hold is refused, naming the three of `names` nearest to it. */
-export function unknownDevice(written: string, names: readonly string[]): string {
+/** Why a device name that `names` does not hold is refused, naming the setting as `setting` and the three of `names` nearest to it. */
+export function unknownDevice(written: string, names: readonly string[], setting = '`device:`'): string {
   const near = names
     .map((name) => ({ name, distance: editDistance(written.toLowerCase(), name.toLowerCase()) }))
     .sort((a, b) => a.distance - b.distance)
     .slice(0, 3)
     .map((n) => `"${n.name}"`);
-  return `**Device:** "${written}" is not a device Playwright describes${near.length ? `; the nearest it describes are ${near.join(', ')}` : ''}`;
+  return `${setting} "${written}" is not a device Playwright describes${near.length ? `; the nearest it describes are ${near.join(', ')}` : ''}`;
 }
 
 /**
@@ -531,9 +536,148 @@ export function parseMatcher(rhs: string): Matcher {
   return { type: 'substr', value: rhs, flags: '', raw: rhs };
 }
 
-/** Parse a `_Prove:_` / `_Fail if:_` line into prose + (optional) machine assertion. */
-function parseContract(body: string, surface: SurfaceKind): Contract {
-  const codes = inlineCodes(body);
+/** The settings a script's head gives, by their front-matter keys. */
+export const SETTINGS = ['start', 'terminal', 'device', 'platform', 'auth'] as const;
+export type SettingKey = (typeof SETTINGS)[number];
+
+/** Where a script gives a setting in a bold line of its head, the form read before front matter. */
+export interface SettingLine {
+  key: SettingKey;
+  /** The line in the script's file, counted from 1. */
+  line: number;
+}
+
+/** The bold line the older form gives `key` in, such as `**Start:**`. */
+export function boldSetting(key: SettingKey): string {
+  return `**${key[0].toUpperCase()}${key.slice(1)}:**`;
+}
+
+/** How a message names `demo`'s setting `key`: as the bold line the script gives it in, or else as its front-matter key. */
+export function settingName(demo: Pick<Demo, 'settingLines'>, key: SettingKey): string {
+  return demo.settingLines?.some((s) => s.key === key) ? boldSetting(key) : `\`${key}:\``;
+}
+
+/**
+ * CommonMark, strictly, with a YAML front-matter block at the very top of a file taken out
+ * of the document: markdown-it-front-matter hands back its text, and markdown-it never sees
+ * its `---` lines as a rule or a heading's underline.
+ */
+const markdown = new MarkdownIt('commonmark').use(frontMatter, () => {});
+
+/** One line of a paragraph or a heading: its inline tokens, up to a line break, and its line in the file, counted from 1. */
+interface Line {
+  tokens: Token[];
+  number: number;
+}
+
+/** The lines of a paragraph's or a heading's inline content. CommonMark joins a paragraph's lines into one block; a script's grammar is read line by line. */
+function linesOf(inline: Token): Line[] {
+  const first = (inline.map?.[0] ?? 0) + 1;
+  const lines: Line[] = [];
+  let tokens: Token[] = [];
+  for (const t of inline.children ?? []) {
+    if (t.type === 'softbreak' || t.type === 'hardbreak') {
+      lines.push({ tokens, number: first + lines.length });
+      tokens = [];
+    } else {
+      tokens.push(t);
+    }
+  }
+  lines.push({ tokens, number: first + lines.length });
+  return lines;
+}
+
+/**
+ * The text of a line's inline tokens, written back as the script writes it, less an HTML
+ * comment inside it. Its code spans are kept as written (`keep`), left out (`drop`) or
+ * kept as their text alone (`text`), and its strong emphasis keeps its markers or not.
+ */
+function textOf(tokens: readonly Token[], codes: 'keep' | 'drop' | 'text', strong: boolean): string {
+  let out = '';
+  const links: Token[] = [];
+  for (const t of tokens) {
+    switch (t.type) {
+      case 'text':
+        out += t.content;
+        break;
+      case 'code_inline':
+        out += codes === 'keep' ? `${t.markup}${t.content}${t.markup}` : codes === 'text' ? t.content : '';
+        break;
+      case 'strong_open':
+      case 'strong_close':
+        if (strong) out += t.markup;
+        break;
+      case 'em_open':
+      case 'em_close':
+        out += t.markup;
+        break;
+      case 'link_open':
+        links.push(t);
+        out += t.markup === 'autolink' ? '<' : '[';
+        break;
+      case 'link_close': {
+        const open = links.pop();
+        const title = open?.attrGet('title');
+        out += open?.markup === 'autolink' ? '>' : `](${open?.attrGet('href') ?? ''}${title ? ` "${title}"` : ''})`;
+        break;
+      }
+      case 'image':
+        out += `![${t.content}](${t.attrGet('src') ?? ''})`;
+        break;
+      case 'html_inline':
+        if (!t.content.startsWith('<!--')) out += t.content;
+        break;
+    }
+  }
+  return out;
+}
+
+/** A line as human prose: its code spans and strong emphasis's markers go, and its spaces collapse. */
+function proseOf(tokens: readonly Token[]): string {
+  return textOf(tokens, 'drop', false).replace(/\s+/g, ' ').trim();
+}
+
+/** A scrutiny bullet is read as human prose: emphasis markers go, code-span TEXT stays. */
+function bulletText(tokens: readonly Token[]): string {
+  return textOf(tokens, 'text', false).replace(/\s+/g, ' ').trim();
+}
+
+/** Every code span on a line, in order, as CommonMark reads it. */
+function codesOf(tokens: readonly Token[]): string[] {
+  return tokens.filter((t) => t.type === 'code_inline').map((t) => t.content.trim());
+}
+
+/** A line's tokens less the empty text tokens markdown-it leaves at its start. */
+function leading(tokens: readonly Token[]): readonly Token[] {
+  let i = 0;
+  while (i < tokens.length && tokens[i].type === 'text' && !tokens[i].content.trim()) i++;
+  return tokens.slice(i);
+}
+
+/** The tokens inside a line that is one strong emphasis and nothing else, such as a step's `**caption**`; null for any other line. */
+function strongOnly(tokens: readonly Token[]): Token[] | null {
+  const ts = [...leading(tokens)];
+  while (ts.length && ts[ts.length - 1].type === 'text' && !ts[ts.length - 1].content.trim()) ts.pop();
+  if (ts.length < 3 || ts[0].type !== 'strong_open' || ts[ts.length - 1].type !== 'strong_close') return null;
+  // The opening marker's own close must end the line: `**a** and **b**` is two emphases.
+  let depth = 0;
+  for (let i = 0; i < ts.length; i++) {
+    if (ts[i].type === 'strong_open') depth++;
+    else if (ts[i].type === 'strong_close' && --depth === 0 && i !== ts.length - 1) return null;
+  }
+  return ts.slice(1, -1);
+}
+
+/** When a line opens with emphasis of `kind` around plain text, such as `**Start:**` or `_Prove:_`: that text, and the tokens after it. */
+function leadLabel(tokens: readonly Token[], kind: 'strong' | 'em'): { label: string; rest: Token[] } | null {
+  const ts = leading(tokens);
+  if (ts[0]?.type !== `${kind}_open` || ts[1]?.type !== 'text' || ts[2]?.type !== `${kind}_close`) return null;
+  return { label: ts[1].content, rest: ts.slice(3) };
+}
+
+/** Parse a `_Prove:_` / `_Fail if:_` line, after its label, into prose + (optional) machine assertion. */
+function parseContract(tokens: readonly Token[], surface: SurfaceKind): Contract {
+  const codes = codesOf(tokens);
   // The assertion is the LAST recognised code span; earlier spans stay in the prose.
   let assertion: Assertion | undefined;
   for (let i = codes.length - 1; i >= 0; i--) {
@@ -543,54 +687,103 @@ function parseContract(body: string, surface: SurfaceKind): Contract {
       break;
     }
   }
-  return { prose: proseOf(body), assertion, codes, raw: body };
+  return { prose: proseOf(tokens), assertion, codes, raw: textOf(tokens, 'keep', true).trim() };
 }
 
-const H1 = /^#\s+(?:Demo:\s*)?(.+)$/i;
-const START = /^\*\*Start:\*\*\s*(.+)$/i;
-const TERMINAL = /^\*\*Terminal:\*\*\s*(.*)$/i;
-const DEVICE = /^\*\*Device:\*\*\s*(.*)$/i;
-const PLATFORM = /^\*\*Platform:\*\*\s*(.*)$/i;
-/** Generic-dialect header line; accepted so it never lands in the cover subtitle. */
-const AUTH = /^\*\*Auth:\*\*/i;
-/** A `##` section heading (`###` and deeper stay prose). */
-const SECTION = /^##\s+(.+?)\s*$/;
+/** A bold setting line's label: a setting's name and a colon, in any letter case. */
+const SETTING_LABEL = /^(start|terminal|device|platform|auth):$/i;
+/** What kind of list a list item is in. */
+type ListKind = 'ordered' | 'bullet';
 const STEPS_TITLE = /^Steps\b/i;
 const SCRUTINY_TITLE = /^Scrutiny\b/i;
-const STEP_ITEM = /^\d+\.\s+\*\*(.+?)\*\*\s*$/;
-const BULLET = /^[-*]\s+(.+)$/;
-const PROVE = /^_Prove:_\s*(.*)$/i;
-const FAIL_IF = /^_Fail if:_\s*(.*)$/i;
+const PROVE = /^Prove:$/i;
+const FAIL_IF = /^Fail if:$/i;
 
-/** A scrutiny bullet is read as human prose: markers and emphasis go, code-span TEXT stays. */
-function bulletText(s: string): string {
-  return s
-    .replace(/^[-*]\s+/, '')
-    .replace(/\*\*/g, '')
-    .replace(/`/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+/**
+ * Read a script's front matter: each setting it gives, as text, and each key it names that
+ * is not a setting. `auth` is accepted and dropped. Throws when the front matter is not YAML,
+ * is not a map, or gives a setting a value that is not text.
+ */
+function readFrontMatter(yaml: string): { values: [SettingKey, string][]; unknown: string[] } {
+  let data: unknown;
+  try {
+    data = parseYaml(yaml);
+  } catch (e) {
+    throw new Error(`demo script: the front matter is not YAML: ${(e as Error).message.split('\n')[0]}`);
+  }
+  if (data === null || data === undefined) return { values: [], unknown: [] };
+  if (typeof data !== 'object' || Array.isArray(data)) throw new Error('demo script: the front matter is not a map of settings, such as "start: /"');
+  const values: [SettingKey, string][] = [];
+  const unknown: string[] = [];
+  for (const [key, value] of Object.entries(data)) {
+    if (!(SETTINGS as readonly string[]).includes(key)) {
+      unknown.push(key);
+      continue;
+    }
+    if (key === 'auth') continue;
+    if (value !== null && typeof value !== 'string') {
+      const got = Array.isArray(value) ? 'a list' : typeof value === 'object' ? 'a map' : String(value);
+      throw new Error(`demo script: \`${key}:\` in the front matter takes text, and got ${got}; quote the value to give it as text`);
+    }
+    values.push([key as SettingKey, value ?? '']);
+  }
+  return { values, unknown };
 }
 
 /**
  * Parse a demo-script markdown string into a `Demo`. Tolerant: unknown lines become
  * step description prose; a `_Prove:_` without a recognised assertion is kept as a
  * prose-only (manual) contract. Throws only when the document has no title, no steps,
- * or no `**Start:**` in a page script — the things the driver cannot run without — or
- * when `**Terminal:**` names a size a terminal is not drawn at, `**Device:**` names
- * neither a device nor a viewport size, `**Platform:**` names no platform, or a script
- * declares both `**Terminal:**` and `**Platform:**`.
+ * or no start in a page script — the things the driver cannot run without — or when the
+ * terminal setting names a size a terminal is not drawn at, the device setting names
+ * neither a device nor a viewport size, the platform setting names no platform, a script
+ * sets both a terminal and a platform, its front matter does not read as settings, or it
+ * has front matter and also gives a setting in a bold line.
  */
 export function parseDemoScript(md: string): Demo {
-  const lines = md.split(/\r?\n/);
+  const tokens = markdown.parse(md, {});
+  const fm = tokens[0]?.type === 'front_matter' ? tokens[0] : undefined;
   let title = '';
   let start = '';
   let terminal: TerminalSpec | undefined;
   let device: DeviceSpec | undefined;
   let platform: Platform | undefined;
+  const settingLines: SettingLine[] = [];
   const descParts: string[] = [];
   const steps: DemoStep[] = [];
   const scrutiny: string[] = [];
+
+  const apply = (key: SettingKey, value: string, name: string): void => {
+    switch (key) {
+      case 'start':
+        start = value.trim().replace(/^`|`$/g, '').trim();
+        break;
+      case 'terminal':
+        terminal = parseTerminalSpec(value, name);
+        break;
+      case 'device':
+        device = parseDeviceSpec(value, name);
+        break;
+      case 'platform':
+        platform = parsePlatform(value, name);
+        break;
+      case 'auth':
+        break; // generic-dialect field; auth is arranged by the caller
+    }
+  };
+
+  let unknownSettings: string[] = [];
+  if (fm) {
+    // markdown-it-front-matter closes an unclosed block at the end of the file.
+    const close = md.split(/\r?\n/)[(fm.map?.[1] ?? 1) - 1] ?? '';
+    if ((fm.map?.[1] ?? 0) < 2 || !/^(-{3,}|\.{3})\s*$/.test(close)) {
+      throw new Error('demo script: the front matter that opens on line 1 is never closed; end it with a line of ---');
+    }
+    const read = readFrontMatter(String(fm.meta));
+    for (const [key, value] of read.values) apply(key, value, `\`${key}:\``);
+    unknownSettings = read.unknown;
+  }
+  const name = (key: SettingKey): string => (fm ? `\`${key}:\`` : boldSetting(key));
 
   // Every `##` heading switches section: `Steps` and `Scrutiny` are consumed, anything
   // else is ignored until the next heading. That is what keeps a trailing `## Scrutiny`
@@ -605,88 +798,47 @@ export function parseDemoScript(md: string): Demo {
     cur.description = cur.description ? `${cur.description} ${s}` : s;
   };
 
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-
-    const sec = line.match(SECTION);
-    if (sec) {
-      const heading = sec[1].trim();
-      section = STEPS_TITLE.test(heading) ? 'steps' : SCRUTINY_TITLE.test(heading) ? 'scrutiny' : 'ignored';
-      cur = null;
-      continue;
+  const readHeadLine = (line: Line): void => {
+    const lead = leadLabel(line.tokens, 'strong');
+    const key = lead ? (SETTING_LABEL.exec(lead.label)?.[1].toLowerCase() as SettingKey | undefined) : undefined;
+    if (lead && key) {
+      const value = textOf(lead.rest, 'keep', true).trim();
+      // A start line with no value has always been read as prose.
+      if (key !== 'start' || value) {
+        if (fm) throw new Error(`demo script: line ${line.number} gives ${boldSetting(key)} in the script's body, and the script has front matter; give \`${key}:\` in the front matter instead`);
+        settingLines.push({ key, line: line.number });
+        apply(key, value, boldSetting(key));
+        return;
+      }
     }
+    // Prose between the header and ## Steps → the description.
+    const text = textOf(line.tokens, 'keep', true).trim();
+    if (text) descParts.push(text);
+  };
 
-    if (section === 'head') {
-      if (!title) {
-        const h = line.match(H1);
-        if (h) {
-          title = h[1].trim();
-          continue;
-        }
-      }
-      const s = line.match(START);
-      if (s) {
-        start = s[1].trim().replace(/^`|`$/g, '').trim();
-        continue;
-      }
-      const t = line.match(TERMINAL);
-      if (t) {
-        terminal = parseTerminalSpec(t[1]);
-        continue;
-      }
-      const dv = line.match(DEVICE);
-      if (dv) {
-        device = parseDeviceSpec(dv[1]);
-        continue;
-      }
-      const pf = line.match(PLATFORM);
-      if (pf) {
-        platform = parsePlatform(pf[1]);
-        continue;
-      }
-      if (AUTH.test(line)) continue; // generic-dialect field; auth is arranged by the caller
-      // Prose between the header and ## Steps → the description (skip the title line).
-      if (line && !H1.test(line)) descParts.push(line);
-      continue;
-    }
-
-    if (section === 'scrutiny') {
-      const b = line.match(BULLET);
-      if (b) {
-        scrutiny.push(bulletText(b[1]));
-      } else if (line && scrutiny.length) {
-        // A wrapped bullet continues the item above it.
-        scrutiny[scrutiny.length - 1] = `${scrutiny[scrutiny.length - 1]} ${bulletText(line)}`.trim();
-      }
-      continue;
-    }
-
-    if (section === 'ignored') continue;
-
-    // Inside the steps section.
-    const item = line.match(STEP_ITEM);
-    if (item) {
-      cur = { index: steps.length + 1, narration: item[1].trim(), actions: [], description: '', droppedCodes: [] };
+  const readStepLine = (line: Line, opensItem: ListKind | null): void => {
+    const caption = opensItem === 'ordered' ? strongOnly(line.tokens) : null;
+    if (caption) {
+      cur = { index: steps.length + 1, narration: textOf(caption, 'keep', true).trim(), actions: [], description: '', droppedCodes: [] };
       steps.push(cur);
-      continue;
+      return;
     }
-    if (!cur || !line) continue;
+    if (!cur || !textOf(line.tokens, 'keep', true).trim()) return;
 
-    // Every head line comes before `## Steps`, so the surface is settled by now.
+    // Every setting is read before `## Steps`, so the surface is settled by now.
     const surface: SurfaceKind = terminal ? 'terminal' : platform === 'iOS' ? 'ios' : 'page';
-    const pv = line.match(PROVE);
-    if (pv) {
-      cur.prove = parseContract(pv[1], surface);
-      continue;
+    const contract = leadLabel(line.tokens, 'em');
+    if (contract && PROVE.test(contract.label)) {
+      cur.prove = parseContract(contract.rest, surface);
+      return;
     }
-    const fi = line.match(FAIL_IF);
-    if (fi) {
-      cur.failIf = parseContract(fi[1], surface);
-      continue;
+    if (contract && FAIL_IF.test(contract.label)) {
+      cur.failIf = parseContract(contract.rest, surface);
+      return;
     }
 
     // Any inline-code action directives on this line?
-    const codes = inlineCodes(line);
+    const codes = codesOf(line.tokens);
     const actions = codes.map((c) => parseAction(c, surface)).filter((a): a is DemoAction => a !== null);
     // Spans that are not directives: usually prose citing a selector or a URL, but
     // a typo'd verb is indistinguishable here — keep them for the linter to judge.
@@ -696,17 +848,81 @@ export function parseDemoScript(md: string): Demo {
     if (actions.length) {
       cur.actions.push(...actions);
       // Keep any non-directive prose on the same line as description.
-      const prose = proseOf(line);
+      const prose = proseOf(line.tokens);
       if (prose) pushDesc(prose);
-      continue;
+      return;
     }
 
-    pushDesc(proseOf(line));
+    pushDesc(proseOf(line.tokens));
+  };
+
+  const readLine = (line: Line, opensItem: ListKind | null): void => {
+    if (section === 'head') {
+      readHeadLine(line);
+    } else if (section === 'scrutiny') {
+      if (opensItem === 'bullet') {
+        scrutiny.push(bulletText(line.tokens));
+      } else if (scrutiny.length) {
+        // A wrapped bullet continues the item above it.
+        scrutiny[scrutiny.length - 1] = `${scrutiny[scrutiny.length - 1]} ${bulletText(line.tokens)}`.trim();
+      }
+    } else if (section === 'steps') {
+      readStepLine(line, opensItem);
+    }
+  };
+
+  // Only paragraphs and headings are read. A fenced or indented code block and an HTML
+  // block are literal text in CommonMark, so nothing in one is a step, an action, a check
+  // or a setting.
+  const lists: ListKind[] = [];
+  let item: ListKind | null = null;
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    // A list item's first block, when it is a paragraph, is what may open a step or a bullet.
+    const opensItem = item;
+    item = null;
+    switch (t.type) {
+      case 'ordered_list_open':
+        lists.push('ordered');
+        break;
+      case 'bullet_list_open':
+        lists.push('bullet');
+        break;
+      case 'ordered_list_close':
+      case 'bullet_list_close':
+        lists.pop();
+        break;
+      case 'list_item_open':
+        item = lists[lists.length - 1] ?? null;
+        break;
+      case 'heading_open': {
+        const inline = tokens[i + 1];
+        if (t.tag === 'h2') {
+          const heading = textOf(inline.children ?? [], 'keep', true).trim();
+          section = STEPS_TITLE.test(heading) ? 'steps' : SCRUTINY_TITLE.test(heading) ? 'scrutiny' : 'ignored';
+          cur = null;
+        } else if (t.tag === 'h1' && section === 'head') {
+          if (!title) title = textOf(inline.children ?? [], 'keep', true).trim().replace(/^Demo:\s*/i, '').trim();
+        } else {
+          for (const line of linesOf(inline)) readLine(line, null);
+        }
+        break;
+      }
+      case 'paragraph_open': {
+        const [first, ...rest] = linesOf(tokens[i + 1]);
+        readLine(first, opensItem);
+        for (const line of rest) readLine(line, null);
+        break;
+      }
+    }
   }
 
   if (!title) throw new Error('demo script: missing "# Demo: <title>" heading');
-  if (terminal && platform) throw new Error('demo script: a script drives one surface; declare **Terminal:** for a terminal or **Platform:** for an app on its simulator, not both');
-  if (!start && !terminal && !platform) throw new Error('demo script: missing "**Start:** <url>" (or "**Terminal:**" for a terminal script, or "**Platform:** iOS" for an iOS app)');
+  if (terminal && platform) throw new Error(`demo script: a script drives one surface; declare ${name('terminal')} for a terminal or ${name('platform')} for an app on its simulator, not both`);
+  if (!start && !terminal && !platform) {
+    const unread = unknownSettings.length ? `; the front matter names ${unknownSettings.map((k) => `"${k}"`).join(', ')}, which is not a setting` : '';
+    throw new Error(`demo script: missing "start:" in the front matter (or "terminal:" for a terminal script, or "platform: iOS" for an iOS app)${unread}`);
+  }
   if (steps.length === 0) throw new Error('demo script: no steps found under "## Steps"');
 
   return {
@@ -718,6 +934,8 @@ export function parseDemoScript(md: string): Demo {
     ...(terminal ? { terminal } : {}),
     ...(device ? { device } : {}),
     ...(platform ? { platform } : {}),
+    ...(settingLines.length ? { settingLines } : {}),
+    ...(unknownSettings.length ? { unknownSettings } : {}),
   };
 }
 

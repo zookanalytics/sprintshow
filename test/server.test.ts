@@ -278,7 +278,7 @@ test("an iOS app already running is named by its simulator URL as --base-url, an
 
 test('an iOS app takes no --serve-dir, and a page script takes no simulator URL', async () => {
   await assert.rejects(ensureIosApp({ serveDir: '.', log: quiet }), /an iOS app is not served from a directory/);
-  await assert.rejects(ensureServer({ baseUrl: APP_URL, log: quiet }), /names an iOS app on a simulator, which a script that declares \*\*Platform:\*\* iOS drives/);
+  await assert.rejects(ensureServer({ baseUrl: APP_URL, log: quiet }), /names an iOS app on a simulator, which a script that sets platform: iOS drives/);
 });
 
 test("an iOS app run's ports are a port for each of its servers or none, and are checked before its --serve command starts", async () => {

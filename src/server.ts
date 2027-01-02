@@ -239,7 +239,7 @@ export async function ensureServer(opts: ServeOptions): Promise<ServerHandle> {
   const port = pagePort(opts.port);
 
   if (opts.baseUrl && isSimulatorUrl(opts.baseUrl)) {
-    throw new Error(`server: ${opts.baseUrl} names an iOS app on a simulator, which a script that declares **Platform:** iOS drives; this script drives a page, at a web app's origin`);
+    throw new Error(`server: ${opts.baseUrl} names an iOS app on a simulator, which a script that sets platform: iOS drives; this script drives a page, at a web app's origin`);
   }
 
   if (opts.baseUrl) {

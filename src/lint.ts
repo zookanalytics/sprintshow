@@ -23,7 +23,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { devices } from 'playwright';
 
-import { parseDemoScript, deviceName, keysIosLacks, unknownDevice, ACTION_VERBS, ASSERTION_KINDS, IOS_KEYS, REGEX_FLAGS, TERMINAL_VERBS, TERMINAL_ASSERTION_KINDS, SURFACE_VOCABULARY, VIEWPORT_SIZE_FORM, outputSlug, surfaceOf, type Demo, type Matcher, type SurfaceKind } from './demo-script.ts';
+import { parseDemoScript, boldSetting, deviceName, keysIosLacks, settingName, unknownDevice, ACTION_VERBS, ASSERTION_KINDS, IOS_KEYS, REGEX_FLAGS, TERMINAL_VERBS, TERMINAL_ASSERTION_KINDS, SETTINGS, SURFACE_VOCABULARY, VIEWPORT_SIZE_FORM, outputSlug, surfaceOf, type Demo, type Matcher, type SurfaceKind } from './demo-script.ts';
 
 /** Step-count window from the demo-authoring contract: under 5 is thin, over 12 spans too much. */
 const MIN_STEPS = 5;
@@ -50,7 +50,7 @@ export interface Finding {
 export interface LintEnv {
   /** OPENAI_API_KEY present → the capture will narrate; absent → silent MP4. */
   narration: boolean;
-  /** The device names a `**Device:**` line may name: those in the registry a capture looks a device up in. */
+  /** The device names the device setting may name: those in the registry a capture looks a device up in. */
   devices: readonly string[];
 }
 
@@ -163,6 +163,18 @@ export function lintDemo(demo: Demo, env: LintEnv): Finding[] {
     out.push({ severity, step, message });
   };
 
+  // ── Settings: each where the reader reads it ──
+  //
+  // A bold setting line reads as its front-matter key does, so it is no fault in what the
+  // capture shows: an info, which --strict does not fail on, so scripts written in the
+  // older form still pass a strict lint.
+  for (const { key, line } of demo.settingLines ?? []) {
+    add('info', null, `line ${line} gives ${boldSetting(key)} in the script's body — give it in front matter at the top of the file, as \`${key}:\`.`);
+  }
+  for (const key of demo.unknownSettings ?? []) {
+    add('warn', null, `the front matter's \`${key}:\` is not a setting, and nothing reads it. Settings are ${SETTINGS.map((k) => `\`${k}:\``).join(', ')}.`);
+  }
+
   // ── Substrate: does the demo actually interact with the page or the terminal? ──
   //
   // A demo that performs no action and opens on a bare path captures a still life. A
@@ -176,27 +188,27 @@ export function lintDemo(demo: Demo, env: LintEnv): Finding[] {
     if (!drivesByAction) {
       add('warn', null, `no step runs a command or presses a key — the capture shows the shell's first prompt and nothing else. Add actions (${verbs.join('/')}).`);
     }
-    if (demo.start) add('warn', null, `**Start:** \`${demo.start}\` is ignored — a terminal script's shell starts in --cwd, not at a path.`);
+    if (demo.start) add('warn', null, `${settingName(demo, 'start')} \`${demo.start}\` is ignored — a terminal script's shell starts in --cwd, not at a path.`);
   } else if (surface === 'ios') {
     if (!drivesByAction) {
       add('warn', null, `no step performs an action — the capture shows the app as it was given and nothing else. Add actions (${verbs.join('/')}).`);
     }
-    if (demo.start) add('warn', null, `**Start:** \`${demo.start}\` is ignored — an iOS app script drives the app its caller names, as the app stands.`);
+    if (demo.start) add('warn', null, `${settingName(demo, 'start')} \`${demo.start}\` is ignored — an iOS app script drives the app its caller names, as the app stands.`);
   } else if (!drivesByAction && !hasQuery) {
     add(
       'warn',
       null,
-      `**Start:** \`${demo.start}\` has no query and no step performs an action — the capture opens the page and screenshots it without interacting. Add actions (goto/click/type/waitFor…) or a start query that arms the app.`,
+      `${settingName(demo, 'start')} \`${demo.start}\` has no query and no step performs an action — the capture opens the page and screenshots it without interacting. Add actions (goto/click/type/waitFor…) or a start query that arms the app.`,
     );
   }
 
   // ── Device: one the capture can emulate, on a surface that has one ──
   if (demo.device && surface === 'terminal') {
-    add('warn', null, `**Device:** is ignored — a terminal script is filmed in the engine's own frame, and its size is its **Terminal:** columns and rows.`);
+    add('warn', null, `${settingName(demo, 'device')} is ignored — a terminal script is filmed in the engine's own frame, and its size is its ${settingName(demo, 'terminal')} columns and rows.`);
   } else if (demo.device && surface === 'ios') {
-    add('warn', null, `**Device:** is ignored — an iOS app script runs on the simulator its caller names, at that device's size.`);
+    add('warn', null, `${settingName(demo, 'device')} is ignored — an iOS app script runs on the simulator its caller names, at that device's size.`);
   } else if (demo.device && 'name' in demo.device && !deviceName(demo.device.name, env.devices)) {
-    add('error', null, `${unknownDevice(demo.device.name, env.devices)} — the capture would refuse the script.`);
+    add('error', null, `${unknownDevice(demo.device.name, env.devices, settingName(demo, 'device'))} — the capture would refuse the script.`);
   }
 
   // ── Shape: the step-count window ──

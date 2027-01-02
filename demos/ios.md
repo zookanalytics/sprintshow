@@ -1,6 +1,7 @@
+---
+platform: iOS
+---
 # Demo: Sprint board on iOS — add and complete tasks
-
-**Platform:** iOS
 
 The board starts empty, takes tasks, and tracks how many are done, driven end to end in
 the bundled sample iOS app on a simulator, with every step checked against the app's

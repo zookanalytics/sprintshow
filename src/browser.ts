@@ -21,7 +21,7 @@
 
 import { createRequire } from 'node:module';
 import { chromium, devices, type Browser, type BrowserContextOptions, type Page } from 'playwright';
-import { compareCount, deviceName, matchText, surfaceOf, unknownDevice, type Assertion, type Demo, type DemoAction, type DemoStep, type Matcher, type ViewportSize } from './demo-script.ts';
+import { compareCount, deviceName, matchText, settingName, surfaceOf, unknownDevice, type Assertion, type Demo, type DemoAction, type DemoStep, type Matcher, type ViewportSize } from './demo-script.ts';
 import { pressKeys } from './keyboard.ts';
 import { openTerminal, hasTerminalSession, terminalRun, terminalPress, terminalWaitForScreen, checkTerminalAssertion } from './terminal.ts';
 import { connectIosApp, showIosApp, hasIosApp, runIosAction, checkIosAssertion } from './ios.ts';
@@ -98,7 +98,7 @@ export function contextOptions(demo: Demo): BrowserContextOptions {
   if ('viewport' in device) return { viewport: { ...device.viewport } };
   const names = Object.keys(devices);
   const name = deviceName(device.name, names);
-  if (!name) throw new Error(`demo script: ${unknownDevice(device.name, names)}`);
+  if (!name) throw new Error(`demo script: ${unknownDevice(device.name, names, settingName(demo, 'device'))}`);
   // Captures drive Chromium whatever browser the device ships with.
   const { defaultBrowserType: _browser, viewport, ...rest } = devices[name];
   return { ...rest, viewport: { ...viewport } };
@@ -569,7 +569,7 @@ async function showSurface(page: Page, demo: Demo, opts: OpenSurfaceOptions & { 
       log,
     });
   }
-  if (!opts.baseUrl) throw new Error('a page script needs a base URL to join its **Start:** path onto');
+  if (!opts.baseUrl) throw new Error('a page script needs a base URL to join its start path onto');
   const start = joinUrl(opts.baseUrl, demo.start);
   await passVercelSignIn(page, start, log);
   await stopAtVercelSignIn(page, start, () => page.goto(start, { waitUntil: 'load' }));

@@ -8,8 +8,12 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 
 import { parseDemoScript, parseAction, parseAssertion, parseMatcher, parseKeys, parseTerminalSpec, parseDeviceSpec, parseViewportSize, deviceName, unknownDevice, surfaceOf, slugify, outputSlug, keysIosLacks, matchText, DEFAULT_TERMINAL } from '../src/demo-script.ts';
+
+const REPO = path.resolve(import.meta.dirname, '..');
 
 const SCRIPT = `# Demo: Task Board
 
@@ -146,7 +150,7 @@ test('a prove line with no recognised assertion stays prose-only', () => {
 
 test('missing title / start / steps each throw', () => {
   assert.throws(() => parseDemoScript('**Start:** /\n## Steps\n1. **s**\n'), /missing "# Demo/);
-  assert.throws(() => parseDemoScript('# Demo: X\n## Steps\n1. **s**\n'), /missing "\*\*Start/);
+  assert.throws(() => parseDemoScript('# Demo: X\n## Steps\n1. **s**\n'), /missing "start:" in the front matter/);
   assert.throws(() => parseDemoScript('# Demo: X\n**Start:** /\n'), /no steps/);
 });
 
@@ -357,7 +361,7 @@ test('device: **Device:** names a device, kept as written, or a size in CSS pixe
 });
 
 test('device: a size that does not parse or has a side out of range is refused, and so is an empty line', () => {
-  const refused = /demo script: \*\*Device:\*\* takes a device Playwright names, such as "iPhone 15", or a size, <width>x<height>, each side from 200 to 3840 CSS pixels \(got "/;
+  const refused = /demo script: `device:` takes a device Playwright names, such as "iPhone 15", or a size, <width>x<height>, each side from 200 to 3840 CSS pixels \(got "/;
   for (const bad of ['375x', '375 by 812', '375x812px', '199x812', '375x3841', '']) assert.throws(() => parseDeviceSpec(bad), refused, bad);
   assert.throws(() => parseDemoScript('# Demo: X\n**Start:** /\n**Device:** 3750x8120\n## Steps\n1. **s**\n'), /\(got "3750x8120"\)$/);
   assert.deepEqual(parseViewportSize('200x3840'), { width: 200, height: 3840 });
@@ -382,9 +386,9 @@ test('deviceName finds a registry name regardless of case and spacing; unknownDe
   assert.equal(deviceName('iPhone 15', names), 'iPhone 15');
   assert.equal(deviceName('iphone   15 PRO', names), 'iPhone 15 Pro');
   assert.equal(deviceName('iPhone15', names), null);
-  assert.equal(unknownDevice('iPhone15', names), '**Device:** "iPhone15" is not a device Playwright describes; the nearest it describes are "iPhone 15", "iPhone 15 Pro", "Pixel 7"');
+  assert.equal(unknownDevice('iPhone15', names), '`device:` "iPhone15" is not a device Playwright describes; the nearest it describes are "iPhone 15", "iPhone 15 Pro", "Pixel 7"');
   assert.equal(unknownDevice('Pixel 8', names).split('; ')[1], 'the nearest it describes are "Pixel 7", "iPhone 15", "iPad Mini"');
-  assert.equal(unknownDevice('iPhone 15', []), '**Device:** "iPhone 15" is not a device Playwright describes');
+  assert.equal(unknownDevice('iPhone 15', [], '**Device:**'), '**Device:** "iPhone 15" is not a device Playwright describes');
 });
 
 const IOS = `# Demo: Sprint board on iOS
@@ -433,5 +437,136 @@ test('platform: **Platform:** reads iOS in any letter case and refuses anything 
   assert.equal(parseDemoScript(IOS.replace('**Platform:** iOS', '**Platform:** `ios`')).platform, 'iOS');
   assert.throws(() => parseDemoScript(IOS.replace('**Platform:** iOS', '**Platform:** Android')), /\*\*Platform:\*\* takes iOS, for an app on its simulator \(got "Android"\)/);
   assert.throws(() => parseDemoScript(IOS.replace('**Platform:** iOS', '**Platform:** iOS\n**Terminal:** 80x24')), /a script drives one surface; declare \*\*Terminal:\*\* for a terminal or \*\*Platform:\*\* for an app on its simulator, not both/);
-  assert.throws(() => parseDemoScript(IOS.replace('**Platform:** iOS\n', '')), /missing "\*\*Start:\*\* <url>" \(or "\*\*Terminal:\*\*" for a terminal script, or "\*\*Platform:\*\* iOS" for an iOS app\)/);
+  assert.throws(() => parseDemoScript(IOS.replace('**Platform:** iOS\n', '')), /missing "start:" in the front matter \(or "terminal:" for a terminal script, or "platform: iOS" for an iOS app\)$/);
+});
+
+// ── Read as CommonMark, with settings in front matter ──
+
+const FRONT = `---
+start: /?seed=board
+---
+# Demo: Task Board
+
+## Steps
+
+1. **Add a task**
+   \`click #real\`
+   _Prove:_ the task shows — \`count .task >= 1\`
+`;
+
+test('front matter gives the settings, and a script gives them in bold lines to the same Demo', () => {
+  const front = parseDemoScript(FRONT);
+  const bold = parseDemoScript(FRONT.replace('---\nstart: /?seed=board\n---\n# Demo: Task Board\n', '# Demo: Task Board\n\n**Start:** `/?seed=board`\n'));
+  assert.equal(front.start, '/?seed=board');
+  assert.equal(front.settingLines, undefined);
+  assert.deepEqual(bold.settingLines, [{ key: 'start', line: 3 }]);
+  const { settingLines: _lines, ...rest } = bold;
+  assert.deepEqual(rest, front);
+});
+
+test('each demo under demos/ parses as it did when its settings were bold lines', () => {
+  for (const name of ['sample', 'terminal', 'keyboard', 'ios']) {
+    const now = parseDemoScript(readFileSync(path.join(REPO, 'demos', `${name}.md`), 'utf8'));
+    const bold = parseDemoScript(readFileSync(path.join(REPO, 'test', 'fixtures', 'bold-settings', `${name}.md`), 'utf8'));
+    assert.equal(now.settingLines, undefined, `demos/${name}.md gives its settings in front matter`);
+    assert.equal(bold.settingLines?.length, 1, name);
+    const { settingLines: _lines, ...rest } = bold;
+    assert.deepEqual(rest, now, name);
+  }
+});
+
+test('front matter: terminal with no value is the default size, platform reads iOS, device a size, and auth is dropped', () => {
+  const terminal = parseDemoScript('---\nterminal:\nauth: yes\n---\n# Demo: X\n## Steps\n1. **s**\n   `run ls`\n');
+  assert.deepEqual(terminal.terminal, DEFAULT_TERMINAL);
+  assert.equal(terminal.description, '');
+  assert.equal(parseDemoScript('---\nplatform: ios\n---\n# Demo: X\n## Steps\n1. **s**\n').platform, 'iOS');
+  assert.deepEqual(parseDemoScript('---\nstart: /\ndevice: 375x812\n---\n# Demo: X\n## Steps\n1. **s**\n').device, { viewport: { width: 375, height: 812 } });
+  assert.equal(parseDemoScript('---\nstart: "/board #done"\n---\n# Demo: X\n## Steps\n1. **s**\n').start, '/board #done');
+});
+
+test('front matter: a value that is not text, YAML that does not parse, a list, and a block never closed are refused', () => {
+  const at = (yaml: string): string => `---\n${yaml}\n---\n# Demo: X\n## Steps\n1. **s**\n`;
+  assert.throws(() => parseDemoScript(at('start: /\ndevice: 0x10')), /`device:` in the front matter takes text, and got 16; quote the value to give it as text/);
+  assert.throws(() => parseDemoScript(at('start: [/a, /b]')), /`start:` in the front matter takes text, and got a list/);
+  assert.throws(() => parseDemoScript(at('start: `/`')), /the front matter is not YAML: .*reserved character/);
+  assert.throws(() => parseDemoScript(at('- start: /')), /the front matter is not a map of settings/);
+  assert.throws(() => parseDemoScript('---\nstart: /\n# Demo: X\n## Steps\n1. **s**\n'), /front matter that opens on line 1 is never closed/);
+  assert.throws(() => parseDemoScript(at('terminal: wide')), /`terminal:` takes an optional size, <cols>x<rows> \(got "wide"\)/);
+  assert.throws(() => parseDemoScript(at('platform: iOS\nterminal: 80x24')), /declare `terminal:` for a terminal or `platform:` for an app on its simulator, not both/);
+});
+
+test('front matter: a key that is not a setting is kept out of the Demo and named, and a missing start names it', () => {
+  assert.deepEqual(parseDemoScript('---\nstart: /\nsource: web\n---\n# Demo: X\n## Steps\n1. **s**\n').unknownSettings, ['source']);
+  assert.throws(() => parseDemoScript('---\nStart: /\n---\n# Demo: X\n## Steps\n1. **s**\n'), /missing "start:" in the front matter .*; the front matter names "Start", which is not a setting$/);
+});
+
+test('a script with front matter and a bold setting line is refused, naming the line', () => {
+  assert.throws(
+    () => parseDemoScript('---\nstart: /\n---\n# Demo: X\n\n**Device:** iPhone 15\n\n## Steps\n1. **s**\n'),
+    /line 6 gives \*\*Device:\*\* in the script's body, and the script has front matter; give `device:` in the front matter instead/,
+  );
+});
+
+test('text CommonMark makes literal is never a step, an action, a check or a setting', () => {
+  const md = `---
+start: /real
+---
+# Demo: X
+
+Writers show the form in a fence:
+
+\`\`\`markdown
+**Start:** \`/danger\`
+\`\`\`
+
+## Steps
+
+1. **Add a task**
+   \`click #real\`
+
+   \`\`\`markdown
+   \`click #danger\`
+   _Prove:_ the danger fired — \`visible #danger\`
+   2. **A step in an example**
+   \`\`\`
+
+       \`click #indented\`
+
+   <!-- \`click #commented\` -->
+   A comment inline <!-- \`click #inline\` --> is skipped too.
+   _Prove:_ the task shows — \`count .task >= 1\`
+`;
+  const demo = parseDemoScript(md);
+  assert.equal(demo.start, '/real');
+  assert.equal(demo.steps.length, 1);
+  assert.deepEqual(demo.steps[0].actions.map((a) => a.raw), ['click #real']);
+  assert.deepEqual(demo.steps[0].droppedCodes, []);
+  assert.equal(demo.steps[0].prove?.assertion?.raw, 'count .task >= 1');
+  assert.equal(demo.description, 'Writers show the form in a fence:');
+  assert.equal(demo.steps[0].description, 'A comment inline is skipped too.');
+});
+
+test('a terminal script runs only the command outside its fenced example', () => {
+  const md = '---\nterminal: 100x30\n---\n# Demo: X\n## Steps\n1. **Show the form**\n   `run echo real`\n\n   ```\n   `run echo from-the-fence`\n   ```\n   <!-- `run echo from-a-comment` -->\n';
+  assert.deepEqual(parseDemoScript(md).steps[0].actions.map((a) => a.target), ['echo real']);
+});
+
+test('code spans, list items and captions are what CommonMark reads', () => {
+  const md = `---
+terminal: 100x30
+---
+# Demo: X
+## Steps
+1. **Type \`a\` and \`b\`**
+   \`\`press "a\`b"\`\`
+   An escaped \\\`run rm\\\` is prose.
+2. **Steps need no blank line between them**
+   \`run ls\`
+3) **A list of another delimiter is a list too**
+`;
+  const demo = parseDemoScript(md);
+  assert.deepEqual(demo.steps.map((s) => s.narration), ['Type `a` and `b`', 'Steps need no blank line between them', 'A list of another delimiter is a list too']);
+  assert.deepEqual(demo.steps[0].actions.map((a) => a.keys), [[{ text: 'a`b' }]]);
+  assert.equal(demo.steps[0].description, 'An escaped `run rm` is prose.');
+  assert.deepEqual(demo.steps[1].actions.map((a) => a.raw), ['run ls']);
 });
