@@ -42,8 +42,8 @@ conversations ss-gimy2 and ss-u4qxj, which ss-fou6i.1.3's notes record.
 - The design follows the conventions of the tools around it, Playwright's above all, and
   departs from them only for a need none of them meets. The file is a configuration
   module with Playwright's `webServer` names, the file names the app's URL and sprintshow
-  picks no port, a URL that already answers is refused unless the source says to reuse
-  it, and a run ends what it started as Playwright does, with no exit code for a cleanup
+  picks no port, a source's command does not start at a URL that already answers unless
+  the source says to reuse what answers, and a run ends what it started as Playwright does, with no exit code for a cleanup
   (conversation ss-u4qxj).
 - sprintshow looks for the file in the directory it runs in, or reads the one
   `--config <path>` names, and searches nowhere else. Playwright finds its configuration
@@ -187,7 +187,7 @@ the file where they apply.
 | The script names a source the file does not list | Before anything starts, and it lists the sources the file has. |
 | The script's surface is not its source's | Before anything starts, naming both. |
 | The script's `**Source:**` line names more than one source, or anything but a name | Before anything starts, since the script does not parse. |
-| Something already answers at a source's `url`, and the source does not set `reuseExistingServer` | Before its command runs. It names the source and the URL, and says that `reuseExistingServer: true` uses what answers there. |
+| Something already answers at the `url` of a page source that names `command`, and the source does not set `reuseExistingServer` | Before its command runs. It names the source and the URL, and says that `reuseExistingServer: true` uses what answers there. |
 | A page script names no source, and no option names its app | As today's `no server` (ensureServer in src/server.ts), and the message also says how to name a source. |
 | An iOS app script names no source, and no option names its app | As today's `no app` (ensureIosApp in src/server.ts), and the message also says how to name a source. |
 | A source's `command` exits before its app is up, or the app is not up within its `timeout` | Once it fails, and once sprintshow has ended the command as at a run's end. It names the command, what sprintshow waited for, and the command's last lines of output. |
@@ -646,11 +646,12 @@ say what both sides say.
   `shellWrapper` command gave, and not the test's own directory or a variable the test set
   in sprintshow's environment. Its terminal record's `shell` field shows the wrapper and
   none of the settings sprintshow gives the shell.
-- **A URL that already answers.** With a server already answering at a page source's
-  `url`, a run of a script that names the source stops before its command runs: a command
-  that writes a file when it starts has written none, and the message names the source and
-  the URL. With `reuseExistingServer: true`, the run captures that server, starts nothing
-  and records its reach as `found`.
+- **A URL that already answers.** With a server already answering at the `url` of a page
+  source that names `command`, a run of a script that names the source stops before its
+  command runs: a command that writes a file when it starts has written none, and the
+  message names the source and the URL. With `reuseExistingServer: true`, the run captures that server, starts nothing
+  and records its reach as `found`. A source with `url` alone captures the server
+  answering there, as a run with `--base-url` does.
 - **Runs side by side.** In two copies of a repository whose file takes its port from
   `PORT`, each serving a page of its own, a run given its own `PORT` starts in each before
   the other ends, and each records its own page.
